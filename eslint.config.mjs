@@ -18,6 +18,9 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Hostinger Web App deployment/runtime artifacts, not source.
+      "nodejs/**",
+      "public_html/**",
     ],
   },
 ];

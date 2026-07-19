@@ -13,11 +13,20 @@ production deployment target.
 
 ## Current deployment method
 
-Manual ZIP upload. Changes must be manually packaged and uploaded through
-hPanel until GitHub integration is configured.
+GitHub integration (confirmed active, not manual ZIP upload). The Hostinger
+Web App is connected directly to the `neotanvir/bitoron` repository and
+rebuilds from the `main` branch — pushing to `main` is the deploy step.
+
+On each build, Hostinger clones `main` into a build workspace, runs
+`npm install` and `npm run build`, then promotes the output to the Node.js
+app root, where it's served via Passenger (Node 22). No manual upload or
+packaging step is involved. This was verified directly by diffing the
+snapshot Hostinger last built from against the working copy on the hosting
+account: the build snapshot only contained what had been pushed to `main`,
+confirming GitHub — not the server filesystem — is the actual build source.
 
 ## Future deployment method
 
-GitHub integration: Hostinger Web Apps will connect directly to the
-`neotanvir/bitoron` repository and automatically redeploy on every push to
-`main`, removing the need for manual ZIP uploads.
+No change planned. GitHub integration is the intended long-term method; this
+section previously described it as a future goal before it was confirmed
+active.

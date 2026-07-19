@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Hostinger Web App deployment/runtime artifacts (local to this hosting
+# account, regenerated on every deploy from GitHub — see docs/deployment.md)
+/nodejs/
+/public_html/
+DO_NOT_UPLOAD_HERE
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
