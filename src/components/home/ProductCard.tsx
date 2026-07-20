@@ -1,10 +1,9 @@
-"use client";
-
-import { useState } from "react";
-import { Eye, Heart, Package, ShoppingCart } from "lucide-react";
+import { Package } from "lucide-react";
 import PlaceholderArt from "@/components/ui/PlaceholderArt";
-import RatingStars from "@/components/ui/RatingStars";
-import { formatTaka } from "@/lib/format";
+import WishlistButton from "@/components/home/product-card/WishlistButton";
+import ProductPriceBlock from "@/components/home/product-card/ProductPriceBlock";
+import ProductRatingMeta from "@/components/home/product-card/ProductRatingMeta";
+import ProductCardActions from "@/components/home/product-card/ProductCardActions";
 import type { Product } from "@/lib/types";
 
 interface ProductCardProps {
@@ -22,7 +21,6 @@ export default function ProductCard({
   layout = "grid",
   showDetails = false,
 }: ProductCardProps) {
-  const [wishlisted, setWishlisted] = useState(false);
   const isList = layout === "list";
 
   return (
@@ -45,21 +43,7 @@ export default function ProductCard({
           -{product.discountPercent}%
         </span>
 
-        <button
-          type="button"
-          onClick={() => setWishlisted((value) => !value)}
-          aria-pressed={wishlisted}
-          aria-label={
-            wishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`
-          }
-          className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-        >
-          <Heart
-            className="size-4"
-            fill={wishlisted ? "currentColor" : "none"}
-            aria-hidden="true"
-          />
-        </button>
+        <WishlistButton productName={product.name} />
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-4">
@@ -73,60 +57,21 @@ export default function ProductCard({
           {product.name}
         </h3>
 
-        <div className="flex items-baseline gap-2">
-          <span className="text-base font-bold text-ink-900">
-            {formatTaka(product.price)}
-          </span>
-          <span className="text-xs text-ink-400 line-through">
-            {formatTaka(product.originalPrice)}
-          </span>
-        </div>
+        <ProductPriceBlock
+          price={product.price}
+          originalPrice={product.originalPrice}
+          profit={product.profit}
+        />
 
-        <p className="text-xs font-semibold text-success-600">
-          Profit {formatTaka(product.profit)}
-        </p>
-
-        <div
-          className={`flex items-center gap-1.5 pt-1 text-xs text-ink-500 ${
-            showDetails ? "" : "mt-auto"
-          }`}
-        >
-          <RatingStars rating={product.rating} starClassName="size-3.5" />
-          <span>({product.reviewCount})</span>
-          <span aria-hidden="true">&bull;</span>
-          <span>{product.soldCount} Sold</span>
-        </div>
+        <ProductRatingMeta
+          rating={product.rating}
+          reviewCount={product.reviewCount}
+          soldCount={product.soldCount}
+          className={showDetails ? "" : "mt-auto"}
+        />
 
         {showDetails && (
-          <>
-            <p
-              className={`text-xs font-semibold ${
-                product.inStock ? "text-success-600" : "text-ink-400"
-              }`}
-            >
-              {product.inStock ? "In Stock" : "Out of Stock"}
-            </p>
-
-            <div className="mt-auto flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-gray-200 text-xs font-semibold text-ink-700 transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-                aria-label={`Quick view ${product.name}`}
-              >
-                <Eye className="size-4" aria-hidden="true" />
-                Quick View
-              </button>
-              <button
-                type="button"
-                disabled={!product.inStock}
-                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary-600 text-xs font-semibold text-white transition-colors hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
-                aria-label={`Add ${product.name} to cart`}
-              >
-                <ShoppingCart className="size-4" aria-hidden="true" />
-                Add to Cart
-              </button>
-            </div>
-          </>
+          <ProductCardActions productName={product.name} inStock={product.inStock} />
         )}
       </div>
     </div>

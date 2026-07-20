@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid, List, SlidersHorizontal } from "lucide-react";
+import { LayoutGrid, List, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import type { SortOption } from "@/lib/types";
 
 interface ProductsToolbarProps {
@@ -11,6 +11,29 @@ interface ProductsToolbarProps {
   viewMode: "grid" | "list";
   onViewModeChange: (mode: "grid" | "list") => void;
   onOpenFilters: () => void;
+}
+
+interface ViewToggleButtonProps {
+  icon: LucideIcon;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}
+
+function ViewToggleButton({ icon: Icon, label, active, onClick }: ViewToggleButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={label}
+      className={`flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 ${
+        active ? "bg-primary-600 text-white" : "text-ink-500 hover:bg-gray-50"
+      }`}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </button>
+  );
 }
 
 export default function ProductsToolbar({
@@ -60,32 +83,18 @@ export default function ProductsToolbar({
           aria-label="Toggle grid or list view"
           className="flex items-center gap-1 rounded-lg border border-gray-200 p-1"
         >
-          <button
-            type="button"
+          <ViewToggleButton
+            icon={LayoutGrid}
+            label="Grid view"
+            active={viewMode === "grid"}
             onClick={() => onViewModeChange("grid")}
-            aria-pressed={viewMode === "grid"}
-            aria-label="Grid view"
-            className={`flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 ${
-              viewMode === "grid"
-                ? "bg-primary-600 text-white"
-                : "text-ink-500 hover:bg-gray-50"
-            }`}
-          >
-            <LayoutGrid className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
+          />
+          <ViewToggleButton
+            icon={List}
+            label="List view"
+            active={viewMode === "list"}
             onClick={() => onViewModeChange("list")}
-            aria-pressed={viewMode === "list"}
-            aria-label="List view"
-            className={`flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 ${
-              viewMode === "list"
-                ? "bg-primary-600 text-white"
-                : "text-ink-500 hover:bg-gray-50"
-            }`}
-          >
-            <List className="size-4" aria-hidden="true" />
-          </button>
+          />
         </div>
       </div>
     </div>

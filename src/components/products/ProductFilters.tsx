@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
-import type { FilterOption, PriceRangeOption } from "@/lib/types";
+import FilterCheckboxGroup from "@/components/products/FilterCheckboxGroup";
+import FilterRadioGroup from "@/components/products/FilterRadioGroup";
+import type { FilterOption, PriceRangeOption, ProductListFilterState } from "@/lib/types";
 
 interface ProductFiltersProps {
   categories: FilterOption[];
@@ -9,11 +10,7 @@ interface ProductFiltersProps {
   priceRanges: PriceRangeOption[];
   availability: FilterOption[];
   ratingThresholds: readonly number[];
-  selectedCategories: Set<string>;
-  selectedBrands: Set<string>;
-  selectedAvailability: Set<string>;
-  selectedPriceRange: string | null;
-  minRating: number | null;
+  filters: ProductListFilterState;
   onToggleCategory: (id: string) => void;
   onToggleBrand: (id: string) => void;
   onToggleAvailability: (id: string) => void;
@@ -23,31 +20,13 @@ interface ProductFiltersProps {
   className?: string;
 }
 
-function FilterFieldset({ legend, children }: { legend: string; children: ReactNode }) {
-  return (
-    <fieldset className="border-t border-gray-100 py-5 first:border-t-0 first:pt-0">
-      <legend className="mb-3 text-sm font-semibold text-ink-900">{legend}</legend>
-      <div className="flex flex-col gap-2.5">{children}</div>
-    </fieldset>
-  );
-}
-
-const checkboxClasses =
-  "size-4 rounded border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
-const radioClasses =
-  "size-4 border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
-
 export default function ProductFilters({
   categories,
   brands,
   priceRanges,
   availability,
   ratingThresholds,
-  selectedCategories,
-  selectedBrands,
-  selectedAvailability,
-  selectedPriceRange,
-  minRating,
+  filters,
   onToggleCategory,
   onToggleBrand,
   onToggleAvailability,
@@ -56,6 +35,11 @@ export default function ProductFilters({
   onReset,
   className = "",
 }: ProductFiltersProps) {
+  const ratingOptions = ratingThresholds.map((threshold) => ({
+    id: String(threshold),
+    label: `${threshold}★ & Up`,
+  }));
+
   return (
     <div className={`rounded-2xl border border-gray-100 bg-white p-5 ${className}`}>
       <div className="flex items-center justify-between pb-1">
@@ -69,113 +53,44 @@ export default function ProductFilters({
         </button>
       </div>
 
-      <FilterFieldset legend="Categories">
-        {categories.map((option) => (
-          <label
-            key={option.id}
-            className="flex items-center justify-between gap-2 text-sm text-ink-700"
-          >
-            <span className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={selectedCategories.has(option.id)}
-                onChange={() => onToggleCategory(option.id)}
-                className={checkboxClasses}
-              />
-              {option.label}
-            </span>
-            <span className="text-xs text-ink-400">({option.count})</span>
-          </label>
-        ))}
-      </FilterFieldset>
+      <FilterCheckboxGroup
+        legend="Categories"
+        options={categories}
+        selected={filters.categories}
+        onToggle={onToggleCategory}
+      />
 
-      <FilterFieldset legend="Brands">
-        {brands.map((option) => (
-          <label
-            key={option.id}
-            className="flex items-center justify-between gap-2 text-sm text-ink-700"
-          >
-            <span className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={selectedBrands.has(option.id)}
-                onChange={() => onToggleBrand(option.id)}
-                className={checkboxClasses}
-              />
-              {option.label}
-            </span>
-            <span className="text-xs text-ink-400">({option.count})</span>
-          </label>
-        ))}
-      </FilterFieldset>
+      <FilterCheckboxGroup
+        legend="Brands"
+        options={brands}
+        selected={filters.brands}
+        onToggle={onToggleBrand}
+      />
 
-      <FilterFieldset legend="Price Range">
-        {priceRanges.map((range) => (
-          <label key={range.id} className="flex items-center gap-2 text-sm text-ink-700">
-            <input
-              type="radio"
-              name="price-range"
-              checked={selectedPriceRange === range.id}
-              onChange={() => onSelectPriceRange(range.id)}
-              className={radioClasses}
-            />
-            {range.label}
-          </label>
-        ))}
-        {selectedPriceRange && (
-          <button
-            type="button"
-            onClick={() => onSelectPriceRange(null)}
-            className="self-start text-xs font-semibold text-primary-600 hover:text-primary-700"
-          >
-            Clear price filter
-          </button>
-        )}
-      </FilterFieldset>
+      <FilterRadioGroup
+        legend="Price Range"
+        name="price-range"
+        options={priceRanges.map((range) => ({ id: range.id, label: range.label }))}
+        selectedId={filters.priceRange}
+        onSelect={onSelectPriceRange}
+        clearLabel="Clear price filter"
+      />
 
-      <FilterFieldset legend="Availability">
-        {availability.map((option) => (
-          <label
-            key={option.id}
-            className="flex items-center justify-between gap-2 text-sm text-ink-700"
-          >
-            <span className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={selectedAvailability.has(option.id)}
-                onChange={() => onToggleAvailability(option.id)}
-                className={checkboxClasses}
-              />
-              {option.label}
-            </span>
-            <span className="text-xs text-ink-400">({option.count})</span>
-          </label>
-        ))}
-      </FilterFieldset>
+      <FilterCheckboxGroup
+        legend="Availability"
+        options={availability}
+        selected={filters.availability}
+        onToggle={onToggleAvailability}
+      />
 
-      <FilterFieldset legend="Rating">
-        {ratingThresholds.map((threshold) => (
-          <label key={threshold} className="flex items-center gap-2 text-sm text-ink-700">
-            <input
-              type="radio"
-              name="rating"
-              checked={minRating === threshold}
-              onChange={() => onSelectRating(threshold)}
-              className={radioClasses}
-            />
-            {threshold}★ & Up
-          </label>
-        ))}
-        {minRating !== null && (
-          <button
-            type="button"
-            onClick={() => onSelectRating(null)}
-            className="self-start text-xs font-semibold text-primary-600 hover:text-primary-700"
-          >
-            Clear rating filter
-          </button>
-        )}
-      </FilterFieldset>
+      <FilterRadioGroup
+        legend="Rating"
+        name="rating"
+        options={ratingOptions}
+        selectedId={filters.minRating !== null ? String(filters.minRating) : null}
+        onSelect={(id) => onSelectRating(id !== null ? Number(id) : null)}
+        clearLabel="Clear rating filter"
+      />
     </div>
   );
 }
