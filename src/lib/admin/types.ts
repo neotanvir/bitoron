@@ -1,0 +1,39 @@
+import type { LucideIcon } from "lucide-react";
+
+export interface AdminNavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+export type StatTrend = "up" | "down" | "neutral";
+
+export interface DashboardStat {
+  id: string;
+  label: string;
+  value: string;
+  /** e.g. "+12% vs last month" */
+  deltaLabel?: string;
+  trend?: StatTrend;
+  icon: LucideIcon;
+}
+
+export interface RevenuePoint {
+  label: string;
+  amount: number;
+}
+
+export interface RevenueSummary {
+  total: number;
+  changePercent: number;
+  points: RevenuePoint[];
+}
+
+/** Flattened low-stock view (a real impl joins Inventory + Variant + Product). */
+export interface LowStockItem {
+  variantId: string;
+  productName: string;
+  sku: string;
+  quantity: number;
+  reorderLevel: number;
+}

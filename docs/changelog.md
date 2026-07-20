@@ -47,6 +47,16 @@ All notable changes to this project are documented here. Format follows
   services depend on abstractions, and design docs under `docs/database/`
   (overview, decision record, ERD). No database client, migrations, or UI
   changes.
+- Admin dashboard foundation (`/admin`): responsive shell (sidebar + topbar),
+  dashboard home (stat cards, revenue summary, recent orders/customers, low
+  stock, notifications), and management pages for Products, Categories, Brands,
+  Orders, Customers, Resellers, Wallets, Withdrawals, Coupons, and Reviews.
+  Pages are server components that consume the **repository interfaces** from
+  `src/lib/repositories` via an in-memory mock container (`src/lib/admin`) — no
+  Prisma or database. Reusable admin components (`DataTable`, `StatCard`,
+  `Pagination`, `SearchBar`, `FilterBar`, `ActionMenu`, `ConfirmDialog`, plus
+  `Badge`/widgets) and admin-only route protection via `AuthProvider`. Read-only
+  (no CRUD yet).
 
 ### Changed
 - Modularized the product listing architecture: split `lib/types.ts` into

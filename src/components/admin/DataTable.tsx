@@ -1,0 +1,74 @@
+import type { ReactNode } from "react";
+import { Inbox } from "lucide-react";
+import EmptyState from "@/components/ui/EmptyState";
+
+export interface Column<T> {
+  header: string;
+  cell: (row: T) => ReactNode;
+  /** Right-align numeric columns. */
+  align?: "left" | "right";
+  /** Hide on small screens to keep tables readable. */
+  hideOnMobile?: boolean;
+}
+
+interface DataTableProps<T> {
+  columns: Column<T>[];
+  rows: T[];
+  getRowId: (row: T) => string;
+  emptyTitle?: string;
+  emptyDescription?: string;
+}
+
+/**
+ * Generic, presentational table. Server-renderable (no hooks); cells are
+ * arbitrary render functions so pages control formatting. Scrolls horizontally
+ * on small screens.
+ */
+export default function DataTable<T>({
+  columns,
+  rows,
+  getRowId,
+  emptyTitle = "Nothing here yet",
+  emptyDescription,
+}: DataTableProps<T>) {
+  if (rows.length === 0) {
+    return <EmptyState icon={Inbox} title={emptyTitle} description={emptyDescription} />;
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
+      <table className="w-full min-w-[640px] text-sm">
+        <thead>
+          <tr className="border-b border-gray-100 text-left text-xs font-semibold uppercase tracking-wide text-ink-400">
+            {columns.map((column, index) => (
+              <th
+                key={index}
+                className={`px-4 py-3 ${column.align === "right" ? "text-right" : ""} ${
+                  column.hideOnMobile ? "hidden md:table-cell" : ""
+                }`}
+              >
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-50">
+          {rows.map((row) => (
+            <tr key={getRowId(row)} className="transition-colors hover:bg-gray-50/60">
+              {columns.map((column, index) => (
+                <td
+                  key={index}
+                  className={`px-4 py-3 text-ink-800 ${
+                    column.align === "right" ? "text-right" : ""
+                  } ${column.hideOnMobile ? "hidden md:table-cell" : ""}`}
+                >
+                  {column.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
