@@ -1,0 +1,52 @@
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+}
+
+export interface Session {
+  user: User;
+  /** ISO timestamp of when the session was created. */
+  createdAt: string;
+  /** Whether the session should persist across browser restarts ("remember me"). */
+  persistent: boolean;
+}
+
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}
+
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  acceptTerms: boolean;
+}
+
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  password: string;
+  confirmPassword: string;
+}
+
+/**
+ * Result of an auth operation. `session` is present on successful login /
+ * register / verify. Shaped to mirror what Better Auth / NextAuth callbacks
+ * return so the mock client can be swapped out without touching the UI.
+ */
+export type AuthResult =
+  | { ok: true; session?: Session }
+  | { ok: false; error: string };
+
+/** Map of field name → error message. Empty means valid. */
+export type FieldErrors<T> = Partial<Record<keyof T, string>>;

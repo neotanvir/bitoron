@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import CheckoutClient from "@/components/checkout/CheckoutClient";
+import ProtectedRoute from "@/components/auth/ProtectedRoute";
 
 export const metadata: Metadata = {
   title: "Checkout | Bitoron.bd",
@@ -27,7 +28,9 @@ export default function CheckoutPage() {
           </p>
         </div>
 
-        <CheckoutClient />
+        <ProtectedRoute>
+          <CheckoutClient />
+        </ProtectedRoute>
       </Container>
     </div>
   );

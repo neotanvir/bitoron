@@ -1,6 +1,6 @@
 "use client";
 
-import TextField from "@/components/checkout/TextField";
+import TextField from "@/components/ui/TextField";
 import type { FieldErrors, ShippingAddress } from "@/lib/checkout";
 
 interface ShippingAddressFormProps {

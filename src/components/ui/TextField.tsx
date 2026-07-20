@@ -15,7 +15,7 @@ interface TextFieldProps {
   className?: string;
 }
 
-/** Labeled text input with inline validation error — shared by the checkout forms. */
+/** Labeled text input with inline validation error — shared across checkout and auth forms. */
 export default function TextField({
   label,
   value,

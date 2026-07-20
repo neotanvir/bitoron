@@ -29,6 +29,16 @@ All notable changes to this project are documented here. Format follows
   models live in `src/lib/checkout/`; delivery/payment gateways (Cash on
   Delivery enabled; SSLCommerz and Stripe declared but disabled) are modeled to
   be pluggable. No real payment processing, auth, or backend.
+- Authentication foundation: mock auth module (`src/lib/auth/`) behind an
+  `AuthClient` interface so Better Auth / NextAuth can replace it without UI
+  changes. `AuthProvider`/`useAuth`, `ProtectedRoute`, and `GuestOnly` helpers,
+  a reusable validation layer, and auth pages under `src/app/(auth)/` — Login,
+  Register, Forgot Password, Reset Password, Verify Email — with reusable
+  `AuthLayout`, `AuthCard`, `AuthHeader`, `AuthForm`, `PasswordField`,
+  `SocialLoginButtons` (UI only), and `RememberMeCheckbox`. Session persists via
+  a `localStorage` storage adapter. Checkout is now gated: guests are sent to
+  Login and returned to their destination after signing in. No database, real
+  API, or password storage.
 
 ### Changed
 - Modularized the product listing architecture: split `lib/types.ts` into
@@ -40,6 +50,9 @@ All notable changes to this project are documented here. Format follows
   product-details buy box and cart rows.
 - Header cart control is now a drawer trigger with a real item-count badge
   (previously a static link showing `0`).
+- Moved `TextField` to `src/components/ui/` so it is shared by the checkout and
+  auth forms; header account control now reflects auth state (name + logout when
+  signed in, login link otherwise).
 
 ## [0.1.0] — Homepage
 

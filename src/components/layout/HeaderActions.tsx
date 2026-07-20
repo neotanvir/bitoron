@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Heart, User, ChevronDown } from "lucide-react";
+import { Heart } from "lucide-react";
 import CartHeaderButton from "@/components/layout/CartHeaderButton";
+import AccountMenu from "@/components/auth/AccountMenu";
 
 interface IconLinkProps {
   href: string;
@@ -37,22 +38,7 @@ export default function HeaderActions() {
     <div className="flex shrink-0 items-center gap-5">
       <IconLink href="/wishlist" label="Wishlist" count={0} icon={Heart} />
       <CartHeaderButton />
-
-      <button
-        type="button"
-        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-gray-50"
-      >
-        <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">
-          <User className="size-4" aria-hidden="true" />
-        </span>
-        <span className="hidden leading-tight sm:block">
-          <span className="block text-[11px] text-ink-400">Login / Register</span>
-          <span className="block text-xs font-semibold text-ink-800">
-            My Account
-          </span>
-        </span>
-        <ChevronDown className="hidden size-4 text-ink-400 sm:block" aria-hidden="true" />
-      </button>
+      <AccountMenu />
     </div>
   );
 }

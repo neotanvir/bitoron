@@ -1,6 +1,6 @@
 "use client";
 
-import TextField from "@/components/checkout/TextField";
+import TextField from "@/components/ui/TextField";
 import type { ContactInfo, FieldErrors } from "@/lib/checkout";
 
 interface ContactInfoFormProps {
