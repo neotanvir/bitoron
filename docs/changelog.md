@@ -22,6 +22,13 @@ All notable changes to this project are documented here. Format follows
   (`/cart`), empty-cart state, and cart summary. Header cart button opens the
   drawer with a live item count; Add to Cart is wired on listing/related cards
   and the product-details buy box.
+- Checkout foundation: mock multi-step flow (`/checkout`) with progress
+  indicator, contact + shipping forms with validation, delivery and payment
+  method selectors, coupon code UI, and an order summary — plus an order
+  confirmation page (`/checkout/success`). Business logic and validation-ready
+  models live in `src/lib/checkout/`; delivery/payment gateways (Cash on
+  Delivery enabled; SSLCommerz and Stripe declared but disabled) are modeled to
+  be pluggable. No real payment processing, auth, or backend.
 
 ### Changed
 - Modularized the product listing architecture: split `lib/types.ts` into

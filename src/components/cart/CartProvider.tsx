@@ -28,6 +28,8 @@ interface CartContextValue {
   totals: CartTotals;
   isEmpty: boolean;
   isOpen: boolean;
+  /** True once the persisted cart has been loaded on the client. Lets pages avoid an empty-state flash during hydration. */
+  hydrated: boolean;
   addItem: (product: Product, quantity?: number) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
@@ -87,6 +89,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       totals,
       isEmpty: items.length === 0,
       isOpen,
+      hydrated,
       addItem,
       removeItem,
       updateQuantity,
@@ -94,7 +97,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       openCart,
       closeCart,
     }),
-    [items, totals, isOpen, addItem, removeItem, updateQuantity, clear, openCart, closeCart],
+    [items, totals, isOpen, hydrated, addItem, removeItem, updateQuantity, clear, openCart, closeCart],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
