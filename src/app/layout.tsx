@@ -4,6 +4,8 @@ import "./globals.css";
 import AnnouncementBar from "@/components/layout/AnnouncementBar";
 import SiteHeader from "@/components/layout/SiteHeader";
 import NavBar from "@/components/layout/NavBar";
+import { CartProvider } from "@/components/cart/CartProvider";
+import CartDrawer from "@/components/cart/CartDrawer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,10 +39,13 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <AnnouncementBar />
-        <SiteHeader />
-        <NavBar />
-        <main id="main-content">{children}</main>
+        <CartProvider>
+          <AnnouncementBar />
+          <SiteHeader />
+          <NavBar />
+          <main id="main-content">{children}</main>
+          <CartDrawer />
+        </CartProvider>
       </body>
     </html>
   );

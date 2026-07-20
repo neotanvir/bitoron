@@ -5,14 +5,15 @@ import Button from "@/components/ui/Button";
 
 interface ProductActionsProps {
   inStock: boolean;
+  onAddToCart: () => void;
 }
 
 /**
- * Buy Now / Add to Cart calls to action. Both are presentational only — there
- * is no cart or checkout backend yet — but disable themselves when the
- * product is out of stock to match real behavior.
+ * Buy Now / Add to Cart calls to action. Add to Cart is wired to the cart
+ * provider (via `onAddToCart`); Buy Now is presentational only until checkout
+ * exists. Both disable themselves when the product is out of stock.
  */
-export default function ProductActions({ inStock }: ProductActionsProps) {
+export default function ProductActions({ inStock, onAddToCart }: ProductActionsProps) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row">
       <Button
@@ -30,6 +31,7 @@ export default function ProductActions({ inStock }: ProductActionsProps) {
         variant="outline"
         size="lg"
         disabled={!inStock}
+        onClick={onAddToCart}
         className="flex-1"
       >
         <ShoppingCart className="size-5" aria-hidden="true" />

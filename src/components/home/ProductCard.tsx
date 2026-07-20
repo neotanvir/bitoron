@@ -70,9 +70,7 @@ export default function ProductCard({
           className={showDetails ? "" : "mt-auto"}
         />
 
-        {showDetails && (
-          <ProductCardActions productName={product.name} inStock={product.inStock} />
-        )}
+        {showDetails && <ProductCardActions product={product} />}
       </div>
     </div>
   );

@@ -1,0 +1,39 @@
+import type { Product } from "@/lib/types";
+
+/**
+ * Minimal, denormalized product snapshot stored in a cart line. It captures
+ * the price/profit at the moment of adding so the cart does not depend on the
+ * live catalog — mirroring how a persisted cart or order line behaves. When a
+ * real backend arrives, this is the shape that maps to a cart-line row.
+ */
+export interface CartProduct {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  price: number;
+  originalPrice: number;
+  profit: number;
+  tone: Product["tone"];
+  inStock: boolean;
+}
+
+export interface CartItem {
+  product: CartProduct;
+  quantity: number;
+}
+
+export interface CartTotals {
+  /** Total number of units across all lines. */
+  itemCount: number;
+  /** Number of distinct product lines. */
+  lineCount: number;
+  /** Sum of current price × quantity. */
+  subtotal: number;
+  /** Sum of original (pre-discount) price × quantity. */
+  originalSubtotal: number;
+  /** originalSubtotal − subtotal. */
+  savings: number;
+  /** Sum of reseller profit × quantity — Bitoron's signature metric. */
+  totalProfit: number;
+}

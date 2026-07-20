@@ -9,6 +9,30 @@ All notable changes to this project are documented here. Format follows
 ### Added
 - Project documentation: `roadmap.md`, `architecture.md`, `database.md`,
   `api.md`, `ui-guidelines.md`, this changelog, and `CLAUDE.md`.
+- Product Listing page (`/products`): sidebar filters (category, brand, price,
+  availability, rating), sort, grid/list toggle, static pagination, reusable
+  `Breadcrumb`, `EmptyState`, and `Skeleton` primitives.
+- Product Details page (`/products/[slug]`): image gallery with thumbnails,
+  meta, pricing, the Bitoron reseller profit card, quantity selector, Buy Now
+  / Add to Cart, reused wishlist, description, specifications, and related
+  products — all on static mock data. Business logic in `lib/productDetail.ts`.
+- Shopping Cart foundation: cart domain model and pure operations
+  (`src/lib/cart/`), `CartProvider`/`useCart` context, `localStorage`-backed
+  storage adapter behind a `CartStorage` interface, cart drawer, cart page
+  (`/cart`), empty-cart state, and cart summary. Header cart button opens the
+  drawer with a live item count; Add to Cart is wired on listing/related cards
+  and the product-details buy box.
+
+### Changed
+- Modularized the product listing architecture: split `lib/types.ts` into
+  per-domain type modules, extracted pure filter/sort logic (URL-search-param
+  serialization ready), decomposed `ProductCard` into composable subcomponents,
+  and deduped the filter/toolbar/drawer UI. No behavioral or visual change.
+- Moved `QuantitySelector` to `src/components/ui/` as a self-contained, reusable
+  control (unique label id, `min`/`max`/`showLabel` props) shared by the
+  product-details buy box and cart rows.
+- Header cart control is now a drawer trigger with a real item-count badge
+  (previously a static link showing `0`).
 
 ## [0.1.0] — Homepage
 

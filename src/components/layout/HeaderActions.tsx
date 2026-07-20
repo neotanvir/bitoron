@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Heart, ShoppingCart, User, ChevronDown } from "lucide-react";
+import { Heart, User, ChevronDown } from "lucide-react";
+import CartHeaderButton from "@/components/layout/CartHeaderButton";
 
 interface IconLinkProps {
   href: string;
@@ -35,7 +36,7 @@ export default function HeaderActions() {
   return (
     <div className="flex shrink-0 items-center gap-5">
       <IconLink href="/wishlist" label="Wishlist" count={0} icon={Heart} />
-      <IconLink href="/cart" label="Cart" count={0} icon={ShoppingCart} />
+      <CartHeaderButton />
 
       <button
         type="button"

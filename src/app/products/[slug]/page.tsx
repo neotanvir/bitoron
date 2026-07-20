@@ -79,13 +79,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               soldCount={product.soldCount}
             />
 
-            <PurchasePanel
-              price={product.price}
-              originalPrice={product.originalPrice}
-              discountPercent={product.discountPercent}
-              profit={product.profit}
-              inStock={product.inStock}
-            />
+            <PurchasePanel product={product} />
           </div>
         </div>
 
