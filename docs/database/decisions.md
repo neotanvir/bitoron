@@ -1,0 +1,140 @@
+# Architectural Decisions
+
+Every decision taken while designing the database foundation, with rationale.
+
+## 1. TypeScript models are the source of truth (authored before Prisma)
+
+Per the milestone, the domain was modeled as plain TypeScript interfaces
+(`src/lib/database/`) first, then mirrored into `prisma/schema.prisma`. This
+keeps the domain independent of the ORM: the app already compiles against these
+types with no `@prisma/client` present, and a future Prisma introduction only
+has to reconcile generated types against them.
+
+## 2. PostgreSQL as the target database
+
+Chosen for relational integrity (foreign keys, transactions), rich types
+(`Decimal`, `Json`, enums), and mature Prisma support. Reflected in the
+`datasource db { provider = "postgresql" }` block. `DATABASE_URL` is left unset
+because nothing connects yet.
+
+## 3. Money as `Decimal(12,2)` in the DB, `number` in TypeScript
+
+Money is `Decimal(12, 2)` in Prisma to avoid binary floating-point rounding on
+currency. In the TypeScript DTOs it is the `Money` alias (`= number`), since
+values crossing the wire/UI are plain numbers; the precision guarantee lives at
+the persistence boundary. `12,2` supports amounts up to 9,999,999,999.99 BDT.
+
+## 4. cuid string IDs
+
+All primary keys are `String @id @default(cuid())`. cuids are collision-safe,
+URL-safe, non-sequential (no enumeration leakage), and generated app-side.
+Represented as the `ID` (`= string`) alias in TypeScript.
+
+## 5. Timestamps everywhere; immutable rows omit `updatedAt`
+
+Most entities carry `createdAt` + `updatedAt` (the `Timestamps` interface /
+`@default(now())` + `@updatedAt`). Append-only rows — `WalletTransaction`,
+`Wishlist`, `Notification`, and the join tables — intentionally have only
+`createdAt`, because they are never mutated in place.
+
+## 6. Full RBAC via join tables (User ↔ Role ↔ Permission)
+
+Roles and permissions are separate entities linked many-to-many through
+`UserRole` and `RolePermission`. This lets permissions grow without schema
+changes and supports a user holding multiple roles (e.g. reseller **and**
+admin) — an open question flagged in the earlier `docs/database.md` is resolved
+here in favour of many-to-many.
+
+## 7. Single primary category per product + a category tree
+
+`Product.categoryId` is a required FK to one `Category`, and `Category` is a
+self-referencing tree (`parentId`). This matches the storefront, which uses one
+`categorySlug` per product. Multi-category tagging (a `ProductCategory` join) is
+deliberately deferred; it can be added without touching existing columns.
+
+## 8. Variants own stock; `Product` holds defaults
+
+Every purchasable unit is a `ProductVariant` (unique `sku`), and `Inventory` is
+1:1 with a variant. `Product.price`/`cost` are defaults that a variant may
+override (`ProductVariant.price` nullable = inherit). Products with no real
+options still have exactly one variant. This normalizes pricing and stock and
+avoids sparse per-product stock columns. `ProductImage` is a separate table to
+allow multiple ordered images.
+
+## 9. Reseller profit is derived from `price − cost` and snapshotted on orders
+
+`Product.cost` is the platform/supplier cost; the reseller margin is
+`price − cost`. It is computed at checkout and **snapshotted** on `OrderItem`
+(`unitPrice`, `unitCost`, `resellerProfit`, `productName`, `sku`) so a placed
+order is immutable even if the catalog changes later. `Order` stores its money
+totals for the same reason.
+
+## 10. Carts reference variants; orders snapshot them
+
+`CartItem` references a live `productId`/`variantId` + quantity (price resolved
+at read time), because a cart is mutable and should reflect current prices.
+`OrderItem` copies the values at purchase time. A `Cart` belongs to a `userId`
+**or** a guest `sessionId` (both nullable) to support guest carts.
+
+## 11. Payments are a child collection of Order
+
+One `Order` has many `Payment` rows so multiple attempts / partial or mixed
+payments (a failed try then a success, or COD + online) are representable
+without overloading the order. Gateway specifics live in `Payment.gatewayResponse`
+(`Json`), keeping provider fields out of `Order`.
+
+## 12. Wallet balances are backed by an append-only ledger
+
+`Wallet` holds cached `balance` / `pendingBalance`, but the source of truth is
+`WalletTransaction` (CREDIT/DEBIT with `balanceAfter`). A wallet without a
+ledger is not auditable, so the ledger is included even though it was not in the
+original entity list. `Commission` accrues per order; `Withdrawal` draws the
+wallet down. `referenceId` links a transaction back to its order/withdrawal.
+
+## 13. Coupons store aggregate usage; per-user redemption deferred
+
+`Coupon` carries `usageLimit`/`usageCount` and `perUserLimit`. Enforcing the
+per-user cap needs a `CouponRedemption` table (userId, couponId, orderId); it is
+noted as a near-term extension rather than built now, to keep the first cut
+focused. `Coupon.value` is percentage (0–100) or a fixed amount depending on
+`type`.
+
+## 14. Wishlist modeled as a per-user/per-product row
+
+`Wishlist` is a single row per (userId, productId) with a unique constraint,
+not a container + items, because the storefront only needs one default
+wishlist. A named/multiple-wishlist model can replace it later.
+
+## 15. Enums as const-tuple + union in TS, native `enum` in Prisma
+
+Each enum is a `readonly` tuple plus a derived string-literal union
+(`(typeof X)[number]`). This gives runtime-usable values (validation, selects)
+and an exact type, with values matching the Prisma `enum` one-for-one.
+
+## 16. Referential actions
+
+`onDelete: Cascade` for owned children (a user's addresses, an order's items, a
+variant's inventory). `onDelete: SetNull` for optional references that should
+survive the parent (an order keeps its `resellerId`/`couponId`/`billingAddressId`
+if that record is removed). Orders themselves are never cascade-deleted from a
+user in practice; the relation is kept restrictive by default.
+
+## 17. Indexing
+
+Unique constraints on natural keys (`email`, `slug`, `sku`, `code`,
+`orderNumber`, `Reseller.userId`, `Wallet.resellerId`). Secondary `@@index` on
+common filter/foreign-key columns (status fields, `categoryId`, `userId`,
+`resellerId`, `Notification(userId, readAt)`). Composite uniqueness prevents
+duplicates (`CartItem(cartId, productId, variantId)`, `Review(productId, userId)`,
+`Wishlist(userId, productId)`).
+
+## 18. Repository interfaces, not implementations
+
+`src/lib/repositories/` exposes only interfaces: a generic `Repository<T>`
+(findById/findMany/create/update/delete with `Pagination`/`PaginatedResult`) plus
+per-aggregate contracts with domain finders (e.g. `ProductRepository.query`,
+`WalletRepository.recordTransaction`). Services will depend on these
+abstractions so a Prisma-backed implementation — or an in-memory mock for tests
+— can be provided later without changing business logic. `CreateInput<T>` /
+`UpdateInput<T>` derive input shapes by omitting managed fields
+(`id`, `createdAt`, `updatedAt`).

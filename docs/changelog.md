@@ -39,6 +39,14 @@ All notable changes to this project are documented here. Format follows
   a `localStorage` storage adapter. Checkout is now gated: guests are sent to
   Login and returned to their destination after signing in. No database, real
   API, or password storage.
+- Database foundation (Prisma-ready, not connected): persistence-agnostic
+  TypeScript domain models for all 22 entities plus supporting join/ledger
+  tables (`src/lib/database/`), a matching Prisma schema draft
+  (`prisma/schema.prisma`, PostgreSQL, `Decimal` money, cuid ids, no
+  migrations), repository **interfaces** only (`src/lib/repositories/`) so
+  services depend on abstractions, and design docs under `docs/database/`
+  (overview, decision record, ERD). No database client, migrations, or UI
+  changes.
 
 ### Changed
 - Modularized the product listing architecture: split `lib/types.ts` into
