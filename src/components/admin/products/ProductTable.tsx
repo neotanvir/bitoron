@@ -1,0 +1,103 @@
+"use client";
+
+import DataTable, { type Column } from "@/components/admin/DataTable";
+import ActionMenu from "@/components/admin/ActionMenu";
+import ProductStatusBadge from "@/components/admin/products/ProductStatusBadge";
+import { formatTaka } from "@/lib/format";
+import type { ProductListItem } from "@/lib/admin/products";
+
+interface ProductTableProps {
+  products: ProductListItem[];
+  selectedIds: Set<string>;
+  onToggle: (id: string) => void;
+  onToggleAll: () => void;
+  onRequestDelete: (product: ProductListItem) => void;
+}
+
+export default function ProductTable({
+  products,
+  selectedIds,
+  onToggle,
+  onToggleAll,
+  onRequestDelete,
+}: ProductTableProps) {
+  const allSelected = products.length > 0 && products.every((product) => selectedIds.has(product.id));
+
+  const columns: Column<ProductListItem>[] = [
+    {
+      header: (
+        <input
+          type="checkbox"
+          checked={allSelected}
+          onChange={onToggleAll}
+          aria-label="Select all products on this page"
+          className="size-4 rounded border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        />
+      ),
+      cell: (product) => (
+        <input
+          type="checkbox"
+          checked={selectedIds.has(product.id)}
+          onChange={() => onToggle(product.id)}
+          aria-label={`Select ${product.name}`}
+          className="size-4 rounded border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        />
+      ),
+    },
+    {
+      header: "Product",
+      cell: (product) => (
+        <div>
+          <p className="font-medium text-ink-900">{product.name}</p>
+          <p className="text-xs text-ink-400">{product.sku ?? "No SKU"}</p>
+        </div>
+      ),
+    },
+    { header: "Category", hideOnMobile: true, cell: (product) => product.categoryName },
+    { header: "Brand", hideOnMobile: true, cell: (product) => product.brandName ?? "—" },
+    { header: "Price", align: "right", cell: (product) => formatTaka(product.price) },
+    {
+      header: "Profit",
+      align: "right",
+      hideOnMobile: true,
+      cell: (product) => <span className="text-success-600">{formatTaka(product.profit)}</span>,
+    },
+    {
+      header: "Stock",
+      align: "right",
+      cell: (product) =>
+        product.stock === null ? (
+          "—"
+        ) : (
+          <span className={product.stock === 0 ? "font-semibold text-accent-500" : undefined}>
+            {product.stock}
+          </span>
+        ),
+    },
+    { header: "Status", cell: (product) => <ProductStatusBadge status={product.status} /> },
+    {
+      header: "",
+      align: "right",
+      cell: (product) => (
+        <ActionMenu
+          items={[
+            { label: "View", href: `/admin/products/${product.id}` },
+            { label: "Edit", href: `/admin/products/${product.id}/edit` },
+            { label: "View in store", href: `/products/${product.slug}` },
+            { label: "Delete", danger: true, onSelect: () => onRequestDelete(product) },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <DataTable
+      columns={columns}
+      rows={products}
+      getRowId={(product) => product.id}
+      emptyTitle="No products found"
+      emptyDescription="Try adjusting your search or filters."
+    />
+  );
+}

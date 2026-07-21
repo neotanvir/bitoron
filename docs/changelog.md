@@ -58,7 +58,34 @@ All notable changes to this project are documented here. Format follows
   `Badge`/widgets) and admin-only route protection via `AuthProvider`. Read-only
   (no CRUD yet).
 
+- Product Management Foundation (`/admin/products`): full list/detail/create/edit
+  flow on top of the existing admin dashboard. List page adds search, status/
+  category/brand filters, bulk row selection with a disabled bulk-action bar
+  (Activate/Archive/Delete placeholders), and a per-row delete confirmation
+  dialog. Detail page (`/admin/products/[id]`) shows price/cost/profit, stock,
+  rating, and description. Create (`/admin/products/new`) and Edit
+  (`/admin/products/[id]/edit`) pages share one reusable `ProductForm`
+  (name, slug — auto-derived from name until manually edited, SKU, brand,
+  category, cost price, selling price, a computed read-only reseller profit,
+  status, stock, a mock image uploader, description, and SEO title/description).
+  New reusable components: `ProductTable`, `ProductForm`, `ProductImageUploader`,
+  `ProductStatusBadge`, `ProductToolbar`, `ProductDetailActions`,
+  `ProductsAdminClient` (`src/components/admin/products/`). New data layer
+  (`src/lib/admin/products/`: types, constants, slug helper, and view-model
+  queries) consumes the **repository interfaces only** — no Prisma, no real
+  database. Wired the previously-unused `ProductVariantRepository`/
+  `InventoryRepository` interfaces into the mock container so SKU/stock have a
+  real (mock) source per product's default variant, per
+  `docs/database/decisions.md` #8. UI-only: form submission validates locally
+  and stops there, and the delete dialog's "Confirm" does not call a
+  repository mutation — mock repositories still reject create/update/delete.
+  SEO title/description are edited in the form but not yet backed by any
+  domain model field (see Prisma integration notes below).
+
 ### Changed
+- `DataTable`'s `Column.header` is now `ReactNode` (was `string`), so a column
+  header can hold the product table's "select all" checkbox. Backward
+  compatible — every existing caller already passes a plain string.
 - Modularized the product listing architecture: split `lib/types.ts` into
   per-domain type modules, extracted pure filter/sort logic (URL-search-param
   serialization ready), decomposed `ProductCard` into composable subcomponents,

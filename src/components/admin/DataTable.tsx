@@ -3,7 +3,7 @@ import { Inbox } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 
 export interface Column<T> {
-  header: string;
+  header: ReactNode;
   cell: (row: T) => ReactNode;
   /** Right-align numeric columns. */
   align?: "left" | "right";

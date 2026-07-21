@@ -3,11 +3,13 @@ import type {
   BrandRepository,
   CategoryRepository,
   CouponRepository,
+  InventoryRepository,
   NotificationRepository,
   OrderRepository,
   PaginatedResult,
   Pagination,
   ProductRepository,
+  ProductVariantRepository,
   ResellerRepository,
   ReviewRepository,
   UserRepository,
@@ -19,9 +21,11 @@ import {
   mockCategories,
   mockCoupons,
   mockCustomers,
+  mockInventory,
   mockNotifications,
   mockOrders,
   mockProducts,
+  mockProductVariants,
   mockResellers,
   mockReviews,
   mockWallets,
@@ -132,6 +136,33 @@ function createProductRepository(): ProductRepository {
     },
     async refreshRating() {
       // No-op: ratings are precomputed in the mock data.
+    },
+  };
+}
+
+function createProductVariantRepository(): ProductVariantRepository {
+  return {
+    ...base(mockProductVariants),
+    async findBySku(sku) {
+      return mockProductVariants.find((variant) => variant.sku === sku) ?? null;
+    },
+    async listByProduct(productId) {
+      return mockProductVariants.filter((variant) => variant.productId === productId);
+    },
+  };
+}
+
+function createInventoryRepository(): InventoryRepository {
+  return {
+    ...base(mockInventory),
+    async findByVariant(variantId) {
+      return mockInventory.find((inventory) => inventory.variantId === variantId) ?? null;
+    },
+    async adjustQuantity() {
+      throw new Error(READ_ONLY);
+    },
+    async adjustReserved() {
+      throw new Error(READ_ONLY);
     },
   };
 }
@@ -256,6 +287,8 @@ function createNotificationRepository(): NotificationRepository {
 export interface AdminRepositories {
   users: UserRepository;
   products: ProductRepository;
+  productVariants: ProductVariantRepository;
+  inventory: InventoryRepository;
   categories: CategoryRepository;
   brands: BrandRepository;
   orders: OrderRepository;
@@ -278,6 +311,8 @@ export function getAdminRepositories(): AdminRepositories {
     singleton = {
       users: createUserRepository(),
       products: createProductRepository(),
+      productVariants: createProductVariantRepository(),
+      inventory: createInventoryRepository(),
       categories: createCategoryRepository(),
       brands: createBrandRepository(),
       orders: createOrderRepository(),

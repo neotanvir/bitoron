@@ -2,9 +2,11 @@ import type {
   Brand,
   Category,
   Coupon,
+  Inventory,
   Notification,
   Order,
   Product,
+  ProductVariant,
   Reseller,
   Review,
   User,
@@ -121,6 +123,65 @@ export const mockProducts: Product[] = [
   product({ id: "prod_vitc", name: "Vitamin C Effervescent Tablets", slug: "vitamin-c-effervescent-tablets", brandId: "brand_vitacare", categoryId: "cat_health", price: 390, compareAtPrice: 480, cost: 280, rating: 4.6, ratingCount: 132 }),
   product({ id: "prod_bp", name: "Digital Blood Pressure Monitor", slug: "digital-blood-pressure-monitor", brandId: "brand_vitacare", categoryId: "cat_health", price: 1650, compareAtPrice: 2100, cost: 1200, rating: 4.5, ratingCount: 76, status: "DRAFT" }),
 ];
+
+// --- Product variants & inventory -------------------------------------------
+//
+// Per docs/database/decisions.md #8, every product has exactly one default
+// variant (no real options yet), which is where SKU and stock actually live.
+// IDs/SKUs/quantities for the low-stock items match `mockLowStock` below.
+
+interface VariantSeed {
+  id: string;
+  productId: string;
+  sku: string;
+  quantity: number;
+  reorderLevel: number;
+}
+
+function defaultVariant(seed: VariantSeed): ProductVariant {
+  return {
+    id: seed.id,
+    productId: seed.productId,
+    sku: seed.sku,
+    name: "Default",
+    attributes: {},
+    price: null,
+    compareAtPrice: null,
+    cost: null,
+    position: 0,
+    createdAt: daysAgo(90),
+    updatedAt: daysAgo(10),
+  };
+}
+
+function inventoryFor(seed: VariantSeed): Inventory {
+  return {
+    id: `inv_${seed.id.replace(/^var_/, "")}`,
+    variantId: seed.id,
+    quantity: seed.quantity,
+    reserved: 0,
+    reorderLevel: seed.reorderLevel,
+    warehouseCode: null,
+    createdAt: daysAgo(90),
+    updatedAt: daysAgo(1),
+  };
+}
+
+const variantSeeds: VariantSeed[] = [
+  { id: "var_watch", productId: "prod_watch", sku: "AUR-WCH-001", quantity: 45, reorderLevel: 15 },
+  { id: "var_earbuds", productId: "prod_earbuds", sku: "SND-EAR-001", quantity: 60, reorderLevel: 20 },
+  { id: "var_serum", productId: "prod_serum", sku: "GLW-SRM-30", quantity: 7, reorderLevel: 15 },
+  { id: "var_lipstick", productId: "prod_lipstick", sku: "GLW-LIP-6", quantity: 0, reorderLevel: 10 },
+  { id: "var_bag", productId: "prod_bag", sku: "CHC-BAG-01", quantity: 5, reorderLevel: 12 },
+  { id: "var_wallet", productId: "prod_wallet", sku: "CHC-WAL-001", quantity: 38, reorderLevel: 10 },
+  { id: "var_cookware", productId: "prod_cookware", sku: "HME-CKW-005", quantity: 22, reorderLevel: 10 },
+  { id: "var_blender", productId: "prod_blender", sku: "HME-BLN-001", quantity: 30, reorderLevel: 10 },
+  { id: "var_vitc", productId: "prod_vitc", sku: "VIT-VTC-001", quantity: 80, reorderLevel: 20 },
+  { id: "var_bp", productId: "prod_bp", sku: "VIT-BP-01", quantity: 3, reorderLevel: 8 },
+];
+
+export const mockProductVariants: ProductVariant[] = variantSeeds.map(defaultVariant);
+export const mockInventory: Inventory[] = variantSeeds.map(inventoryFor);
 
 // --- Customers (users) -----------------------------------------------------
 
