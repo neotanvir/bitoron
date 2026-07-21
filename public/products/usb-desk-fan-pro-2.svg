@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img">
+<defs><linearGradient id="g21gb" gradientTransform="rotate(196)">
+<stop offset="0%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#38bdf8" stop-opacity=".55"/>
+</linearGradient></defs>
+<rect width="200" height="200" rx="18" fill="url(#g21gb)"/>
+<circle cx="54" cy="56" r="46" fill="#fff" opacity=".22"/>
+
+<g transform="translate(100 104) rotate(-12) scale(0.92) translate(-100 -100)">
+<circle cx="100" cy="94" r="42" fill="none" stroke="#075985" stroke-width="7"/>
+    <path d="M100 94c0-20 8-30 20-30s10 22-20 30z" fill="#38bdf8"/>
+    <path d="M100 94c18 8 26 18 20 30s-24 2-20-30z" fill="#38bdf8" opacity=".85"/>
+    <path d="M100 94c-18-8-30-6-32 8s18 18 32-8z" fill="#38bdf8" opacity=".7"/>
+    <circle cx="100" cy="94" r="8" fill="#075985"/>
+    <rect x="94" y="136" width="12" height="22" rx="4" fill="#075985"/>
+</g>
+</svg>

@@ -7,6 +7,7 @@ import ProductMeta from "@/components/product-details/ProductMeta";
 import PurchasePanel from "@/components/product-details/PurchasePanel";
 import ProductDescription from "@/components/product-details/ProductDescription";
 import ProductSpecifications from "@/components/product-details/ProductSpecifications";
+import ProductReviews from "@/components/product-details/ProductReviews";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
 import {
   formatCategoryLabel,
@@ -87,6 +88,12 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           <ProductDescription description={product.description} />
           <ProductSpecifications specifications={product.specifications} />
         </div>
+
+        <ProductReviews
+          reviews={product.reviews}
+          rating={product.rating}
+          reviewCount={product.reviewCount}
+        />
 
         <RelatedProducts products={relatedProducts} />
       </Container>

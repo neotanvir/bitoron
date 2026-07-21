@@ -1,5 +1,4 @@
-import { Package } from "lucide-react";
-import PlaceholderArt from "@/components/ui/PlaceholderArt";
+import ProductImage from "@/components/ui/ProductImage";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import ProductPriceBlock from "@/components/home/product-card/ProductPriceBlock";
 import ProductRatingMeta from "@/components/home/product-card/ProductRatingMeta";
@@ -30,13 +29,11 @@ export default function ProductCard({
       } ${className}`}
     >
       <div className={`relative shrink-0 ${isList ? "w-32 sm:w-48" : "w-full"}`}>
-        <PlaceholderArt
-          icon={Package}
-          tone={product.tone}
-          className={`h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${
-            isList ? "" : "aspect-square"
-          }`}
-          iconClassName="size-10"
+        <ProductImage
+          src={product.images[0]}
+          alt={product.name}
+          className={`h-full w-full ${isList ? "" : "aspect-square"}`}
+          imageClassName="transition-transform duration-300 group-hover:scale-[1.03]"
         />
 
         <span className="absolute left-3 top-3 rounded-full bg-accent-500 px-2 py-1 text-[11px] font-bold text-white">

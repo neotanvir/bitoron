@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img">
+<defs><linearGradient id="gppm" gradientTransform="rotate(58)">
+<stop offset="0%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#38bdf8" stop-opacity=".55"/>
+</linearGradient></defs>
+<rect width="200" height="200" rx="18" fill="url(#gppm)"/>
+<circle cx="56" cy="54" r="46" fill="#fff" opacity=".22"/>
+
+<g transform="translate(100 110) rotate(6) scale(1.35) translate(-100 -100)">
+<path d="M40 128c14-4 22-12 30-24s16-22 26-22c12 0 14 12 22 18s26 8 38 14c8 4 8 18-4 20H46c-8 0-10-4-6-6z" fill="#075985"/>
+    <path d="M40 138h116c2 8-2 12-10 12H48c-8 0-10-6-8-12z" fill="#0c4a6e" opacity=".6"/>
+    <path d="M92 92c8 6 16 12 26 16" stroke="#e0f2fe" stroke-width="5" opacity=".7" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

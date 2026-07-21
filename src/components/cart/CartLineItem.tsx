@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Package, Trash2 } from "lucide-react";
-import PlaceholderArt from "@/components/ui/PlaceholderArt";
+import { Trash2 } from "lucide-react";
+import ProductImage from "@/components/ui/ProductImage";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import { formatTaka } from "@/lib/format";
 import { CART_MAX_QUANTITY, CART_MIN_QUANTITY } from "@/lib/cart";
@@ -35,11 +35,11 @@ export default function CartLineItem({
           compact ? "size-20" : "size-24 sm:size-28"
         }`}
       >
-        <PlaceholderArt
-          icon={Package}
-          tone={product.tone}
+        <ProductImage
+          src={product.image}
+          alt={product.name}
           className="h-full w-full"
-          iconClassName="size-8"
+          sizes="112px"
         />
       </Link>
 

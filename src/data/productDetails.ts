@@ -1,66 +1,57 @@
 import { allProducts, categoryOptions } from "@/data/products";
-import type { GalleryImage, ProductDetail, Specification } from "@/lib/productDetail";
+import { catalogProductById } from "@/data/catalog";
+import { reviewsForProduct } from "@/data/catalog/reviews";
+import { reviewerNameFor } from "@/data/catalog/reviewers";
+import type {
+  GalleryImage,
+  ProductDetail,
+  ProductReview,
+  Specification,
+} from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 
-const GALLERY_TONE_SEQUENCE: Product["tone"][] = [
-  "orange",
-  "sky",
-  "rose",
-  "emerald",
-  "violet",
-  "amber",
-];
+/**
+ * Detail-page projection of the shared demo catalog. Long-form copy, spec
+ * rows, gallery images, and reviews all originate from the seeds in
+ * `src/data/catalog/`.
+ */
+
+/** Fixed reference date so review dates render identically on server and client. */
+const NOW = new Date("2026-07-20T10:00:00Z").getTime();
+const DAY = 86_400_000;
 
 /** Resolves a category slug to its human label, reusing the listing's derived options. */
 export function formatCategoryLabel(slug: string): string {
   return categoryOptions.find((option) => option.id === slug)?.label ?? slug;
 }
 
-/**
- * Builds four gallery tiles for a product: its own tone first, followed by
- * rotating brand tones so every product shows a small, visually varied
- * thumbnail strip until real photography exists.
- */
-function buildGallery(product: Product): GalleryImage[] {
-  const tones: Product["tone"][] = [product.tone];
-  for (const tone of GALLERY_TONE_SEQUENCE) {
-    if (tones.length >= 4) break;
-    if (!tones.includes(tone)) tones.push(tone);
-  }
-  return tones.map((tone, index) => ({ id: `${product.id}-img-${index + 1}`, tone }));
+function formatReviewDate(daysAgo: number): string {
+  return new Date(NOW - daysAgo * DAY).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
-/** Curated, product-specific spec rows keyed by product id (optional overrides). */
-const specOverrides: Record<string, Specification[]> = {
-  "t900-ultra-smart-watch": [
-    { label: "Display", value: '1.92" HD Touch' },
-    { label: "Battery", value: "300mAh, up to 5 days" },
-    { label: "Connectivity", value: "Bluetooth 5.2" },
-    { label: "Water Resistance", value: "IP67" },
-  ],
-  "pro-wireless-earbuds": [
-    { label: "Driver", value: "13mm Dynamic" },
-    { label: "Battery", value: "4h + 20h case" },
-    { label: "Connectivity", value: "Bluetooth 5.3" },
-    { label: "Noise Control", value: "ENC Calls" },
-  ],
-  "portable-juicer-blender": [
-    { label: "Capacity", value: "380 ml" },
-    { label: "Motor", value: "USB Rechargeable" },
-    { label: "Blades", value: "6 Stainless Steel" },
-    { label: "Material", value: "BPA-free Tritan" },
-  ],
-};
+function buildGallery(product: Product): GalleryImage[] {
+  return product.images.map((src, index) => ({
+    id: `${product.id}-img-${index + 1}`,
+    src,
+    alt: `${product.name} — view ${index + 1}`,
+    tone: product.tone,
+  }));
+}
 
 /**
- * Base specifications derived from the catalog fields every product already
- * has, so any product renders a sensible spec table even without a curated
- * override.
+ * Generic spec rows derived from fields every product already has, appended
+ * after the seed's product-specific rows so each table is both detailed and
+ * complete.
  */
 function buildBaseSpecifications(product: Product): Specification[] {
   return [
     { label: "Brand", value: product.brand },
     { label: "Category", value: formatCategoryLabel(product.categorySlug) },
+    { label: "SKU", value: product.sku },
     { label: "Rating", value: `${product.rating} / 5 (${product.reviewCount} reviews)` },
     { label: "Units Sold", value: `${product.soldCount}+` },
     { label: "Availability", value: product.inStock ? "In Stock" : "Out of Stock" },
@@ -68,25 +59,49 @@ function buildBaseSpecifications(product: Product): Specification[] {
   ];
 }
 
+/**
+ * Detail copy: the seed's unique selling paragraph, followed by a shared
+ * reseller-facing closing paragraph.
+ */
 function buildDescription(product: Product): string {
+  const seed = catalogProductById(product.id);
   const category = formatCategoryLabel(product.categorySlug).toLowerCase();
+  const lead =
+    seed?.pitch ??
+    `The ${product.name} by ${product.brand} is one of Bitoron's top-moving ${category} products.`;
+
   return (
-    `The ${product.name} by ${product.brand} is one of Bitoron's top-moving ${category} ` +
-    `products, with ${product.soldCount}+ units already sold. Resell it to your customers ` +
-    `and earn a healthy margin on every order — no upfront stock, no packing, no hassle. ` +
-    `Bitoron handles sourcing and nationwide delivery while you focus on selling.`
+    `${lead} With ${product.soldCount}+ units already sold, it is a proven mover in the ` +
+    `${category} range. Resell it to your customers and earn ৳${product.profit} on every ` +
+    `order — no upfront stock, no packing, no hassle. Bitoron handles sourcing and ` +
+    `nationwide delivery while you focus on selling.`
   );
 }
 
+function buildReviews(product: Product): ProductReview[] {
+  return reviewsForProduct(product.id)
+    .filter((review) => review.status === "PUBLISHED")
+    .map((review) => ({
+      id: review.id,
+      author: reviewerNameFor(review.userId),
+      rating: review.rating,
+      title: review.title,
+      body: review.body,
+      date: formatReviewDate(review.daysAgo),
+      verifiedPurchase: review.verifiedPurchase,
+    }))
+    .sort((a, b) => b.rating - a.rating);
+}
+
 function buildProductDetail(product: Product): ProductDetail {
+  const seed = catalogProductById(product.id);
+
   return {
     ...product,
     description: buildDescription(product),
     gallery: buildGallery(product),
-    specifications: [
-      ...(specOverrides[product.id] ?? []),
-      ...buildBaseSpecifications(product),
-    ],
+    specifications: [...(seed?.specs ?? []), ...buildBaseSpecifications(product)],
+    reviews: buildReviews(product),
   };
 }
 

@@ -14,6 +14,8 @@ export interface CartProduct {
   price: number;
   originalPrice: number;
   profit: number;
+  /** Thumbnail path captured at add-to-cart time, alongside the price snapshot. */
+  image: string;
   tone: Product["tone"];
   inStock: boolean;
 }

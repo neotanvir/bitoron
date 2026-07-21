@@ -1,13 +1,14 @@
 import type { Product } from "@/lib/types";
 
 /**
- * A single gallery image. The project has no real product photography yet, so
- * each "image" is represented by a brand tone rendered via `PlaceholderArt`.
- * `tone` reuses the same union as `Product["tone"]` for visual consistency
- * with the cards used elsewhere.
+ * A single gallery image. `src` points at generated demo artwork under
+ * `public/products/` (see `scripts/generate-demo-images.mjs`); `tone` is kept
+ * as a colour fallback and for card accents.
  */
 export interface GalleryImage {
   id: string;
+  src: string;
+  alt: string;
   tone: Product["tone"];
 }
 
@@ -16,15 +17,29 @@ export interface Specification {
   value: string;
 }
 
+/** A customer review shown on the product detail page. */
+export interface ProductReview {
+  id: string;
+  author: string;
+  rating: number;
+  title: string;
+  body: string;
+  /** Pre-formatted for stable server/client rendering. */
+  date: string;
+  verifiedPurchase: boolean;
+}
+
 /**
  * Presentation-facing detail model. Extends the catalog `Product` with the
- * extra fields a detail page needs (long-form copy, a gallery, and a spec
- * table). Kept separate from `Product` so the listing/card code is unaffected.
+ * extra fields a detail page needs (long-form copy, a gallery, a spec table,
+ * and reviews). Kept separate from `Product` so the listing/card code is
+ * unaffected.
  */
 export interface ProductDetail extends Product {
   description: string;
   gallery: GalleryImage[];
   specifications: Specification[];
+  reviews: ProductReview[];
 }
 
 export const MIN_QUANTITY = 1;

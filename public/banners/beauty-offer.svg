@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="800" height="300" role="img">
+<defs><linearGradient id="b1lop" gradientTransform="rotate(20)">
+<stop offset="0%" stop-color="#9f1239"/><stop offset="100%" stop-color="#fb7185"/>
+</linearGradient></defs>
+<rect width="800" height="300" rx="24" fill="url(#b1lop)"/>
+<circle cx="690" cy="70" r="130" fill="#fff" opacity=".12"/>
+<circle cx="620" cy="250" r="80" fill="#fff" opacity=".08"/>
+<text x="56" y="126" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="44" font-weight="700" fill="#fff">Beauty Picks</text>
+<text x="56" y="172" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="22" fill="#fff" opacity=".85">Best-selling skincare and makeup, restocked weekly.</text>
+<rect x="56" y="200" width="180" height="46" rx="23" fill="#fff" opacity=".95"/>
+<text x="146" y="230" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="18" font-weight="700" fill="#9f1239">Shop Now</text>
+<g transform="translate(660 150) scale(1.1) translate(-100 -100)" opacity=".9"><path d="M84 58l32-22v34H84z" fill="#ffffff"/>
+    <rect x="84" y="70" width="32" height="20" rx="4" fill="#ffe4e6" opacity=".8"/>
+    <rect x="80" y="90" width="40" height="72" rx="8" fill="#ffffff"/>
+    <rect x="80" y="112" width="40" height="8" fill="#ffffff" opacity=".6"/></g>
+</svg>

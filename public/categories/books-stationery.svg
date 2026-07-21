@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img">
+<defs><linearGradient id="ctbu" gradientTransform="rotate(140)">
+<stop offset="0%" stop-color="#fef3c7"/><stop offset="100%" stop-color="#fbbf24" stop-opacity=".6"/>
+</linearGradient></defs>
+<rect width="200" height="200" rx="100" fill="url(#ctbu)"/>
+<g transform="translate(100 100) scale(.82) translate(-100 -100)"><path d="M44 56h50c6 0 12 4 12 10v88c0-6-6-10-12-10H44z" fill="#92400e"/>
+    <path d="M156 56h-50c-6 0-12 4-12 10v88c0-6 6-10 12-10h50z" fill="#fbbf24"/>
+    <path d="M58 78h32M58 96h32M114 78h32M114 96h24" stroke="#fef3c7" stroke-width="4" opacity=".6" stroke-linecap="round"/></g>
+</svg>

@@ -1,5 +1,5 @@
-import { Package, Wallet } from "lucide-react";
-import PlaceholderArt from "@/components/ui/PlaceholderArt";
+import { Wallet } from "lucide-react";
+import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
 import type { CartItem } from "@/lib/cart";
 import type { OrderSummaryTotals } from "@/lib/checkout";
@@ -19,14 +19,12 @@ export default function OrderSummary({ items, totals, deliveryLabel }: OrderSumm
         {items.map(({ product, quantity }) => (
           <li key={product.id} className="flex items-center gap-3">
             <div className="relative shrink-0">
-              <div className="size-12 overflow-hidden rounded-lg border border-gray-100">
-                <PlaceholderArt
-                  icon={Package}
-                  tone={product.tone}
-                  className="h-full w-full"
-                  iconClassName="size-5"
-                />
-              </div>
+              <ProductImage
+                src={product.image}
+                alt={product.name}
+                className="size-12 rounded-lg border border-gray-100"
+                sizes="48px"
+              />
               <span className="absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full bg-ink-800 text-[10px] font-semibold text-white">
                 {quantity}
               </span>

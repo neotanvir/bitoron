@@ -1,4 +1,5 @@
 import type { Product, ProductStatus } from "@/lib/database";
+import { catalogProductById, primaryImageFor } from "@/data/catalog";
 import { getAdminRepositories, type AdminRepositories } from "../mockRepositories";
 import type {
   BrandOption,
@@ -41,11 +42,13 @@ async function toListItem(
   const variant = variants[0] ?? null;
   const inventory = variant ? await repos.inventory.findByVariant(variant.id) : null;
 
+  const seed = catalogProductById(product.id);
+
   return {
     id: product.id,
     name: product.name,
     slug: product.slug,
-    imageUrl: null,
+    imageUrl: seed ? primaryImageFor(seed) : null,
     brandName: product.brandId ? (brandName.get(product.brandId) ?? null) : null,
     categoryName: categoryName.get(product.categoryId) ?? "—",
     status: product.status,

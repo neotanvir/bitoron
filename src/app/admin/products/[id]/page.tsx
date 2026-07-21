@@ -6,6 +6,7 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductStatusBadge from "@/components/admin/products/ProductStatusBadge";
 import ProductDetailActions from "@/components/admin/products/ProductDetailActions";
 import PlaceholderArt from "@/components/ui/PlaceholderArt";
+import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
 import { getAdminProductDetail } from "@/lib/admin/products";
 
@@ -35,12 +36,21 @@ export default async function AdminProductDetailPage({ params }: ProductDetailPa
       />
 
       <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-        <PlaceholderArt
-          icon={ImageIcon}
-          tone="neutral"
-          className="aspect-square w-full rounded-2xl border border-gray-100"
-          iconClassName="size-10"
-        />
+        {product.imageUrl ? (
+          <ProductImage
+            src={product.imageUrl}
+            alt={product.name}
+            className="aspect-square w-full rounded-2xl border border-gray-100"
+            sizes="280px"
+          />
+        ) : (
+          <PlaceholderArt
+            icon={ImageIcon}
+            tone="neutral"
+            className="aspect-square w-full rounded-2xl border border-gray-100"
+            iconClassName="size-10"
+          />
+        )}
 
         <div className="flex flex-col gap-5">
           <div className="grid grid-cols-2 gap-4 rounded-2xl border border-gray-100 bg-white p-5 sm:grid-cols-4">

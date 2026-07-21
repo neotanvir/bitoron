@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import Container from "@/components/ui/Container";
 import SectionHeading from "@/components/ui/SectionHeading";
+import ProductImage from "@/components/ui/ProductImage";
 import { topCategories } from "@/data/navigation";
 
 export default function TopCategories() {
@@ -28,9 +29,18 @@ export default function TopCategories() {
                 href={category.href}
                 className="group flex flex-col items-center gap-3 text-center"
               >
-                <span className="flex size-16 items-center justify-center rounded-full bg-primary-50 text-primary-600 transition-all duration-200 group-hover:-translate-y-1 group-hover:bg-primary-600 group-hover:text-white group-hover:shadow-lg">
-                  <category.icon className="size-6" aria-hidden="true" />
-                </span>
+                {category.image ? (
+                  <ProductImage
+                    src={category.image}
+                    alt=""
+                    className="size-16 rounded-full ring-1 ring-gray-100 transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-lg"
+                    sizes="64px"
+                  />
+                ) : (
+                  <span className="flex size-16 items-center justify-center rounded-full bg-primary-50 text-primary-600 transition-all duration-200 group-hover:-translate-y-1 group-hover:bg-primary-600 group-hover:text-white group-hover:shadow-lg">
+                    <category.icon className="size-6" aria-hidden="true" />
+                  </span>
+                )}
                 <span className="text-xs font-semibold text-ink-700 group-hover:text-primary-600 sm:text-sm">
                   {category.name}
                 </span>

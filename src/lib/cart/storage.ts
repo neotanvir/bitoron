@@ -25,7 +25,13 @@ function isCartItem(value: unknown): value is CartItem {
   if (typeof item.quantity !== "number") return false;
   const product = item.product as Record<string, unknown> | undefined;
   if (typeof product !== "object" || product === null) return false;
-  return typeof product.id === "string" && typeof product.price === "number";
+  // `image` is required: carts persisted before thumbnails were captured would
+  // otherwise pass an undefined `src` to the image component at render time.
+  return (
+    typeof product.id === "string" &&
+    typeof product.price === "number" &&
+    typeof product.image === "string"
+  );
 }
 
 /**

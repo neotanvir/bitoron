@@ -1,4 +1,14 @@
-import { trendingProducts } from "@/data/home";
+import {
+  brandNameFor,
+  catalogCategories,
+  catalogProducts,
+  categorySlugFor,
+  discountPercentFor,
+  imagePathsFor,
+  inStockFor,
+  profitFor,
+  type CatalogProductSeed,
+} from "@/data/catalog";
 import type {
   FilterOption,
   PriceRangeOption,
@@ -6,200 +16,45 @@ import type {
   SortOption,
 } from "@/lib/types";
 
-const categoryLabels: Record<string, string> = {
-  electronics: "Electronics",
-  "beauty-personal-care": "Beauty & Personal Care",
-  "fashion-accessories": "Fashion & Accessories",
-  "home-kitchen": "Home & Kitchen",
-  "health-wellness": "Health & Wellness",
-  "sports-outdoors": "Sports & Outdoors",
-};
+/**
+ * Storefront catalog, projected from the shared demo seed in
+ * `src/data/catalog/`. The admin repositories project the same seed into
+ * domain models, so both surfaces always show an identical catalog.
+ */
 
-const additionalProducts: Product[] = [
-  {
-    id: "smart-fitness-band",
-    name: "Smart Fitness Band X2",
-    brand: "AuraTech",
-    categorySlug: "electronics",
-    price: 990,
-    originalPrice: 1290,
-    discountPercent: 23,
-    profit: 300,
-    rating: 4.5,
-    reviewCount: 88,
-    soldCount: 210,
-    inStock: true,
-    tone: "sky",
-  },
-  {
-    id: "bluetooth-speaker-mini",
-    name: "Bluetooth Speaker Mini",
-    brand: "SoundPro",
-    categorySlug: "electronics",
-    price: 750,
-    originalPrice: 950,
-    discountPercent: 21,
-    profit: 200,
-    rating: 4.4,
-    reviewCount: 64,
-    soldCount: 150,
-    inStock: true,
-    tone: "violet",
-  },
-  {
-    id: "herbal-face-serum",
-    name: "Herbal Glow Face Serum",
-    brand: "GlowUp",
-    categorySlug: "beauty-personal-care",
-    price: 480,
-    originalPrice: 600,
-    discountPercent: 20,
-    profit: 150,
-    rating: 4.6,
-    reviewCount: 140,
-    soldCount: 400,
-    inStock: true,
-    tone: "rose",
-  },
-  {
-    id: "matte-lipstick-set",
-    name: "Matte Lipstick Set (6pc)",
-    brand: "GlowUp",
-    categorySlug: "beauty-personal-care",
-    price: 620,
-    originalPrice: 800,
-    discountPercent: 23,
-    profit: 180,
-    rating: 4.3,
-    reviewCount: 72,
-    soldCount: 190,
-    inStock: false,
-    tone: "rose",
-  },
-  {
-    id: "denim-jacket-unisex",
-    name: "Denim Jacket Unisex",
-    brand: "Chic Carry",
-    categorySlug: "fashion-accessories",
-    price: 1350,
-    originalPrice: 1700,
-    discountPercent: 21,
-    profit: 400,
-    rating: 4.2,
-    reviewCount: 45,
-    soldCount: 95,
-    inStock: true,
-    tone: "amber",
-  },
-  {
-    id: "leather-wallet-men",
-    name: "Genuine Leather Wallet",
-    brand: "Chic Carry",
-    categorySlug: "fashion-accessories",
-    price: 590,
-    originalPrice: 750,
-    discountPercent: 21,
-    profit: 170,
-    rating: 4.5,
-    reviewCount: 110,
-    soldCount: 260,
-    inStock: true,
-    tone: "amber",
-  },
-  {
-    id: "nonstick-cookware-set",
-    name: "Nonstick Cookware Set (5pc)",
-    brand: "HomeEase",
-    categorySlug: "home-kitchen",
-    price: 1890,
-    originalPrice: 2400,
-    discountPercent: 21,
-    profit: 500,
-    rating: 4.7,
-    reviewCount: 98,
-    soldCount: 210,
-    inStock: true,
-    tone: "emerald",
-  },
-  {
-    id: "led-desk-lamp",
-    name: "LED Desk Lamp with USB",
-    brand: "Ambience",
-    categorySlug: "home-kitchen",
-    price: 620,
-    originalPrice: 800,
-    discountPercent: 23,
-    profit: 190,
-    rating: 4.4,
-    reviewCount: 58,
-    soldCount: 130,
-    inStock: true,
-    tone: "violet",
-  },
-  {
-    id: "vitamin-c-tablets",
-    name: "Vitamin C Effervescent Tablets",
-    brand: "VitaCare",
-    categorySlug: "health-wellness",
-    price: 390,
-    originalPrice: 480,
-    discountPercent: 19,
-    profit: 110,
-    rating: 4.6,
-    reviewCount: 132,
-    soldCount: 350,
-    inStock: true,
-    tone: "emerald",
-  },
-  {
-    id: "digital-bp-monitor",
-    name: "Digital Blood Pressure Monitor",
-    brand: "VitaCare",
-    categorySlug: "health-wellness",
-    price: 1650,
-    originalPrice: 2100,
-    discountPercent: 21,
-    profit: 450,
-    rating: 4.5,
-    reviewCount: 76,
-    soldCount: 140,
-    inStock: false,
-    tone: "sky",
-  },
-  {
-    id: "yoga-mat-premium",
-    name: "Premium Yoga Mat",
-    brand: "FitPro",
-    categorySlug: "sports-outdoors",
-    price: 690,
-    originalPrice: 890,
-    discountPercent: 22,
-    profit: 200,
-    rating: 4.3,
-    reviewCount: 54,
-    soldCount: 120,
-    inStock: true,
-    tone: "emerald",
-  },
-  {
-    id: "adjustable-dumbbell-set",
-    name: "Adjustable Dumbbell Set",
-    brand: "FitPro",
-    categorySlug: "sports-outdoors",
-    price: 2450,
-    originalPrice: 2990,
-    discountPercent: 18,
-    profit: 600,
-    rating: 4.7,
-    reviewCount: 40,
-    soldCount: 70,
-    inStock: true,
-    tone: "orange",
-  },
-];
+const categoryLabels: Record<string, string> = Object.fromEntries(
+  catalogCategories.map((category) => [category.slug, category.name]),
+);
 
-/** Full mock catalog for the product listing page — trending products plus the additional items above. */
-export const allProducts: Product[] = [...trendingProducts, ...additionalProducts];
+function toStorefrontProduct(seed: CatalogProductSeed): Product {
+  return {
+    id: seed.id,
+    name: seed.name,
+    brand: brandNameFor(seed.brandId),
+    categorySlug: categorySlugFor(seed.categoryId),
+    sku: seed.sku,
+    price: seed.price,
+    originalPrice: seed.originalPrice,
+    discountPercent: discountPercentFor(seed),
+    profit: profitFor(seed),
+    rating: seed.rating,
+    reviewCount: seed.reviewCount,
+    soldCount: seed.soldCount,
+    inStock: inStockFor(seed),
+    stock: seed.stock,
+    images: imagePathsFor(seed),
+    tone: seed.tone,
+  };
+}
+
+/**
+ * Products a customer can actually browse. Draft products are catalog entries
+ * that have not been published yet, so they are excluded from the storefront
+ * while remaining visible in the admin panel.
+ */
+export const allProducts: Product[] = catalogProducts
+  .filter((seed) => (seed.status ?? "ACTIVE") !== "DRAFT" && (seed.status ?? "ACTIVE") !== "ARCHIVED")
+  .map(toStorefrontProduct);
 
 export const priceRanges: PriceRangeOption[] = [
   { id: "under-500", label: "Under ৳500", min: 0, max: 500 },

@@ -13,6 +13,7 @@ import {
   CreditCard,
   RotateCcw,
 } from "lucide-react";
+import { allProducts } from "@/data/products";
 import type {
   FeatureHighlight,
   Product,
@@ -30,98 +31,14 @@ export const featureHighlights: FeatureHighlight[] = [
   { title: "24/7 Support", description: "We are always here", icon: Headset },
 ];
 
-export const trendingProducts: Product[] = [
-  {
-    id: "t900-ultra-smart-watch",
-    name: "T900 Ultra Smart Watch",
-    brand: "AuraTech",
-    categorySlug: "electronics",
-    price: 1450,
-    originalPrice: 1800,
-    discountPercent: 20,
-    profit: 550,
-    rating: 4.8,
-    reviewCount: 120,
-    soldCount: 320,
-    inStock: true,
-    tone: "orange",
-  },
-  {
-    id: "makeup-organizer-box",
-    name: "Makeup Organizer Box",
-    brand: "GlowUp",
-    categorySlug: "beauty-personal-care",
-    price: 680,
-    originalPrice: 800,
-    discountPercent: 15,
-    profit: 220,
-    rating: 4.7,
-    reviewCount: 96,
-    soldCount: 210,
-    inStock: true,
-    tone: "rose",
-  },
-  {
-    id: "pro-wireless-earbuds",
-    name: "Pro Wireless Earbuds",
-    brand: "SoundPro",
-    categorySlug: "electronics",
-    price: 950,
-    originalPrice: 1350,
-    discountPercent: 30,
-    profit: 400,
-    rating: 4.9,
-    reviewCount: 150,
-    soldCount: 500,
-    inStock: true,
-    tone: "sky",
-  },
-  {
-    id: "ladies-hand-bag",
-    name: "Ladies Hand Bag",
-    brand: "Chic Carry",
-    categorySlug: "fashion-accessories",
-    price: 850,
-    originalPrice: 1050,
-    discountPercent: 18,
-    profit: 200,
-    rating: 4.6,
-    reviewCount: 80,
-    soldCount: 180,
-    inStock: true,
-    tone: "amber",
-  },
-  {
-    id: "rgb-sunset-lamp",
-    name: "RGB Sunset Lamp",
-    brand: "Ambience",
-    categorySlug: "home-kitchen",
-    price: 550,
-    originalPrice: 730,
-    discountPercent: 25,
-    profit: 180,
-    rating: 4.7,
-    reviewCount: 110,
-    soldCount: 260,
-    inStock: true,
-    tone: "violet",
-  },
-  {
-    id: "portable-juicer-blender",
-    name: "Portable Juicer Blender",
-    brand: "HomeEase",
-    categorySlug: "home-kitchen",
-    price: 890,
-    originalPrice: 1150,
-    discountPercent: 22,
-    profit: 260,
-    rating: 4.8,
-    reviewCount: 130,
-    soldCount: 300,
-    inStock: true,
-    tone: "emerald",
-  },
-];
+/**
+ * Homepage "Trending" strip — top sellers from the shared demo catalog, ranked
+ * by units sold. Derived rather than hand-listed so it can never drift from
+ * the catalog shown on /products.
+ */
+export const trendingProducts: Product[] = [...allProducts]
+  .sort((a, b) => b.soldCount - a.soldCount)
+  .slice(0, 12);
 
 export const platformStats: Stat[] = [
   { label: "Active Resellers", value: "10,000+", icon: Users },

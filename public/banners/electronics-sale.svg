@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="800" height="300" role="img">
+<defs><linearGradient id="b1cbb" gradientTransform="rotate(20)">
+<stop offset="0%" stop-color="#075985"/><stop offset="100%" stop-color="#38bdf8"/>
+</linearGradient></defs>
+<rect width="800" height="300" rx="24" fill="url(#b1cbb)"/>
+<circle cx="690" cy="70" r="130" fill="#fff" opacity=".12"/>
+<circle cx="620" cy="250" r="80" fill="#fff" opacity=".08"/>
+<text x="56" y="126" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="44" font-weight="700" fill="#fff">Electronics Week</text>
+<text x="56" y="172" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="22" fill="#fff" opacity=".85">Save up to 30% on audio, wearables and accessories.</text>
+<rect x="56" y="200" width="180" height="46" rx="23" fill="#fff" opacity=".95"/>
+<text x="146" y="230" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="18" font-weight="700" fill="#075985">Shop Now</text>
+<g transform="translate(660 150) scale(1.1) translate(-100 -100)" opacity=".9"><path d="M70 66c14 0 22 10 22 24s-6 30-18 30-18-14-18-28 4-26 14-26z" fill="#ffffff"/>
+    <circle cx="72" cy="80" r="9" fill="#e0f2fe" opacity=".9"/>
+    <path d="M130 66c14 0 22 10 22 24s-6 30-18 30-18-14-18-28 4-26 14-26z" fill="#ffffff" opacity=".82"/>
+    <circle cx="132" cy="80" r="9" fill="#e0f2fe" opacity=".9"/>
+    <rect x="76" y="128" width="48" height="30" rx="12" fill="#ffffff" opacity=".75"/></g>
+</svg>

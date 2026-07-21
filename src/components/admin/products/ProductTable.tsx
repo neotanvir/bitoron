@@ -3,6 +3,7 @@
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
 import ProductStatusBadge from "@/components/admin/products/ProductStatusBadge";
+import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
 import type { ProductListItem } from "@/lib/admin/products";
 
@@ -47,9 +48,19 @@ export default function ProductTable({
     {
       header: "Product",
       cell: (product) => (
-        <div>
-          <p className="font-medium text-ink-900">{product.name}</p>
-          <p className="text-xs text-ink-400">{product.sku ?? "No SKU"}</p>
+        <div className="flex items-center gap-3">
+          {product.imageUrl && (
+            <ProductImage
+              src={product.imageUrl}
+              alt=""
+              className="size-10 shrink-0 rounded-lg"
+              sizes="40px"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-medium text-ink-900">{product.name}</p>
+            <p className="text-xs text-ink-400">{product.sku ?? "No SKU"}</p>
+          </div>
         </div>
       ),
     },

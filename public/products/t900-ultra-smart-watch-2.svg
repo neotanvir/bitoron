@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img">
+<defs><linearGradient id="goka" gradientTransform="rotate(198)">
+<stop offset="0%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fb923c" stop-opacity=".55"/>
+</linearGradient></defs>
+<rect width="200" height="200" rx="18" fill="url(#goka)"/>
+<circle cx="56" cy="54" r="46" fill="#fff" opacity=".22"/>
+
+<g transform="translate(100 104) rotate(-12) scale(0.92) translate(-100 -100)">
+<rect x="76" y="42" width="48" height="26" rx="8" fill="#b34c0b" opacity=".55"/>
+    <rect x="76" y="132" width="48" height="26" rx="8" fill="#b34c0b" opacity=".55"/>
+    <rect x="62" y="60" width="76" height="80" rx="20" fill="#b34c0b"/>
+    <rect x="72" y="70" width="56" height="60" rx="14" fill="#ffedd5" opacity=".92"/>
+    <circle cx="100" cy="100" r="16" fill="none" stroke="#fb923c" stroke-width="4"/>
+    <path d="M100 92v9l6 4" stroke="#b34c0b" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+</g>
+</svg>

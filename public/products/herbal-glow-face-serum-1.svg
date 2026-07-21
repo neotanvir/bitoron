@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img">
+<defs><linearGradient id="gib2" gradientTransform="rotate(131)">
+<stop offset="0%" stop-color="#ffe4e6"/><stop offset="100%" stop-color="#fb7185" stop-opacity=".55"/>
+</linearGradient></defs>
+<rect width="200" height="200" rx="18" fill="url(#gib2)"/>
+<circle cx="54" cy="56" r="46" fill="#fff" opacity=".22"/>
+
+<g transform="translate(100 100) rotate(0) scale(1) translate(-100 -100)">
+<rect x="92" y="30" width="16" height="26" rx="4" fill="#881337" opacity=".75"/>
+    <rect x="78" y="56" width="44" height="16" rx="6" fill="#9f1239"/>
+    <rect x="74" y="72" width="52" height="84" rx="14" fill="#9f1239"/>
+    <rect x="82" y="88" width="36" height="52" rx="8" fill="#ffe4e6" opacity=".85"/>
+    <circle cx="100" cy="114" r="10" fill="#fb7185" opacity=".8"/>
+</g>
+</svg>

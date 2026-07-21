@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Package } from "lucide-react";
-import PlaceholderArt from "@/components/ui/PlaceholderArt";
+import ProductImage from "@/components/ui/ProductImage";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import type { GalleryImage } from "@/lib/productDetail";
 
@@ -23,11 +22,12 @@ export default function ProductGallery({
   return (
     <div className="flex flex-col gap-4">
       <div className="relative overflow-hidden rounded-2xl border border-gray-100 bg-white">
-        <PlaceholderArt
-          icon={Package}
-          tone={activeImage.tone}
+        <ProductImage
+          src={activeImage.src}
+          alt={activeImage.alt}
           className="aspect-square w-full"
-          iconClassName="size-20"
+          sizes="(max-width: 1024px) 100vw, 45vw"
+          priority
         />
 
         {discountPercent > 0 && (
@@ -56,11 +56,11 @@ export default function ProductGallery({
                       : "border-gray-100 hover:border-primary-200"
                   }`}
                 >
-                  <PlaceholderArt
-                    icon={Package}
-                    tone={image.tone}
+                  <ProductImage
+                    src={image.src}
+                    alt={image.alt}
                     className="aspect-square w-full"
-                    iconClassName="size-6"
+                    sizes="120px"
                   />
                 </button>
               </li>

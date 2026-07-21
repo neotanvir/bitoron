@@ -82,7 +82,40 @@ All notable changes to this project are documented here. Format follows
   SEO title/description are edited in the form but not yet backed by any
   domain model field (see Prisma integration notes below).
 
+- Demo content & visual assets: a unified static demo catalog in
+  `src/data/catalog/` — **102 products** across all 9 storefront categories,
+  14 brands, and 30 demo customers. Every product carries a unique name,
+  brand, SKU, cost/selling price, derived discount and reseller profit, stock
+  and reorder level, rating, review count, units sold, a hand-written selling
+  paragraph, product-specific specifications, and 4 image references.
+  Deterministic review seed (`src/data/catalog/reviews.ts`) generates 3–6
+  reviews per product whose ratings cluster around that product's average, a
+  slice of which stay `PENDING`/`REJECTED` so the admin moderation screen has
+  something to act on. Added `scripts/generate-demo-images.mjs`, which
+  generates **408 product images** (4 per product), 9 category thumbnails, and
+  3 promotional banners as self-contained SVG into `public/` — no network
+  access, no external assets, no licensing constraints. New `ProductImage`
+  primitive, a `PromoBanners` homepage strip, and a `ProductReviews` section on
+  the product detail page.
+
 ### Changed
+- Storefront and admin now project the **same** catalog seed. Previously
+  `src/data/products.ts` (storefront) and `src/lib/admin/mockData.ts` (admin
+  repositories) held two independently hand-written product lists that had
+  already diverged; both are now derived from `src/data/catalog/`, so the shop
+  and the admin panel can no longer disagree about what is in the catalog.
+  Repository interfaces, component APIs, and business logic are unchanged —
+  only the data behind them.
+- Product artwork replaced the repeated `PlaceholderArt` gradient tiles with
+  varied per-product images on cards, the product gallery, category
+  thumbnails, and the admin product table/detail.
+- Homepage "Trending" products are now derived from the catalog (top 12 by
+  units sold) instead of a separate hand-maintained list.
+- Admin low-stock dashboard widget is derived from seeded inventory rather than
+  hand-listed, so it always agrees with the stock shown on product pages.
+- `Product` (storefront type) gained `sku`, `stock`, and `images`;
+  `GalleryImage` gained `src`/`alt`; `Category` (navigation) gained an optional
+  `image`. All additive.
 - `DataTable`'s `Column.header` is now `ReactNode` (was `string`), so a column
   header can hold the product table's "select all" checkbox. Backward
   compatible — every existing caller already passes a plain string.

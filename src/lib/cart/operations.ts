@@ -27,6 +27,7 @@ export function toCartProduct(product: Product): CartProduct {
     price: product.price,
     originalPrice: product.originalPrice,
     profit: product.profit,
+    image: product.images[0],
     tone: product.tone,
     inStock: product.inStock,
   };
