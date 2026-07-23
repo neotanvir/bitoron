@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import ProductsExplorer from "@/components/products/ProductsExplorer";
+import ProductGridSkeleton from "@/components/products/ProductGridSkeleton";
 import { allProducts } from "@/data/products";
 
 export const metadata: Metadata = {
@@ -24,7 +26,16 @@ export default function ProductsPage() {
           </p>
         </div>
 
-        <ProductsExplorer products={allProducts} />
+        <Suspense
+          fallback={
+            <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+              <div className="hidden lg:block" />
+              <ProductGridSkeleton />
+            </div>
+          }
+        >
+          <ProductsExplorer products={allProducts} />
+        </Suspense>
       </Container>
     </div>
   );

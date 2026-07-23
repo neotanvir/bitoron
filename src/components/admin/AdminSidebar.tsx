@@ -28,8 +28,8 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-100 bg-white transition-transform duration-200 lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-gray-100 bg-white ${
+          open ? "flex" : "hidden lg:flex"
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-gray-100 px-5">

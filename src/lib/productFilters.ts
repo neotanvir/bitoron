@@ -1,7 +1,14 @@
 import type { PriceRangeOption, Product, ProductListFilterState } from "@/lib/types";
 
+/**
+ * Sort id used when a search query is active: results keep the relevance order
+ * the search engine produced, so `sortProducts` leaves them untouched.
+ */
+export const RELEVANCE_SORT = "relevance";
+
 export function createDefaultFilterState(defaultSort: string): ProductListFilterState {
   return {
+    query: "",
     categories: [],
     brands: [],
     availability: [],
@@ -50,6 +57,9 @@ export function filterProducts(
 }
 
 export function sortProducts(products: Product[], sortBy: string): Product[] {
+  // Relevance keeps the incoming order (already ranked by the search engine).
+  if (sortBy === RELEVANCE_SORT) return products;
+
   const sorted = [...products];
   switch (sortBy) {
     case "price-asc":

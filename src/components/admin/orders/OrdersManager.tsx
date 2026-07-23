@@ -1,0 +1,252 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import DataTable, { type Column } from "@/components/admin/DataTable";
+import ActionMenu from "@/components/admin/ActionMenu";
+import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import OrderFormModal from "@/components/admin/orders/OrderFormModal";
+import { useAdminRole } from "@/components/admin/useAdminRole";
+import { formatTaka } from "@/lib/format";
+import { formatDate } from "@/lib/admin";
+import { canCreateOrders, canDeleteOrder, canEditOrders } from "@/lib/admin/rbac";
+import { orderGrandTotal, useAdminService, useOrders } from "@/lib/admin/store";
+import type { AdminOrder } from "@/lib/admin/store";
+
+const PAGE_SIZE = 8;
+
+const SOURCE_FILTERS = ["WEBSITE", "ADMIN", "RESELLER", "FACEBOOK", "WHATSAPP", "PHONE"];
+const STATUS_FILTERS = [
+  "PENDING",
+  "CONFIRMED",
+  "PROCESSING",
+  "SHIPPED",
+  "DELIVERED",
+  "CANCELLED",
+  "RETURNED",
+  "REFUNDED",
+];
+
+const selectClass =
+  "h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
+
+export default function OrdersManager() {
+  const orders = useOrders();
+  const service = useAdminService();
+  const role = useAdminRole();
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<AdminOrder | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminOrder | null>(null);
+
+  const rows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return [...orders]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .filter((order) => {
+        if (statusFilter && order.status !== statusFilter) return false;
+        if (sourceFilter && order.source !== sourceFilter) return false;
+        if (query) {
+          const haystack = `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+        return true;
+      });
+  }, [orders, search, statusFilter, sourceFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  function openCreate() {
+    setEditing(null);
+    setFormOpen(true);
+  }
+
+  function openEdit(order: AdminOrder) {
+    setEditing(order);
+    setFormOpen(true);
+  }
+
+  const columns: Column<AdminOrder>[] = [
+    {
+      header: "Order",
+      cell: (order) => (
+        <div>
+          <p className="font-medium text-ink-900">{order.orderNumber}</p>
+          <p className="text-xs text-ink-400">{humanizeStatus(order.source)}</p>
+        </div>
+      ),
+    },
+    {
+      header: "Customer",
+      hideOnMobile: true,
+      cell: (order) => (
+        <div>
+          <p className="text-ink-800">{order.customerName}</p>
+          <p className="text-xs text-ink-400">{order.phone || "—"}</p>
+        </div>
+      ),
+    },
+    { header: "Date", hideOnMobile: true, cell: (order) => formatDate(new Date(order.createdAt)) },
+    { header: "Total", align: "right", cell: (order) => formatTaka(orderGrandTotal(order)) },
+    {
+      header: "Payment",
+      hideOnMobile: true,
+      cell: (order) => <Badge tone={statusTone(order.paymentStatus)}>{humanizeStatus(order.paymentStatus)}</Badge>,
+    },
+    {
+      header: "Status",
+      cell: (order) => <Badge tone={statusTone(order.status)}>{humanizeStatus(order.status)}</Badge>,
+    },
+    {
+      header: "",
+      align: "right",
+      cell: (order) => (
+        <ActionMenu
+          items={[
+            { label: "Edit", onSelect: () => openEdit(order), disabled: !canEditOrders(role) },
+            {
+              label: "Delete",
+              danger: true,
+              onSelect: () => setDeleteTarget(order),
+              disabled: !canDeleteOrder(role, order.status),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Search orders…"
+          aria-label="Search orders"
+          className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 sm:w-64"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value);
+              setPage(1);
+            }}
+            className={selectClass}
+          >
+            <option value="">All statuses</option>
+            {STATUS_FILTERS.map((status) => (
+              <option key={status} value={status}>
+                {humanizeStatus(status)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by source"
+            value={sourceFilter}
+            onChange={(event) => {
+              setSourceFilter(event.target.value);
+              setPage(1);
+            }}
+            className={selectClass}
+          >
+            <option value="">All sources</option>
+            {SOURCE_FILTERS.map((source) => (
+              <option key={source} value={source}>
+                {humanizeStatus(source)}
+              </option>
+            ))}
+          </select>
+          {canCreateOrders(role) && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="flex h-10 items-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Create Order
+            </button>
+          )}
+        </div>
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={pageRows}
+        getRowId={(order) => order.id}
+        emptyTitle="No orders found"
+        emptyDescription="Create an order or adjust your filters."
+      />
+
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-ink-500">
+          {rows.length === 0
+            ? "No orders"
+            : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
+                rows.length,
+                currentPage * PAGE_SIZE,
+              )} of ${rows.length}`}
+        </p>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              aria-label="Previous page"
+              className="flex size-9 items-center justify-center rounded-lg border border-gray-200 text-ink-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-ink-300"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <span className="text-sm font-medium text-ink-700">
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              aria-label="Next page"
+              className="flex size-9 items-center justify-center rounded-lg border border-gray-200 text-ink-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-ink-300"
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {formOpen && (
+        <OrderFormModal
+          key={editing?.id ?? "new"}
+          order={editing}
+          onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={deleteTarget ? `Delete ${deleteTarget.orderNumber}?` : ""}
+        description="This permanently removes the order from the mock data."
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => {
+          if (deleteTarget) service.orders.remove(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

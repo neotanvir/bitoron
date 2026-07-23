@@ -98,6 +98,60 @@ All notable changes to this project are documented here. Format follows
   primitive, a `PromoBanners` homepage strip, and a `ProductReviews` section on
   the product detail page.
 
+- Advanced Search: a reusable, catalog-agnostic search module (`src/lib/search/`
+  — `scoring`, `engine`, `provider`, `recentSearches`) with keyword matching,
+  fuzzy/typo tolerance, field-weighted result scoring, and match highlighting,
+  behind a swappable `SearchProvider` interface (mock catalog today; Prisma /
+  Meilisearch / Algolia later). Header search is now a live combobox
+  (`src/components/search/`) with a typeahead dropdown, product matches, recent
+  (localStorage) and popular searches, full keyboard navigation, and ARIA
+  combobox semantics. The Product Listing page is now **URL-driven** (`/products?q=`
+  is the results page): filter/sort/search state derives from the query string
+  and every interaction writes back to it (shareable, bookmarkable, back-button
+  friendly). Keyword ranking runs through `@/lib/search`; facet filtering/sorting
+  reuse the existing `productFilters` pipeline (new `relevance` sort). No backend.
+
+- Admin content-management center: the admin dashboard is now a working CMS
+  backed by a client-side store (`src/lib/admin/store/`) — a React
+  Context + reducer seeded from the shared mock data, persisted to `localStorage`,
+  and exposed through a typed `useAdminService()` seam that a Prisma/API backend
+  replaces without touching any component. **Products are fully editable**
+  (create / edit / delete / bulk status + delete; title, slug, SKU, brand,
+  category, status, cost/selling/compare-at price, stock, reorder level, images,
+  description, SEO) via the reusable `ProductForm` wired to the store. New CRUD
+  managers for **Categories** and **Brands** (create/edit/delete, reorder) and
+  **Users** (`/admin/customers`: create/edit/delete, role, suspend/reactivate).
+  New **Homepage** manager (`/admin/homepage`): reorder, show/hide, and schedule
+  13 section types (Hero, Promotional Banners, Flash Sale, Featured Categories,
+  Trending / New Arrivals / Best Sellers, Featured Collections, Brand Showcase,
+  Promotional Blocks, Testimonials, Newsletter, FAQ) with a per-section content
+  editor for every banner/image/title/description/button/link and product/
+  category/brand picker. New **Settings** page (`/admin/settings`): store
+  identity, contact, localization/shipping, social links, checkout feature
+  toggles, and a reset-to-demo-data control. Shared form primitives
+  (`src/components/admin/form/`) and a reusable `Modal`. Toasts confirm each
+  action. Still no database or real uploads (image previews are session-only).
+
+- Admin pre-deployment QA pass: **isolated admin layout** — the storefront
+  chrome (announcement bar, header, search, cart, nav, footer) no longer renders
+  under `/admin`; a `StorefrontFrame` gates it to storefront routes only.
+  **Inline admin auth** — `/admin` shows an admin sign-in screen when there's no
+  session and the dashboard when there is (no separate login URL); logout returns
+  to the `/admin` login. **Role hierarchy + RBAC** (`src/lib/admin/rbac.ts`):
+  Super Admin, Admin, Manager, Reseller, Customer, with `resolveAdminRole`,
+  permission helpers, and a `useAdminRole` hook; the current role is shown in the
+  topbar. **Order management** is now store-backed with a **Create/Edit Order**
+  form (customer or guest, multiple products with qty/price/discount, shipping,
+  courier, payment method/status, order status, order source, address, internal
+  notes) and role-based permissions (Managers can't delete completed orders).
+  New **Courier** placeholder module. **Dashboard date-range filter** — a
+  reusable Meta-Ads-style `DateRangePicker` (Today, Yesterday, Last 7/30 Days,
+  This/Last Month, Last 6/12 Months, Custom) that recomputes metrics with
+  period-over-period deltas from store orders. **Registration** now requires a
+  validated phone number, persisted on the user model and editable in Admin →
+  Users. Fixed the mobile sidebar (reliable `hidden lg:flex` drawer instead of
+  the no-op Tailwind v4 translate) so it never overlaps content.
+
 ### Changed
 - Storefront and admin now project the **same** catalog seed. Previously
   `src/data/products.ts` (storefront) and `src/lib/admin/mockData.ts` (admin

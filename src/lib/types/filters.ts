@@ -22,6 +22,8 @@ export interface SortOption {
  * URLSearchParams — see `src/lib/productFilterParams.ts`.
  */
 export interface ProductListFilterState {
+  /** Free-text search query (the `q` URL param). Empty string when browsing. */
+  query: string;
   categories: string[];
   brands: string[];
   availability: string[];

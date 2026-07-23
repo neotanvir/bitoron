@@ -1,0 +1,260 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import DataTable, { type Column } from "@/components/admin/DataTable";
+import Modal from "@/components/admin/Modal";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import ActionMenu from "@/components/admin/ActionMenu";
+import Button from "@/components/ui/Button";
+import { TextField, TextareaField, SelectField } from "@/components/admin/form";
+import { slugify } from "@/lib/admin/products";
+import { useAdminService, useCategories } from "@/lib/admin/store";
+import type { AdminCategory, CategoryInput } from "@/lib/admin/store";
+
+const EMPTY: CategoryInput = {
+  name: "",
+  slug: "",
+  description: "",
+  imageUrl: "",
+  parentId: null,
+};
+
+export default function CategoriesManager() {
+  const categories = useCategories();
+  const service = useAdminService();
+
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<AdminCategory | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState<CategoryInput>(EMPTY);
+  const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
+
+  const sorted = useMemo(
+    () => [...categories].sort((a, b) => a.position - b.position),
+    [categories],
+  );
+
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return sorted;
+    return sorted.filter((c) => c.name.toLowerCase().includes(query));
+  }, [sorted, search]);
+
+  const modalOpen = creating || editing !== null;
+
+  function openCreate() {
+    setDraft(EMPTY);
+    setErrors({});
+    setSlugTouched(false);
+    setCreating(true);
+    setEditing(null);
+  }
+
+  function openEdit(category: AdminCategory) {
+    setDraft({
+      name: category.name,
+      slug: category.slug,
+      description: category.description,
+      imageUrl: category.imageUrl,
+      parentId: category.parentId,
+    });
+    setErrors({});
+    setSlugTouched(true);
+    setEditing(category);
+    setCreating(false);
+  }
+
+  function closeModal() {
+    setCreating(false);
+    setEditing(null);
+  }
+
+  function patch(update: Partial<CategoryInput>) {
+    setDraft((current) => ({ ...current, ...update }));
+  }
+
+  function handleNameChange(name: string) {
+    patch(slugTouched ? { name } : { name, slug: slugify(name) });
+  }
+
+  function save() {
+    const nextErrors: typeof errors = {};
+    if (!draft.name.trim()) nextErrors.name = "Name is required";
+    if (!draft.slug.trim()) nextErrors.slug = "Slug is required";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    if (editing) service.categories.update(editing.id, draft);
+    else service.categories.create(draft);
+    closeModal();
+  }
+
+  function move(category: AdminCategory, direction: "up" | "down") {
+    const index = sorted.findIndex((c) => c.id === category.id);
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= sorted.length) return;
+    const reordered = [...sorted];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    service.categories.reorder(reordered.map((c) => c.id));
+  }
+
+  const parentOptions = (editing ? categories.filter((c) => c.id !== editing.id) : categories).map(
+    (c) => ({ value: c.id, label: c.name }),
+  );
+
+  const columns: Column<AdminCategory>[] = [
+    {
+      header: "Name",
+      cell: (category) => <span className="font-medium text-ink-900">{category.name}</span>,
+    },
+    {
+      header: "Slug",
+      hideOnMobile: true,
+      cell: (category) => <span className="font-mono text-xs text-ink-500">{category.slug}</span>,
+    },
+    {
+      header: "Order",
+      align: "right",
+      cell: (category) => {
+        const index = sorted.findIndex((c) => c.id === category.id);
+        return (
+          <div className="flex items-center justify-end gap-1">
+            <button
+              type="button"
+              onClick={() => move(category, "up")}
+              disabled={index === 0}
+              aria-label={`Move ${category.name} up`}
+              className="flex size-7 items-center justify-center rounded-md text-ink-500 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-ink-300"
+            >
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => move(category, "down")}
+              disabled={index === sorted.length - 1}
+              aria-label={`Move ${category.name} down`}
+              className="flex size-7 items-center justify-center rounded-md text-ink-500 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-ink-300"
+            >
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        );
+      },
+    },
+    {
+      header: "",
+      align: "right",
+      cell: (category) => (
+        <ActionMenu
+          items={[
+            { label: "Edit", onSelect: () => openEdit(category) },
+            { label: "View in store", href: `/categories/${category.slug}` },
+            { label: "Delete", danger: true, onSelect: () => setDeleteTarget(category) },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search categories…"
+          aria-label="Search categories"
+          className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 sm:w-64"
+        />
+        <button
+          type="button"
+          onClick={openCreate}
+          className="flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Add Category
+        </button>
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={visible}
+        getRowId={(category) => category.id}
+        emptyTitle="No categories found"
+        emptyDescription="Create your first category to organize the catalog."
+      />
+
+      <Modal
+        open={modalOpen}
+        onClose={closeModal}
+        title={editing ? "Edit category" : "Add category"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeModal}>
+              Cancel
+            </Button>
+            <Button onClick={save}>{editing ? "Save changes" : "Create category"}</Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <TextField
+            label="Name"
+            required
+            value={draft.name}
+            onChange={handleNameChange}
+            error={errors.name}
+            autoFocus
+          />
+          <TextField
+            label="Slug"
+            required
+            mono
+            value={draft.slug}
+            onChange={(slug) => {
+              setSlugTouched(true);
+              patch({ slug });
+            }}
+            error={errors.slug}
+          />
+          <SelectField
+            label="Parent category"
+            value={draft.parentId ?? ""}
+            onChange={(value) => patch({ parentId: value || null })}
+            placeholder="None (top level)"
+            options={parentOptions}
+          />
+          <TextField
+            label="Image URL"
+            value={draft.imageUrl}
+            onChange={(imageUrl) => patch({ imageUrl })}
+            placeholder="/categories/electronics.svg"
+          />
+          <TextareaField
+            label="Description"
+            value={draft.description}
+            onChange={(description) => patch({ description })}
+            rows={3}
+          />
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={deleteTarget ? `Delete “${deleteTarget.name}”?` : ""}
+        description="Products in this category won't be deleted, but they'll lose their category."
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => {
+          if (deleteTarget) service.categories.remove(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

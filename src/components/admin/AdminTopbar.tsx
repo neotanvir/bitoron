@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Bell, ExternalLink, LogOut, Menu, User } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useAdminRole } from "@/components/admin/useAdminRole";
+import { ROLE_LABELS } from "@/lib/admin";
 
 interface AdminTopbarProps {
   onMenuClick: () => void;
@@ -11,6 +13,7 @@ interface AdminTopbarProps {
 
 export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopbarProps) {
   const { user, logout } = useAuth();
+  const role = useAdminRole();
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-gray-100 bg-white px-4 sm:px-6">
@@ -47,8 +50,9 @@ export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopba
         <span className="flex size-8 items-center justify-center rounded-full bg-primary-50 text-primary-600">
           <User className="size-4" aria-hidden="true" />
         </span>
-        <span className="hidden text-sm font-semibold text-ink-800 sm:block">
-          {user?.name ?? "Admin"}
+        <span className="hidden flex-col leading-tight sm:flex">
+          <span className="text-sm font-semibold text-ink-800">{user?.name ?? "Admin"}</span>
+          {role && <span className="text-[11px] text-ink-400">{ROLE_LABELS[role]}</span>}
         </span>
 
         <button

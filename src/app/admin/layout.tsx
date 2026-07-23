@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import AdminGuard from "@/components/admin/AdminGuard";
 import AdminShell from "@/components/admin/AdminShell";
+import { AdminStoreProvider } from "@/lib/admin/store";
 import { getAdminRepositories } from "@/lib/admin";
 
 export const metadata: Metadata = {
@@ -16,7 +17,9 @@ export default async function AdminLayout({
 
   return (
     <AdminGuard>
-      <AdminShell unreadCount={unread}>{children}</AdminShell>
+      <AdminStoreProvider>
+        <AdminShell unreadCount={unread}>{children}</AdminShell>
+      </AdminStoreProvider>
     </AdminGuard>
   );
 }

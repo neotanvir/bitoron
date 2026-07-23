@@ -1,13 +1,7 @@
 import type { Product, ProductStatus } from "@/lib/database";
 import { catalogProductById, primaryImageFor } from "@/data/catalog";
 import { getAdminRepositories, type AdminRepositories } from "../mockRepositories";
-import type {
-  BrandOption,
-  CategoryOption,
-  ProductDetail,
-  ProductFormValues,
-  ProductListItem,
-} from "./types";
+import type { BrandOption, CategoryOption, ProductDetail, ProductListItem } from "./types";
 
 /**
  * View-model layer for the admin Product Management module. Every function
@@ -126,23 +120,4 @@ export async function getCategoryOptions(): Promise<CategoryOption[]> {
   const repos = getAdminRepositories();
   const result = await repos.categories.findMany({ pagination: { page: 1, pageSize: 200 } });
   return result.items.map((category) => ({ id: category.id, name: category.name }));
-}
-
-/** Maps a fetched `ProductDetail` to the shape the reusable `ProductForm` edits. */
-export function productDetailToFormValues(detail: ProductDetail): ProductFormValues {
-  return {
-    name: detail.name,
-    slug: detail.slug,
-    sku: detail.sku ?? "",
-    brandId: detail.brandId ?? "",
-    categoryId: detail.categoryId,
-    costPrice: String(detail.cost),
-    sellingPrice: String(detail.price),
-    status: detail.status,
-    stock: detail.stock !== null ? String(detail.stock) : "",
-    description: detail.description ?? "",
-    images: [],
-    seoTitle: "",
-    seoDescription: "",
-  };
 }

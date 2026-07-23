@@ -63,13 +63,13 @@ export interface ProductFormValues {
   categoryId: string;
   costPrice: string;
   sellingPrice: string;
+  compareAtPrice: string;
   status: ProductStatus;
   stock: string;
+  reorderLevel: string;
   description: string;
   images: ProductImageDraft[];
-  /** Not part of the `Product` model yet — see changelog / future Prisma note. */
   seoTitle: string;
-  /** Not part of the `Product` model yet — see changelog / future Prisma note. */
   seoDescription: string;
 }
 
@@ -81,8 +81,10 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   categoryId: "",
   costPrice: "",
   sellingPrice: "",
+  compareAtPrice: "",
   status: "DRAFT",
   stock: "",
+  reorderLevel: "",
   description: "",
   images: [],
   seoTitle: "",

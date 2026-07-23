@@ -28,6 +28,7 @@ export interface AuthClient {
 interface RegisteredUser {
   id: string;
   name: string;
+  phone?: string;
   emailVerified: boolean;
 }
 
@@ -102,6 +103,7 @@ export function createMockAuthClient(storage: SessionStorage): AuthClient {
         id: registered?.id ?? generateId("usr"),
         name: registered?.name ?? deriveName(email),
         email,
+        phone: registered?.phone,
         emailVerified: registered?.emailVerified ?? true,
       };
       const session = buildSession(user, credentials.rememberMe);
@@ -120,9 +122,15 @@ export function createMockAuthClient(storage: SessionStorage): AuthClient {
         id: generateId("usr"),
         name: input.name.trim(),
         email,
+        phone: input.phone.trim(),
         emailVerified: false,
       };
-      registry[email] = { id: user.id, name: user.name, emailVerified: false };
+      registry[email] = {
+        id: user.id,
+        name: user.name,
+        phone: user.phone,
+        emailVerified: false,
+      };
       saveRegistry(registry);
       const session = buildSession(user, true);
       storage.save(session);

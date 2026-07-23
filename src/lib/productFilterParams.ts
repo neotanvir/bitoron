@@ -1,6 +1,7 @@
 import type { ProductListFilterState } from "@/lib/types";
 
 const PARAM_KEYS = {
+  query: "q",
   categories: "category",
   brands: "brand",
   availability: "availability",
@@ -20,6 +21,9 @@ const PARAM_KEYS = {
 export function filterStateToSearchParams(state: ProductListFilterState): URLSearchParams {
   const params = new URLSearchParams();
 
+  if (state.query.trim()) {
+    params.set(PARAM_KEYS.query, state.query.trim());
+  }
   if (state.categories.length > 0) {
     params.set(PARAM_KEYS.categories, state.categories.join(","));
   }
@@ -49,6 +53,7 @@ export function searchParamsToFilterState(
   params: URLSearchParams,
   defaults: ProductListFilterState,
 ): ProductListFilterState {
+  const query = params.get(PARAM_KEYS.query);
   const categories = params.get(PARAM_KEYS.categories);
   const brands = params.get(PARAM_KEYS.brands);
   const availability = params.get(PARAM_KEYS.availability);
@@ -58,6 +63,7 @@ export function searchParamsToFilterState(
   const view = params.get(PARAM_KEYS.view);
 
   return {
+    query: query ?? defaults.query,
     categories: categories ? categories.split(",").filter(Boolean) : defaults.categories,
     brands: brands ? brands.split(",").filter(Boolean) : defaults.brands,
     availability: availability

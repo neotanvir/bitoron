@@ -28,6 +28,7 @@ export default function RegisterForm({ redirectTo }: RegisterFormProps) {
   const [values, setValues] = useState<RegisterInput>({
     name: "",
     email: "",
+    phone: "",
     password: "",
     confirmPassword: "",
     acceptTerms: false,
@@ -94,6 +95,17 @@ export default function RegisterForm({ redirectTo }: RegisterFormProps) {
         onChange={(email) => update({ email })}
         error={errors.email}
         autoComplete="email"
+        required
+      />
+      <TextField
+        label="Phone Number"
+        type="tel"
+        inputMode="tel"
+        value={values.phone}
+        onChange={(phone) => update({ phone })}
+        error={errors.phone}
+        autoComplete="tel"
+        placeholder="01712345678"
         required
       />
       <PasswordField

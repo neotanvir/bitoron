@@ -30,6 +30,16 @@ export function requiredError(value: string, label: string): string | undefined 
   return value.trim() ? undefined : `${label} is required.`;
 }
 
+// Bangladeshi mobile numbers: optional +880/880/0 prefix, then 1[3-9] + 8 digits.
+const PHONE_PATTERN = /^(?:\+?880|0)1[3-9]\d{8}$/;
+
+export function phoneError(value: string): string | undefined {
+  const normalized = value.replace(/[\s-]/g, "").trim();
+  if (!normalized) return "Phone number is required.";
+  if (!PHONE_PATTERN.test(normalized)) return "Enter a valid phone number (e.g. 01712345678).";
+  return undefined;
+}
+
 export function matchError(value: string, other: string): string | undefined {
   if (!value) return "Please confirm your password.";
   return value === other ? undefined : "Passwords do not match.";
@@ -57,6 +67,8 @@ export function validateRegister(values: RegisterInput): FieldErrors<RegisterInp
   if (name) errors.name = name;
   const email = emailError(values.email);
   if (email) errors.email = email;
+  const phone = phoneError(values.phone);
+  if (phone) errors.phone = phone;
   const password = passwordError(values.password);
   if (password) errors.password = password;
   const confirm = matchError(values.confirmPassword, values.password);

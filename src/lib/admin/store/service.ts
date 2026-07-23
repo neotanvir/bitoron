@@ -1,0 +1,253 @@
+"use client";
+
+import { useContext, useMemo } from "react";
+import type { ProductStatus } from "@/lib/database";
+import { AdminStoreContext } from "./AdminStoreProvider";
+import { createId } from "./ids";
+import { seedState } from "./seed";
+import { clearState } from "./persistence";
+import type {
+  AdminBrand,
+  AdminCategory,
+  AdminOrder,
+  AdminOrderStatus,
+  AdminProduct,
+  AdminUser,
+  BrandInput,
+  CategoryInput,
+  HomepageSection,
+  HomepageSectionContent,
+  OrderInput,
+  ProductInput,
+  StoreSettings,
+  UserInput,
+  UserStatus,
+} from "./types";
+
+/**
+ * The typed action API every admin screen calls. This is the single seam
+ * between the UI and the data layer: today each method dispatches to the local
+ * reducer and shows a toast; a production build swaps the bodies for Prisma /
+ * API calls (e.g. `await fetch(...)`) without changing any caller.
+ */
+export interface AdminService {
+  products: {
+    create: (input: ProductInput) => AdminProduct;
+    update: (id: string, input: ProductInput) => void;
+    remove: (ids: string[]) => void;
+    setStatus: (ids: string[], status: ProductStatus) => void;
+  };
+  categories: {
+    create: (input: CategoryInput) => AdminCategory;
+    update: (id: string, input: CategoryInput) => void;
+    remove: (id: string) => void;
+    reorder: (orderedIds: string[]) => void;
+  };
+  brands: {
+    create: (input: BrandInput) => AdminBrand;
+    update: (id: string, input: BrandInput) => void;
+    remove: (id: string) => void;
+  };
+  users: {
+    create: (input: UserInput) => AdminUser;
+    update: (id: string, input: UserInput) => void;
+    remove: (id: string) => void;
+    setStatus: (id: string, status: UserStatus) => void;
+  };
+  orders: {
+    create: (input: OrderInput) => AdminOrder;
+    update: (id: string, input: OrderInput) => void;
+    remove: (id: string) => void;
+    setStatus: (id: string, status: AdminOrderStatus) => void;
+  };
+  homepage: {
+    /** Commits section meta (title/subtitle/enabled/schedule) and content together. */
+    save: (
+      id: string,
+      changes: Partial<Omit<HomepageSection, "id" | "content">>,
+      content: HomepageSectionContent,
+    ) => void;
+    updateSection: (
+      id: string,
+      changes: Partial<Omit<HomepageSection, "id" | "content">>,
+    ) => void;
+    updateContent: (id: string, content: HomepageSectionContent) => void;
+    toggle: (id: string) => void;
+    move: (id: string, direction: "up" | "down") => void;
+  };
+  settings: {
+    update: (changes: Partial<StoreSettings>) => void;
+  };
+  reset: () => void;
+}
+
+export function useAdminService(): AdminService {
+  const context = useContext(AdminStoreContext);
+  if (!context) {
+    throw new Error("useAdminService must be used within <AdminStoreProvider>.");
+  }
+  const { dispatch, notify } = context;
+
+  return useMemo<AdminService>(() => {
+    const now = () => new Date().toISOString();
+
+    return {
+      products: {
+        create(input) {
+          const timestamp = now();
+          const product: AdminProduct = {
+            ...input,
+            id: createId("prod"),
+            ratingAverage: 0,
+            ratingCount: 0,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          };
+          dispatch({ type: "PRODUCT_CREATE", product });
+          notify(`Product “${product.name}” created`);
+          return product;
+        },
+        update(id, input) {
+          dispatch({ type: "PRODUCT_UPDATE", id, changes: { ...input }, updatedAt: now() });
+          notify("Product saved");
+        },
+        remove(ids) {
+          dispatch({ type: "PRODUCT_DELETE", ids });
+          notify(ids.length > 1 ? `${ids.length} products deleted` : "Product deleted");
+        },
+        setStatus(ids, status) {
+          dispatch({ type: "PRODUCT_SET_STATUS", ids, status, updatedAt: now() });
+          notify(ids.length > 1 ? `${ids.length} products updated` : "Status updated");
+        },
+      },
+
+      categories: {
+        create(input) {
+          const category: AdminCategory = { ...input, id: createId("cat"), position: 0 };
+          dispatch({ type: "CATEGORY_CREATE", category });
+          notify(`Category “${category.name}” created`);
+          return category;
+        },
+        update(id, input) {
+          dispatch({ type: "CATEGORY_UPDATE", id, changes: input });
+          notify("Category saved");
+        },
+        remove(id) {
+          dispatch({ type: "CATEGORY_DELETE", id });
+          notify("Category deleted");
+        },
+        reorder(orderedIds) {
+          dispatch({ type: "CATEGORY_REORDER", orderedIds });
+        },
+      },
+
+      brands: {
+        create(input) {
+          const brand: AdminBrand = { ...input, id: createId("brand") };
+          dispatch({ type: "BRAND_CREATE", brand });
+          notify(`Brand “${brand.name}” created`);
+          return brand;
+        },
+        update(id, input) {
+          dispatch({ type: "BRAND_UPDATE", id, changes: input });
+          notify("Brand saved");
+        },
+        remove(id) {
+          dispatch({ type: "BRAND_DELETE", id });
+          notify("Brand deleted");
+        },
+      },
+
+      users: {
+        create(input) {
+          const user: AdminUser = {
+            ...input,
+            id: createId("usr"),
+            avatarUrl: null,
+            createdAt: now(),
+          };
+          dispatch({ type: "USER_CREATE", user });
+          notify(`User “${user.name}” created`);
+          return user;
+        },
+        update(id, input) {
+          dispatch({ type: "USER_UPDATE", id, changes: input });
+          notify("User saved");
+        },
+        remove(id) {
+          dispatch({ type: "USER_DELETE", id });
+          notify("User deleted");
+        },
+        setStatus(id, status) {
+          dispatch({ type: "USER_SET_STATUS", id, status });
+          notify("Status updated");
+        },
+      },
+
+      orders: {
+        create(input) {
+          const timestamp = now();
+          const date = timestamp.slice(0, 10).replace(/-/g, "");
+          const suffix = Math.floor(1000 + Math.random() * 9000);
+          const order: AdminOrder = {
+            ...input,
+            id: createId("ord"),
+            orderNumber: `BIT-${date}-${suffix}`,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          };
+          dispatch({ type: "ORDER_CREATE", order });
+          notify(`Order ${order.orderNumber} created`);
+          return order;
+        },
+        update(id, input) {
+          dispatch({ type: "ORDER_UPDATE", id, changes: { ...input }, updatedAt: now() });
+          notify("Order saved");
+        },
+        remove(id) {
+          dispatch({ type: "ORDER_DELETE", id });
+          notify("Order deleted");
+        },
+        setStatus(id, status) {
+          dispatch({ type: "ORDER_SET_STATUS", id, status, updatedAt: now() });
+          notify("Order status updated");
+        },
+      },
+
+      homepage: {
+        save(id, changes, content) {
+          dispatch({ type: "HOMEPAGE_UPDATE_SECTION", id, changes });
+          dispatch({ type: "HOMEPAGE_UPDATE_CONTENT", id, content });
+          notify("Section saved");
+        },
+        updateSection(id, changes) {
+          dispatch({ type: "HOMEPAGE_UPDATE_SECTION", id, changes });
+          notify("Section saved");
+        },
+        updateContent(id, content) {
+          dispatch({ type: "HOMEPAGE_UPDATE_CONTENT", id, content });
+          notify("Section content saved");
+        },
+        toggle(id) {
+          dispatch({ type: "HOMEPAGE_TOGGLE_SECTION", id });
+        },
+        move(id, direction) {
+          dispatch({ type: "HOMEPAGE_MOVE_SECTION", id, direction });
+        },
+      },
+
+      settings: {
+        update(changes) {
+          dispatch({ type: "SETTINGS_UPDATE", changes });
+          notify("Settings saved");
+        },
+      },
+
+      reset() {
+        clearState();
+        dispatch({ type: "RESET", state: seedState() });
+        notify("Reset to demo data", "info");
+      },
+    };
+  }, [dispatch, notify]);
+}

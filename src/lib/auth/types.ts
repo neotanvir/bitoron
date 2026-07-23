@@ -2,6 +2,8 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  /** Required at registration; optional here for sessions created before it existed. */
+  phone?: string;
   emailVerified: boolean;
 }
 
@@ -24,6 +26,7 @@ export interface LoginCredentials {
 export interface RegisterInput {
   name: string;
   email: string;
+  phone: string;
   password: string;
   confirmPassword: string;
   acceptTerms: boolean;
