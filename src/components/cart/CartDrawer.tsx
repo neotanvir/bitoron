@@ -85,9 +85,15 @@ export default function CartDrawer() {
               <Button href="/cart" onClick={closeCart} size="lg" className="mt-4 w-full">
                 View Cart
               </Button>
-              <p className="mt-2 text-center text-xs text-ink-400">
-                Secure checkout coming soon.
-              </p>
+              <Button
+                href="/checkout"
+                onClick={closeCart}
+                variant="outline"
+                size="lg"
+                className="mt-2 w-full"
+              >
+                Checkout
+              </Button>
             </div>
           </>
         )}

@@ -96,6 +96,46 @@ auth). Client components that need live data (cart contents, wishlist,
 reseller wallet balance) should fetch through the API layer documented in
 `api.md`, not talk to Prisma directly.
 
+### Product detail presentation layer
+
+The detail page composes a catalog-derived `ProductDetail` (from
+`src/data/productDetails.ts`) with storefront-only *presentation content*
+(variants, FAQs, delivery copy, reseller kit) that is **not** part of the
+catalog seed and is **not** managed by the Admin CMS. This content lives in
+`src/data/productDetailContent.ts` as an explicit `Record<slug,
+ProductDetailContent>` (authored entries for representative products + a
+neutral `defaultContent` fallback) with `getContent(slug)` as the single seam
+to swap for CMS data later. Variants are real names per product — never
+inferred from tone or category. Types (`VariantGroup`, `FaqItem`,
+`MarketingAsset`, `DeliveryInfo`, `ResellerContent`, `ProductDetailContent`)
+and the pure profit/commission helpers live in `src/lib/productDetail.ts`.
+
+```
+ProductDetailPage (app/products/[slug]/page.tsx) — Server Component
+├─ JSON-LD (Product / Offer / AggregateRating)
+├─ Breadcrumb
+├─ grid (50/50 on lg)
+│  ├─ ProductGallery            (client: zoom, lightbox, swipe, thumbnails)
+│  └─ sticky info column
+│     ├─ ProductMeta            (category, title, brand, rating+sold)
+│     └─ PurchasePanel          (client orchestrator)
+│        ├─ ProductPricing
+│        ├─ VariantSelector     (client: radiogroup swatches/pills)
+│        ├─ DeliveryInfo        (server: stock, ETA, COD, low-stock)
+│        ├─ QuantitySelector    (ui/)
+│        ├─ CouponInput         (client: code + copy)
+│        ├─ ResellerProfitCard
+│        └─ ProductActions      (client: Buy/Cart/Wishlist/Share)
+│           └─ ShareActions     (client: native share + deep links)
+├─ ProductTabs                  (client: Description/Specs/Reviews/FAQ)
+│  ├─ ProductDescription
+│  ├─ ProductSpecifications
+│  ├─ ProductReviews
+│  └─ FaqAccordion              (native <details>)
+├─ ResellerKitPanel             (client: editable price, commission, assets, caption, share)
+└─ RelatedProducts
+```
+
 ## UI philosophy
 
 - Mobile-first, responsive by default; an extra `xs: 480px` breakpoint is

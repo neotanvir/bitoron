@@ -2,6 +2,7 @@ import { allProducts, categoryOptions } from "@/data/products";
 import { catalogProductById } from "@/data/catalog";
 import { reviewsForProduct } from "@/data/catalog/reviews";
 import { reviewerNameFor } from "@/data/catalog/reviewers";
+import { getContent } from "@/data/productDetailContent";
 import type {
   GalleryImage,
   ProductDetail,
@@ -102,6 +103,7 @@ function buildProductDetail(product: Product): ProductDetail {
     gallery: buildGallery(product),
     specifications: [...(seed?.specs ?? []), ...buildBaseSpecifications(product)],
     reviews: buildReviews(product),
+    content: getContent(product.id),
   };
 }
 

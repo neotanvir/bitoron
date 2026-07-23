@@ -16,6 +16,23 @@ All notable changes to this project are documented here. Format follows
   meta, pricing, the Bitoron reseller profit card, quantity selector, Buy Now
   / Add to Cart, reused wishlist, description, specifications, and related
   products — all on static mock data. Business logic in `lib/productDetail.ts`.
+- Premium Product Details upgrade (`/products/[slug]`): hover-zoom image
+  gallery with fullscreen lightbox (Esc/arrows/swipe/dots, focus trap,
+  mobile swipe, hides navigation for single-image products), sticky 50/50
+  info panel, accessible variant selector (color swatches + size pills with
+  per-option stock), delivery/stock messaging, coupon code with copy, and
+  Buy Now / Add to Cart / Wishlist / Share actions. Below the fold:
+  accessible tabs (Description / Specifications / Reviews / FAQ) with a
+  native-`<details>` FAQ accordion, a Reseller Kit panel (editable selling
+  price with live profit, commission, downloadable marketing assets, editable
+  Facebook caption, WhatsApp/Messenger/Facebook share), and related products.
+  Presentation content (variants, FAQs, delivery, reseller kit) lives in a
+  storefront-only `src/data/productDetailContent.ts` layer keyed by slug —
+  explicit, deterministic, no tone/category inference — with `getContent()`
+  as the single seam to swap for CMS data. Share deep-links in
+  `src/data/product-share.ts`. SEO expanded with OpenGraph, Twitter, canonical,
+  and Product/Offer/AggregateRating JSON-LD. No Admin, catalog-seed, schema,
+  or dependency changes.
 - Shopping Cart foundation: cart domain model and pure operations
   (`src/lib/cart/`), `CartProvider`/`useCart` context, `localStorage`-backed
   storage adapter behind a `CartStorage` interface, cart drawer, cart page

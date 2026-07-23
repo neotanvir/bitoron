@@ -17,6 +17,98 @@ export interface Specification {
   value: string;
 }
 
+/**
+ * Named swatch fills for color-type variant options. Deliberately broader than
+ * the catalog `tone` so real-world neutrals (black, white, grey) can be shown.
+ * Maps to a Tailwind background class in the selector component.
+ */
+export type SwatchColor =
+  | "amber"
+  | "rose"
+  | "sky"
+  | "emerald"
+  | "violet"
+  | "orange"
+  | "black"
+  | "white"
+  | "grey";
+
+/** One selectable option within a variant group (e.g. a color or a size). */
+export interface VariantOption {
+  id: string;
+  /** Display label, e.g. "Black" or "XL". */
+  label: string;
+  /**
+   * Optional swatch fill for color-type groups. Presentational only — not used
+   * to infer the variant.
+   */
+  swatch?: SwatchColor;
+  /** On-hand units for this option; shown as "Stock: N" under the selector. */
+  stock?: number;
+}
+
+/** A group of mutually exclusive options, e.g. "Color" or "Size". */
+export interface VariantGroup {
+  id: string;
+  /** Display name, e.g. "Color". */
+  name: string;
+  /** How the options render: swatches for color, pills otherwise. */
+  type: "color" | "size" | "option";
+  options: VariantOption[];
+}
+
+/** A question/answer pair shown in the FAQ tab. */
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+/** A downloadable marketing asset offered to resellers. */
+export interface MarketingAsset {
+  id: string;
+  kind: "image" | "video" | "caption";
+  label: string;
+  /** Path the browser downloads. Caption assets are generated client-side. */
+  href?: string;
+}
+
+/** Delivery and fulfilment messaging shown in the buy box. */
+export interface DeliveryInfo {
+  /** Human-readable ETA line, e.g. "Nationwide, 2–5 days". */
+  estimate: string;
+  /** Whether cash on delivery is offered for this product. */
+  cashOnDelivery: boolean;
+  /** Units at or below which a low-stock notice is shown. */
+  lowStockThreshold: number;
+}
+
+/** Reseller-facing toolkit content for a product. */
+export interface ResellerContent {
+  /** Commission percentage of the selling price. */
+  commissionPercent: number;
+  /** Bitoron's suggested resale price (>= product price). */
+  suggestedPrice: number;
+  /** Ready-to-paste marketing caption for Facebook posts. */
+  facebookCaption: string;
+  /** Downloadable media for the reseller's own promotions. */
+  marketingAssets: MarketingAsset[];
+}
+
+/**
+ * Presentation content that extends a product for the detail page but is not
+ * part of the catalog seed: variants, FAQs, delivery copy, and the reseller
+ * kit. Authored explicitly (no inference from tone/category) and keyed by slug
+ * in `src/data/productDetailContent.ts`, so it is a 1:1 swap for future CMS
+ * data.
+ */
+export interface ProductDetailContent {
+  variants: VariantGroup[];
+  faqs: FaqItem[];
+  delivery: DeliveryInfo;
+  reseller: ResellerContent;
+}
+
 /** A customer review shown on the product detail page. */
 export interface ProductReview {
   id: string;
@@ -40,6 +132,12 @@ export interface ProductDetail extends Product {
   gallery: GalleryImage[];
   specifications: Specification[];
   reviews: ProductReview[];
+  /**
+   * Storefront-only presentation content (variants, FAQs, delivery copy,
+   * reseller kit). Sourced from `src/data/productDetailContent.ts`, not the
+   * catalog seed or Admin.
+   */
+  content: ProductDetailContent;
 }
 
 export const MIN_QUANTITY = 1;
@@ -63,6 +161,20 @@ export function lineTotal(price: number, quantity: number): number {
 /** Total reseller profit for a given unit profit and quantity. */
 export function totalProfit(profit: number, quantity: number): number {
   return profit * quantity;
+}
+
+/**
+ * Profit a reseller earns at a chosen selling price, given Bitoron's unit
+ * cost. Guards against negative results (a price at or below cost earns 0).
+ * Used by the reseller kit's editable selling-price field.
+ */
+export function suggestedProfit(cost: number, suggestedPrice: number): number {
+  return Math.max(0, suggestedPrice - cost);
+}
+
+/** Absolute commission amount for a price at a given percentage. */
+export function commissionAmount(price: number, percent: number): number {
+  return Math.round((price * percent) / 100);
 }
 
 /**

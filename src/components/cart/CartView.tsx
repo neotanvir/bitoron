@@ -57,12 +57,9 @@ export default function CartView() {
             <div className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-5">
               <CartSummary totals={totals} />
 
-              <Button type="button" size="lg" disabled className="w-full">
+              <Button type="button" size="lg" href="/checkout" className="w-full">
                 Proceed to Checkout
               </Button>
-              <p className="text-center text-xs text-ink-400">
-                Checkout is coming soon.
-              </p>
 
               <Link
                 href="/products"

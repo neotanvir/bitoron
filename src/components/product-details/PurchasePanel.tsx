@@ -1,32 +1,53 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { useMemo, useState } from "react";
 import ProductPricing from "@/components/product-details/ProductPricing";
+import DeliveryInfo from "@/components/product-details/DeliveryInfo";
+import VariantSelector from "@/components/product-details/VariantSelector";
+import CouponInput from "@/components/product-details/CouponInput";
 import ResellerProfitCard from "@/components/product-details/ResellerProfitCard";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
 import { useCart } from "@/components/cart/CartProvider";
 import { MIN_QUANTITY } from "@/lib/productDetail";
-import type { Product } from "@/lib/types";
+import type { ProductDetail } from "@/lib/productDetail";
 
 interface PurchasePanelProps {
-  product: Product;
+  product: ProductDetail;
+  /** Absolute product URL for share actions (server-derived). */
+  productUrl: string;
 }
 
 /**
- * Client orchestrator for the buy box: owns the quantity state and wires the
- * pricing, reseller profit, quantity, and action components together. Adds the
- * selected quantity to the cart via the cart provider. Derived money values
- * come from the pure helpers in `@/lib/productDetail`.
+ * Client orchestrator for the buy box. Owns the quantity and variant-selection
+ * state and composes the purchase flow in the familiar vertical order:
+ * pricing → variants → stock & delivery → quantity → coupon → reseller profit →
+ * Buy Now / Add to Cart / Wishlist / Share.
+ *
+ * Adds the selected quantity to the cart via the cart provider. Derived money
+ * values come from the pure helpers in `@/lib/productDetail`.
  */
-export default function PurchasePanel({ product }: PurchasePanelProps) {
+export default function PurchasePanel({ product, productUrl }: PurchasePanelProps) {
   const [quantity, setQuantity] = useState(MIN_QUANTITY);
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [wishlisted, setWishlisted] = useState(false);
   const { addItem, openCart } = useCart();
+
+  // Derive a deterministic coupon code per product (presentational only).
+  const couponCode = useMemo(
+    () => `BITORON${product.id.slice(0, 4).toUpperCase().replace(/-/g, "")}`,
+    [product.id],
+  );
 
   function handleAddToCart() {
     addItem(product, quantity);
     openCart();
+  }
+
+  function handleBuyNow() {
+    addItem(product, quantity);
+    // Buy Now routes straight to checkout.
+    window.location.href = "/checkout";
   }
 
   return (
@@ -37,17 +58,32 @@ export default function PurchasePanel({ product }: PurchasePanelProps) {
         discountPercent={product.discountPercent}
       />
 
-      {product.inStock ? (
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-success-600">
-          <CheckCircle2 className="size-4" aria-hidden="true" />
-          In Stock
-        </p>
-      ) : (
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-400">
-          <XCircle className="size-4" aria-hidden="true" />
-          Out of Stock
-        </p>
+      {product.content.variants.length > 0 && (
+        <VariantSelector
+          groups={product.content.variants}
+          selections={selections}
+          onChange={(groupId, optionId) =>
+            setSelections((prev) => ({ ...prev, [groupId]: optionId }))
+          }
+        />
       )}
+
+      <DeliveryInfo
+        delivery={product.content.delivery}
+        inStock={product.inStock}
+        stock={product.stock}
+      />
+
+      <QuantitySelector
+        quantity={quantity}
+        onChange={setQuantity}
+        disabled={!product.inStock}
+      />
+
+      <CouponInput
+        code={couponCode}
+        description="Use this code at checkout for a special discount"
+      />
 
       <ResellerProfitCard
         unitProfit={product.profit}
@@ -55,9 +91,18 @@ export default function PurchasePanel({ product }: PurchasePanelProps) {
         quantity={quantity}
       />
 
-      <QuantitySelector quantity={quantity} onChange={setQuantity} disabled={!product.inStock} />
-
-      <ProductActions inStock={product.inStock} onAddToCart={handleAddToCart} />
+      <ProductActions
+        inStock={product.inStock}
+        onAddToCart={handleAddToCart}
+        onBuyNow={handleBuyNow}
+        wishlisted={wishlisted}
+        onToggleWishlist={() => setWishlisted((value) => !value)}
+        share={{
+          url: productUrl,
+          name: product.name,
+          caption: product.content.reseller.facebookCaption,
+        }}
+      />
     </div>
   );
 }
