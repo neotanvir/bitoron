@@ -3,6 +3,7 @@
 import { useContext, useMemo } from "react";
 import type { ProductStatus } from "@/lib/database";
 import { AdminStoreContext } from "./AdminStoreProvider";
+import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { createId } from "./ids";
 import { seedState } from "./seed";
 import { clearState } from "./persistence";
@@ -12,6 +13,7 @@ import type {
   AdminOrder,
   AdminOrderStatus,
   AdminProduct,
+  AdminReseller,
   AdminUser,
   BrandInput,
   CategoryInput,
@@ -19,6 +21,8 @@ import type {
   HomepageSectionContent,
   OrderInput,
   ProductInput,
+  ResellerInput,
+  ResellerStatus,
   StoreSettings,
   UserInput,
   UserStatus,
@@ -60,6 +64,12 @@ export interface AdminService {
     remove: (id: string) => void;
     setStatus: (id: string, status: AdminOrderStatus) => void;
   };
+  resellers: {
+    create: (input: ResellerInput) => AdminReseller;
+    update: (id: string, input: ResellerInput) => void;
+    remove: (id: string) => void;
+    setStatus: (id: string, status: ResellerStatus) => void;
+  };
   homepage: {
     /** Commits section meta (title/subtitle/enabled/schedule) and content together. */
     save: (
@@ -87,6 +97,7 @@ export function useAdminService(): AdminService {
     throw new Error("useAdminService must be used within <AdminStoreProvider>.");
   }
   const { dispatch, notify } = context;
+  const orderStore = useOrderStore();
 
   return useMemo<AdminService>(() => {
     const now = () => new Date().toISOString();
@@ -205,12 +216,49 @@ export function useAdminService(): AdminService {
           notify("Order saved");
         },
         remove(id) {
-          dispatch({ type: "ORDER_DELETE", id });
+          // Real (checkout-placed) orders live in the shared store; seeded demo
+          // orders live in the admin reducer. Remove from whichever owns it.
+          if (orderStore.getById(id)) {
+            orderStore.remove(id);
+          } else {
+            dispatch({ type: "ORDER_DELETE", id });
+          }
           notify("Order deleted");
         },
         setStatus(id, status) {
-          dispatch({ type: "ORDER_SET_STATUS", id, status, updatedAt: now() });
+          if (orderStore.getById(id)) {
+            orderStore.updateStatus(id, status);
+          } else {
+            dispatch({ type: "ORDER_SET_STATUS", id, status, updatedAt: now() });
+          }
           notify("Order status updated");
+        },
+      },
+
+      resellers: {
+        create(input) {
+          const timestamp = now();
+          const reseller: AdminReseller = {
+            ...input,
+            id: createId("res"),
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          };
+          dispatch({ type: "RESELLER_CREATE", reseller });
+          notify(`Reseller “${reseller.fullName}” created`);
+          return reseller;
+        },
+        update(id, input) {
+          dispatch({ type: "RESELLER_UPDATE", id, changes: { ...input }, updatedAt: now() });
+          notify("Reseller saved");
+        },
+        remove(id) {
+          dispatch({ type: "RESELLER_DELETE", id });
+          notify("Reseller deleted");
+        },
+        setStatus(id, status) {
+          dispatch({ type: "RESELLER_SET_STATUS", id, status, updatedAt: now() });
+          notify("Reseller status updated");
         },
       },
 
@@ -249,5 +297,5 @@ export function useAdminService(): AdminService {
         notify("Reset to demo data", "info");
       },
     };
-  }, [dispatch, notify]);
+  }, [dispatch, notify, orderStore]);
 }

@@ -10,6 +10,7 @@ import ResellerProfitCard from "@/components/product-details/ResellerProfitCard"
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
 import { useCart } from "@/components/cart/CartProvider";
+import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { MIN_QUANTITY } from "@/lib/productDetail";
 import type { ProductDetail } from "@/lib/productDetail";
 
@@ -32,8 +33,9 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const router = useRouter();
   const [quantity, setQuantity] = useState(MIN_QUANTITY);
   const [selections, setSelections] = useState<Record<string, string>>({});
-  const [wishlisted, setWishlisted] = useState(false);
   const { addItem, openCart } = useCart();
+  const { isWishlisted, toggle: toggleWishlist } = useWishlist();
+  const wishlisted = isWishlisted(product.id);
 
   // Derive a deterministic coupon code per product (presentational only).
   const couponCode = useMemo(
@@ -101,7 +103,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         onAddToCart={handleAddToCart}
         onBuyNow={handleBuyNow}
         wishlisted={wishlisted}
-        onToggleWishlist={() => setWishlisted((value) => !value)}
+        onToggleWishlist={() => toggleWishlist(product)}
         share={{
           url: productUrl,
           name: product.name,

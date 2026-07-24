@@ -1,4 +1,4 @@
-import type { AdminImage, AdminProduct, ProductInput } from "@/lib/admin/store";
+import type { AdminImage, AdminProduct, ProductDimensions, ProductInput } from "@/lib/admin/store";
 import type { ProductFormValues } from "./types";
 
 /**
@@ -19,11 +19,24 @@ function toNullableNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Parses comma-separated tags into a trimmed, de-duplicated list. */
+function parseTags(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
 export function productToFormValues(product: AdminProduct): ProductFormValues {
   return {
     name: product.name,
     slug: product.slug,
     sku: product.sku,
+    barcode: product.barcode ?? "",
     brandId: product.brandId ?? "",
     categoryId: product.categoryId,
     costPrice: String(product.cost),
@@ -31,7 +44,13 @@ export function productToFormValues(product: AdminProduct): ProductFormValues {
     compareAtPrice: product.compareAtPrice !== null ? String(product.compareAtPrice) : "",
     status: product.status,
     stock: String(product.stock),
+    reservedStock: product.reservedStock != null ? String(product.reservedStock) : "",
     reorderLevel: String(product.reorderLevel),
+    weight: product.weight != null ? String(product.weight) : "",
+    length: product.dimensions?.length != null ? String(product.dimensions.length) : "",
+    width: product.dimensions?.width != null ? String(product.dimensions.width) : "",
+    height: product.dimensions?.height != null ? String(product.dimensions.height) : "",
+    tags: product.tags?.join(", ") ?? "",
     description: product.description,
     images: product.images,
     seoTitle: product.seoTitle,
@@ -46,10 +65,22 @@ export function productFormToInput(values: ProductFormValues): ProductInput {
     name: image.name,
   }));
 
+  // Dimensions are only attached when at least one is provided.
+  const length = toNullableNumber(values.length);
+  const width = toNullableNumber(values.width);
+  const height = toNullableNumber(values.height);
+  const dimensions: ProductDimensions | undefined =
+    length != null || width != null || height != null
+      ? { length: length ?? 0, width: width ?? 0, height: height ?? 0 }
+      : undefined;
+
+  const reservedStock = toNullableNumber(values.reservedStock);
+
   return {
     name: values.name.trim(),
     slug: values.slug.trim(),
     sku: values.sku.trim(),
+    barcode: values.barcode.trim() || undefined,
     brandId: values.brandId || null,
     categoryId: values.categoryId,
     status: values.status,
@@ -57,7 +88,11 @@ export function productFormToInput(values: ProductFormValues): ProductInput {
     price: toNumber(values.sellingPrice),
     compareAtPrice: toNullableNumber(values.compareAtPrice),
     stock: Math.max(0, Math.round(toNumber(values.stock))),
+    reservedStock: reservedStock != null ? Math.max(0, Math.round(reservedStock)) : undefined,
     reorderLevel: Math.max(0, Math.round(toNumber(values.reorderLevel))),
+    weight: toNullableNumber(values.weight) ?? undefined,
+    dimensions,
+    tags: parseTags(values.tags),
     description: values.description.trim(),
     images,
     seoTitle: values.seoTitle.trim(),

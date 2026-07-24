@@ -1,24 +1,28 @@
 "use client";
 
-import { useState } from "react";
 import { Heart } from "lucide-react";
+import { useWishlist } from "@/components/wishlist/WishlistProvider";
+import type { Product } from "@/lib/types";
 
 interface WishlistButtonProps {
   productName: string;
+  /** The full product is needed so the wishlist can store a snapshot. */
+  product: Product;
 }
 
-export default function WishlistButton({ productName }: WishlistButtonProps) {
-  const [wishlisted, setWishlisted] = useState(false);
+export default function WishlistButton({ productName, product }: WishlistButtonProps) {
+  const { isWishlisted, toggle } = useWishlist();
+  const wishlisted = isWishlisted(product.id);
 
   return (
     <button
       type="button"
-      onClick={() => setWishlisted((value) => !value)}
+      onClick={() => toggle(product)}
       aria-pressed={wishlisted}
       aria-label={
         wishlisted ? `Remove ${productName} from wishlist` : `Add ${productName} to wishlist`
       }
-      className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+      className="pointer-events-auto absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
     >
       <Heart
         className="size-4"

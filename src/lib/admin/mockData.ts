@@ -21,7 +21,6 @@ import {
 } from "@/data/catalog";
 import { catalogReviews } from "@/data/catalog/reviews";
 import { catalogReviewers } from "@/data/catalog/reviewers";
-import type { LowStockItem } from "./types";
 
 /**
  * Seed data for the admin dashboard. Domain-shaped (typed with the models in
@@ -372,25 +371,3 @@ export const mockNotifications: Notification[] = [
   notification({ id: "ntf_5", type: "SYSTEM", title: "Low stock alert", body: "3 variants are below reorder level.", agoHours: 20, read: true }),
   notification({ id: "ntf_6", type: "PROMOTION", title: "Coupon expiring", body: "SAVE100 expires in 2 days.", agoHours: 26, read: true }),
 ];
-
-// --- Low-stock snapshot (view model) ---------------------------------------
-//
-// Derived from the seeded inventory rather than hand-listed, so the dashboard
-// widget always agrees with the stock numbers shown on the product pages.
-
-const productNameById = new Map(mockProducts.map((product) => [product.id, product.name]));
-const variantByProductId = new Map(
-  mockProductVariants.map((variant) => [variant.productId, variant]),
-);
-
-export const mockLowStock: LowStockItem[] = catalogProducts
-  .filter((seed) => seed.stock <= seed.reorderLevel)
-  .sort((a, b) => a.stock - b.stock)
-  .slice(0, 8)
-  .map((seed) => ({
-    variantId: variantByProductId.get(seed.id)?.id ?? `var_${seed.id}`,
-    productName: productNameById.get(seed.id) ?? seed.name,
-    sku: seed.sku,
-    quantity: seed.stock,
-    reorderLevel: seed.reorderLevel,
-  }));

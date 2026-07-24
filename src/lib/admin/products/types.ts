@@ -1,9 +1,13 @@
 import type { ProductStatus } from "@/lib/database";
+import type { StockStatus } from "@/lib/admin/inventory";
 
 /**
  * Row shape for the admin product list/table — the denormalized fields the UI
  * needs (brand/category name, SKU, stock), assembled from the admin store in
  * `ProductsManager`. Not a persisted entity itself.
+ *
+ * `available` and `stockStatus` are derived here (via the shared inventory
+ * helpers) so the table never recomputes them.
  */
 export interface ProductListItem {
   id: string;
@@ -18,6 +22,12 @@ export interface ProductListItem {
   profit: number;
   sku: string | null;
   stock: number | null;
+  reservedStock: number;
+  reorderLevel: number;
+  /** Derived: stock − reservedStock. */
+  available: number;
+  /** Derived stock status (In/Low/Out). */
+  stockStatus: StockStatus;
   ratingAverage: number;
   ratingCount: number;
 }
@@ -44,11 +54,16 @@ export interface ProductImageDraft {
  * than the current `Product`/`ProductVariant` domain models — see
  * `docs/changelog.md` (Product Management Foundation entry) for which fields
  * are not yet backed by a repository/Prisma column.
+ *
+ * All numeric/physical fields are kept as strings so empty inputs aren't
+ * coerced to 0; the mappers in `formMapping.ts` parse them back to numbers.
+ * Tags are edited as a comma-separated string and split on save.
  */
 export interface ProductFormValues {
   name: string;
   slug: string;
   sku: string;
+  barcode: string;
   brandId: string;
   categoryId: string;
   costPrice: string;
@@ -56,7 +71,13 @@ export interface ProductFormValues {
   compareAtPrice: string;
   status: ProductStatus;
   stock: string;
+  reservedStock: string;
   reorderLevel: string;
+  weight: string;
+  length: string;
+  width: string;
+  height: string;
+  tags: string;
   description: string;
   images: ProductImageDraft[];
   seoTitle: string;
@@ -67,6 +88,7 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   name: "",
   slug: "",
   sku: "",
+  barcode: "",
   brandId: "",
   categoryId: "",
   costPrice: "",
@@ -74,7 +96,13 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   compareAtPrice: "",
   status: "DRAFT",
   stock: "",
+  reservedStock: "",
   reorderLevel: "",
+  weight: "",
+  length: "",
+  width: "",
+  height: "",
+  tags: "",
   description: "",
   images: [],
   seoTitle: "",

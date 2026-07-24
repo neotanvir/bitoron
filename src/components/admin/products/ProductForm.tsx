@@ -94,6 +94,13 @@ export default function ProductForm({
           value={values.sku}
           onChange={(sku) => patch({ sku })}
         />
+        <TextField
+          label="Barcode"
+          mono
+          value={values.barcode}
+          onChange={(barcode) => patch({ barcode })}
+          hint="EAN/UPC for scanning."
+        />
         <SelectField
           label="Brand"
           value={values.brandId}
@@ -159,6 +166,14 @@ export default function ProductForm({
           onChange={(stock) => patch({ stock })}
         />
         <TextField
+          label="Reserved Stock"
+          type="number"
+          min={0}
+          value={values.reservedStock}
+          onChange={(reservedStock) => patch({ reservedStock })}
+          hint="Held for pending orders."
+        />
+        <TextField
           label="Reorder Level"
           type="number"
           min={0}
@@ -166,6 +181,46 @@ export default function ProductForm({
           onChange={(reorderLevel) => patch({ reorderLevel })}
           hint="Low-stock alert threshold."
         />
+      </section>
+
+      {/* Physical + tags */}
+      <section className="grid gap-4 sm:grid-cols-4">
+        <TextField
+          label="Weight (g)"
+          type="number"
+          min={0}
+          value={values.weight}
+          onChange={(weight) => patch({ weight })}
+        />
+        <TextField
+          label="Length (cm)"
+          type="number"
+          min={0}
+          value={values.length}
+          onChange={(length) => patch({ length })}
+        />
+        <TextField
+          label="Width (cm)"
+          type="number"
+          min={0}
+          value={values.width}
+          onChange={(width) => patch({ width })}
+        />
+        <TextField
+          label="Height (cm)"
+          type="number"
+          min={0}
+          value={values.height}
+          onChange={(height) => patch({ height })}
+        />
+        <div className="sm:col-span-4">
+          <TextField
+            label="Tags"
+            value={values.tags}
+            onChange={(tags) => patch({ tags })}
+            hint="Comma-separated, e.g. “new, trending, summer”."
+          />
+        </div>
       </section>
 
       <section>

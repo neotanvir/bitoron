@@ -2,10 +2,20 @@
 
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
+import Badge, { type BadgeTone } from "@/components/admin/Badge";
 import ProductStatusBadge from "@/components/admin/products/ProductStatusBadge";
 import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
+import { stockStatusLabel } from "@/lib/admin";
+import type { StockStatus } from "@/lib/admin";
 import type { ProductListItem } from "@/lib/admin/products";
+
+/** Badge tone for each stock status. */
+const STOCK_TONE: Record<StockStatus, BadgeTone> = {
+  IN_STOCK: "green",
+  LOW_STOCK: "amber",
+  OUT_OF_STOCK: "red",
+};
 
 interface ProductTableProps {
   products: ProductListItem[];
@@ -74,15 +84,27 @@ export default function ProductTable({
       cell: (product) => <span className="text-success-600">{formatTaka(product.profit)}</span>,
     },
     {
-      header: "Stock",
+      header: "Available",
       align: "right",
+      hideOnMobile: true,
       cell: (product) =>
         product.stock === null ? (
           "—"
         ) : (
-          <span className={product.stock === 0 ? "font-semibold text-accent-500" : undefined}>
-            {product.stock}
+          <span className={product.available === 0 ? "font-semibold text-accent-500" : undefined}>
+            {product.available}
           </span>
+        ),
+    },
+    {
+      header: "Stock",
+      cell: (product) =>
+        product.stock === null ? (
+          "—"
+        ) : (
+          <Badge tone={STOCK_TONE[product.stockStatus]}>
+            {stockStatusLabel(product.stockStatus)}
+          </Badge>
         ),
     },
     { header: "Status", cell: (product) => <ProductStatusBadge status={product.status} /> },

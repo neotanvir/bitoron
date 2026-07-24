@@ -5,10 +5,12 @@ import type {
   AdminOrder,
   AdminOrderStatus,
   AdminProduct,
+  AdminReseller,
   AdminState,
   AdminUser,
   HomepageSection,
   HomepageSectionContent,
+  ResellerStatus,
   StoreSettings,
   UserStatus,
 } from "./types";
@@ -41,6 +43,10 @@ export type AdminAction =
   | { type: "ORDER_UPDATE"; id: string; changes: Partial<AdminOrder>; updatedAt: string }
   | { type: "ORDER_DELETE"; id: string }
   | { type: "ORDER_SET_STATUS"; id: string; status: AdminOrderStatus; updatedAt: string }
+  | { type: "RESELLER_CREATE"; reseller: AdminReseller }
+  | { type: "RESELLER_UPDATE"; id: string; changes: Partial<AdminReseller>; updatedAt: string }
+  | { type: "RESELLER_DELETE"; id: string }
+  | { type: "RESELLER_SET_STATUS"; id: string; status: ResellerStatus; updatedAt: string }
   | { type: "HOMEPAGE_UPDATE_SECTION"; id: string; changes: Partial<Omit<HomepageSection, "content">> }
   | { type: "HOMEPAGE_UPDATE_CONTENT"; id: string; content: HomepageSectionContent }
   | { type: "HOMEPAGE_TOGGLE_SECTION"; id: string }
@@ -158,6 +164,31 @@ export function adminReducer(state: AdminState, action: AdminAction): AdminState
       return {
         ...state,
         orders: updateById(state.orders, action.id, {
+          status: action.status,
+          updatedAt: action.updatedAt,
+        }),
+      };
+
+    // --- Resellers ---
+    case "RESELLER_CREATE":
+      return { ...state, resellers: [action.reseller, ...state.resellers] };
+    case "RESELLER_UPDATE":
+      return {
+        ...state,
+        resellers: updateById(state.resellers, action.id, {
+          ...action.changes,
+          updatedAt: action.updatedAt,
+        }),
+      };
+    case "RESELLER_DELETE":
+      return {
+        ...state,
+        resellers: state.resellers.filter((r) => r.id !== action.id),
+      };
+    case "RESELLER_SET_STATUS":
+      return {
+        ...state,
+        resellers: updateById(state.resellers, action.id, {
           status: action.status,
           updatedAt: action.updatedAt,
         }),

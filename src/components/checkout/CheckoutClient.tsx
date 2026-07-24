@@ -15,6 +15,9 @@ import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { useOrderStore } from "@/components/orders/OrderStoreProvider";
+import { fromPlacedOrder } from "@/lib/orders";
 import {
   applyCoupon,
   computeOrderTotals,
@@ -56,6 +59,8 @@ function createInitialForm(): CheckoutFormState {
 export default function CheckoutClient() {
   const router = useRouter();
   const { items, totals, isEmpty, hydrated, clear } = useCart();
+  const { user } = useAuth();
+  const { add: addOrder } = useOrderStore();
   const orderStorageRef = useRef(createSessionOrderStorage());
 
   const [form, setForm] = useState<CheckoutFormState>(createInitialForm);
@@ -118,7 +123,11 @@ export default function CheckoutClient() {
   function placeOrder() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
+    // Keep the session copy for the success page (immediate render) …
     orderStorageRef.current.saveLast(order);
+    // … AND commit to the shared order store so the Admin dashboard and
+    // customer order history see it. This is the single write point.
+    addOrder(fromPlacedOrder({ placed: order, customerId: user?.id ?? null }));
     clear();
     router.push("/checkout/success");
   }

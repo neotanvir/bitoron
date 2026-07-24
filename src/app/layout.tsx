@@ -4,6 +4,8 @@ import "./globals.css";
 import StorefrontFrame from "@/components/layout/StorefrontFrame";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { OrderStoreProvider } from "@/components/orders/OrderStoreProvider";
+import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,7 +35,11 @@ export default function RootLayout({
       >
         <AuthProvider>
           <CartProvider>
-            <StorefrontFrame>{children}</StorefrontFrame>
+            <OrderStoreProvider>
+              <WishlistProvider>
+                <StorefrontFrame>{children}</StorefrontFrame>
+              </WishlistProvider>
+            </OrderStoreProvider>
           </CartProvider>
         </AuthProvider>
       </body>

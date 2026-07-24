@@ -20,6 +20,8 @@ export {
   useUsers,
   useOrders,
   useOrder,
+  useResellers,
+  useReseller,
   useHomepage,
   useHomepageSection,
   useSettings,

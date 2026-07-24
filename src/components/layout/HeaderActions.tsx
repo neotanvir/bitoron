@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { Heart } from "lucide-react";
 import CartHeaderButton from "@/components/layout/CartHeaderButton";
 import AccountMenu from "@/components/auth/AccountMenu";
+import { useWishlist } from "@/components/wishlist/WishlistProvider";
 
 interface IconLinkProps {
   href: string;
@@ -34,9 +37,10 @@ function IconLink({ href, label, count, icon: Icon }: IconLinkProps) {
 }
 
 export default function HeaderActions() {
+  const { count } = useWishlist();
   return (
     <div className="flex shrink-0 items-center gap-5">
-      <IconLink href="/wishlist" label="Wishlist" count={0} icon={Heart} />
+      <IconLink href="/wishlist" label="Wishlist" count={count} icon={Heart} />
       <CartHeaderButton />
       <AccountMenu />
     </div>

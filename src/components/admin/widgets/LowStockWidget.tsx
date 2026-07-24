@@ -1,6 +1,14 @@
 import WidgetCard from "@/components/admin/WidgetCard";
-import Badge from "@/components/admin/Badge";
-import type { LowStockItem } from "@/lib/admin";
+import Badge, { type BadgeTone } from "@/components/admin/Badge";
+import { stockStatusLabel } from "@/lib/admin";
+import type { LowStockItem, StockStatus } from "@/lib/admin";
+
+/** Badge tone for each stock status. */
+const STATUS_TONE: Record<StockStatus, BadgeTone> = {
+  IN_STOCK: "green",
+  LOW_STOCK: "amber",
+  OUT_OF_STOCK: "red",
+};
 
 interface LowStockWidgetProps {
   items: LowStockItem[];
@@ -22,9 +30,14 @@ export default function LowStockWidget({ items }: LowStockWidgetProps) {
                 <p className="truncate text-sm font-medium text-ink-900">{item.productName}</p>
                 <p className="text-xs text-ink-400">{item.sku}</p>
               </div>
-              <Badge tone={item.quantity === 0 ? "red" : "amber"}>
-                {item.quantity} / {item.reorderLevel}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-ink-400">
+                  {item.quantity} / {item.reorderLevel}
+                </span>
+                <Badge tone={STATUS_TONE[item.status]}>
+                  {stockStatusLabel(item.status)}
+                </Badge>
+              </div>
             </li>
           ))}
         </ul>

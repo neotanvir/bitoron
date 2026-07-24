@@ -65,7 +65,7 @@ export default function ProductCard({
         {/* Wishlist stays interactive above the pass-through wrapper and the
             stretched link (z-10 lifts it above the link's z-0). */}
         <div className="pointer-events-auto relative z-10">
-          <WishlistButton productName={product.name} />
+          <WishlistButton productName={product.name} product={product} />
         </div>
       </div>
 

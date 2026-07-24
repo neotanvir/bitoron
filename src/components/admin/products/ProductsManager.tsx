@@ -11,6 +11,7 @@ import {
   useCategories,
   useProducts,
 } from "@/lib/admin/store";
+import { availableQuantity, stockStatus } from "@/lib/admin";
 import type { ProductListItem } from "@/lib/admin/products";
 import type { ProductStatus } from "@/lib/database";
 
@@ -68,6 +69,10 @@ export default function ProductsManager() {
         profit: product.price - product.cost,
         sku: product.sku || null,
         stock: product.stock,
+        reservedStock: product.reservedStock ?? 0,
+        reorderLevel: product.reorderLevel,
+        available: availableQuantity(product),
+        stockStatus: stockStatus(product),
         ratingAverage: product.ratingAverage,
         ratingCount: product.ratingCount,
       }));

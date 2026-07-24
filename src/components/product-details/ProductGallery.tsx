@@ -10,9 +10,12 @@ import {
 } from "lucide-react";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import type { GalleryImage } from "@/lib/productDetail";
+import type { Product } from "@/lib/types";
 
 interface ProductGalleryProps {
   productName: string;
+  /** Full product, so the wishlist toggle can store a snapshot. */
+  product: Product;
   gallery: GalleryImage[];
   discountPercent: number;
 }
@@ -30,6 +33,7 @@ interface ProductGalleryProps {
  */
 export default function ProductGallery({
   productName,
+  product,
   gallery,
   discountPercent,
 }: ProductGalleryProps) {
@@ -168,7 +172,7 @@ export default function ProductGallery({
             </span>
           )}
 
-          <WishlistButton productName={productName} />
+          <WishlistButton productName={productName} product={product} />
         </div>
 
         {/* Prev / Next arrows (desktop, multiple images only) */}

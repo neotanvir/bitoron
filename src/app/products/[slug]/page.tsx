@@ -138,6 +138,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
           <ProductGallery
             productName={product.name}
+            product={product}
             gallery={product.gallery}
             discountPercent={product.discountPercent}
           />

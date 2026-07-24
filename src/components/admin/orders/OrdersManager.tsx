@@ -7,6 +7,7 @@ import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import OrderFormModal from "@/components/admin/orders/OrderFormModal";
+import OrderDetailModal from "@/components/admin/orders/OrderDetailModal";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
@@ -21,6 +22,7 @@ const STATUS_FILTERS = [
   "PENDING",
   "CONFIRMED",
   "PROCESSING",
+  "PACKED",
   "SHIPPED",
   "DELIVERED",
   "CANCELLED",
@@ -42,6 +44,7 @@ export default function OrdersManager() {
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminOrder | null>(null);
+  const [viewing, setViewing] = useState<AdminOrder | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminOrder | null>(null);
 
   const rows = useMemo(() => {
@@ -110,6 +113,7 @@ export default function OrdersManager() {
       cell: (order) => (
         <ActionMenu
           items={[
+            { label: "View", onSelect: () => setViewing(order) },
             { label: "Edit", onSelect: () => openEdit(order), disabled: !canEditOrders(role) },
             {
               label: "Delete",
@@ -232,6 +236,19 @@ export default function OrdersManager() {
           key={editing?.id ?? "new"}
           order={editing}
           onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      {viewing && (
+        <OrderDetailModal
+          key={`detail-${viewing.id}`}
+          order={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={() => {
+            const target = viewing;
+            setViewing(null);
+            openEdit(target);
+          }}
         />
       )}
 

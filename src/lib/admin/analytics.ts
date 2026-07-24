@@ -1,4 +1,5 @@
-import { mockLowStock } from "./mockData";
+import { mockInventory, mockProducts } from "./mockData";
+import { stockStatus } from "./inventory";
 import type { LowStockItem, RevenueSummary } from "./types";
 
 /**
@@ -24,6 +25,32 @@ export function getRevenueSummary(): RevenueSummary {
   return { total, changePercent: 12.5, points };
 }
 
+/**
+ * Products that are low or out of stock, derived from inventory via the shared
+ * `stockStatus()` helper — no duplicated calculation. Each item carries its
+ * computed status so the widget can render In/Low/Out badges consistently.
+ */
 export function getLowStockItems(): LowStockItem[] {
-  return mockLowStock.filter((item) => item.quantity <= item.reorderLevel);
+  const productName = new Map(mockProducts.map((product) => [product.id, product.name]));
+
+  return mockInventory
+    .map((inventory): LowStockItem => {
+      const status = stockStatus({
+        stock: inventory.quantity,
+        reservedStock: inventory.reserved,
+        reorderLevel: inventory.reorderLevel,
+      });
+      // Resolve the product name from the variant's productId.
+      const productId = inventory.variantId.replace(/^var_/, "");
+      return {
+        variantId: inventory.variantId,
+        productName: productName.get(productId) ?? "Unknown product",
+        sku: productId,
+        quantity: inventory.quantity,
+        reorderLevel: inventory.reorderLevel,
+        status,
+      };
+    })
+    .filter((item) => item.status === "LOW_STOCK" || item.status === "OUT_OF_STOCK")
+    .sort((a, b) => a.quantity - b.quantity);
 }

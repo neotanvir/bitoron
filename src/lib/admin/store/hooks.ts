@@ -1,12 +1,14 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { AdminStoreContext } from "./AdminStoreProvider";
+import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import type {
   AdminBrand,
   AdminCategory,
   AdminOrder,
   AdminProduct,
+  AdminReseller,
   AdminState,
   AdminUser,
   HomepageConfig,
@@ -54,12 +56,37 @@ export function useUsers(): AdminUser[] {
   return useStoreContext().state.users;
 }
 
+/**
+ * Orders visible to the admin = real orders from the shared order store
+ * (written by checkout) MERGED with the admin store's seeded demo orders,
+ * de-duplicated by id. Real orders take precedence. This gives the dashboard
+ * live data the moment a customer checks out, while keeping the demo dataset
+ * populated until a real backend replaces it.
+ *
+ * Admin mutations (status updates, deletes) on real orders route through the
+ * shared store via `useAdminService().orders`; seeded orders continue to use
+ * the admin store reducer. See `service.ts`.
+ */
 export function useOrders(): AdminOrder[] {
-  return useStoreContext().state.orders;
+  const seeded = useStoreContext().state.orders;
+  const { orders: live } = useOrderStore();
+  return useMemo(() => {
+    const liveIds = new Set(live.map((order) => order.id));
+    return [...live, ...seeded.filter((order) => !liveIds.has(order.id))];
+  }, [live, seeded]);
 }
 
 export function useOrder(id: string): AdminOrder | null {
-  return useStoreContext().state.orders.find((order) => order.id === id) ?? null;
+  const orders = useOrders();
+  return orders.find((order) => order.id === id) ?? null;
+}
+
+export function useResellers(): AdminReseller[] {
+  return useStoreContext().state.resellers;
+}
+
+export function useReseller(id: string): AdminReseller | null {
+  return useStoreContext().state.resellers.find((reseller) => reseller.id === id) ?? null;
 }
 
 export function useHomepage(): HomepageConfig {

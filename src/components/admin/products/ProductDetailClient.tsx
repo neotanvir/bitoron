@@ -10,6 +10,9 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import PlaceholderArt from "@/components/ui/PlaceholderArt";
 import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
+import Badge, { type BadgeTone } from "@/components/admin/Badge";
+import { availableQuantity, stockStatus, stockStatusLabel } from "@/lib/admin";
+import type { StockStatus } from "@/lib/admin";
 import {
   useAdminHydrated,
   useAdminService,
@@ -17,6 +20,12 @@ import {
   useCategories,
   useProduct,
 } from "@/lib/admin/store";
+
+const STOCK_TONE: Record<StockStatus, BadgeTone> = {
+  IN_STOCK: "green",
+  LOW_STOCK: "amber",
+  OUT_OF_STOCK: "red",
+};
 
 export default function ProductDetailClient({ id }: { id: string }) {
   const router = useRouter();
@@ -51,6 +60,10 @@ export default function ProductDetailClient({ id }: { id: string }) {
     ? (brands.find((b) => b.id === product.brandId)?.name ?? "—")
     : "—";
   const image = product.images[0]?.url ?? null;
+
+  const available = availableQuantity(product);
+  const status = stockStatus(product);
+  const dimensions = product.dimensions;
 
   return (
     <div className="flex flex-col gap-5">
@@ -106,23 +119,71 @@ export default function ProductDetailClient({ id }: { id: string }) {
         <div className="flex flex-col gap-5">
           <div className="grid grid-cols-2 gap-4 rounded-2xl border border-gray-100 bg-white p-5 sm:grid-cols-4">
             <Stat label="Status" value={<ProductStatusBadge status={product.status} />} />
-            <Stat label="Price" value={formatTaka(product.price)} />
-            <Stat label="Cost" value={formatTaka(product.cost)} />
+            <Stat label="Cost Price" value={formatTaka(product.cost)} />
+            <Stat label="Selling Price" value={formatTaka(product.price)} />
             <Stat
               label="Profit"
               value={<span className="text-success-600">{formatTaka(product.price - product.cost)}</span>}
             />
             <Stat label="SKU" value={product.sku || "—"} mono />
-            <Stat
-              label="Stock"
-              value={
-                <span className={product.stock === 0 ? "text-accent-500" : undefined}>
-                  {product.stock}
-                </span>
-              }
-            />
+            <Stat label="Barcode" value={product.barcode || "—"} mono />
             <Stat label="Brand" value={brandName} />
             <Stat label="Category" value={categoryName} />
+          </div>
+
+          {/* Inventory */}
+          <div className="rounded-2xl border border-gray-100 bg-white p-5">
+            <h2 className="text-sm font-bold text-ink-900">Inventory</h2>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Stat label="Stock Quantity" value={String(product.stock)} />
+              <Stat label="Reserved Quantity" value={String(product.reservedStock ?? 0)} />
+              <Stat
+                label="Available Quantity"
+                value={
+                  <span className={available === 0 ? "text-accent-500" : undefined}>
+                    {available}
+                  </span>
+                }
+              />
+              <Stat label="Low Stock Threshold" value={String(product.reorderLevel)} />
+              <Stat
+                label="Stock Status"
+                value={<Badge tone={STOCK_TONE[status]}>{stockStatusLabel(status)}</Badge>}
+              />
+            </div>
+          </div>
+
+          {/* Physical + tags */}
+          <div className="rounded-2xl border border-gray-100 bg-white p-5">
+            <h2 className="text-sm font-bold text-ink-900">Physical & Tags</h2>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Stat label="Weight" value={product.weight != null ? `${product.weight} g` : "—"} />
+              <Stat
+                label="Dimensions (L×W×H)"
+                value={
+                  dimensions
+                    ? `${dimensions.length} × ${dimensions.width} × ${dimensions.height} cm`
+                    : "—"
+                }
+              />
+              <div className="sm:col-span-2">
+                <p className="text-xs font-medium text-ink-400">Tags</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {product.tags && product.tags.length > 0 ? (
+                    product.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-ink-700"
+                      >
+                        {tag}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-sm text-ink-400">—</span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5">

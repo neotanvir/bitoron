@@ -22,19 +22,41 @@ export interface AdminImage {
   name: string;
 }
 
+/** Physical dimensions of a product (for shipping calc and packaging). */
+export interface ProductDimensions {
+  /** Length in centimetres. */
+  length: number;
+  /** Width in centimetres. */
+  width: number;
+  /** Height in centimetres. */
+  height: number;
+}
+
 export interface AdminProduct {
   id: string;
   name: string;
   slug: string;
   sku: string;
+  /** Optional barcode (EAN/UPC) for scanning at fulfilment. */
+  barcode?: string;
   brandId: string | null;
   categoryId: string;
   status: ProductStatus;
   cost: number;
   price: number;
   compareAtPrice: number | null;
+  /** On-hand units. */
   stock: number;
+  /** Units reserved for pending orders — excluded from available stock. */
+  reservedStock?: number;
+  /** Low-stock alert threshold (units at or below which the product flags low). */
   reorderLevel: number;
+  /** Shipping weight in grams. */
+  weight?: number;
+  /** Packaged dimensions in centimetres. */
+  dimensions?: ProductDimensions;
+  /** Free-form tags for discovery, filtering, and merchandising. */
+  tags?: string[];
   description: string;
   images: AdminImage[];
   seoTitle: string;
@@ -61,6 +83,48 @@ export interface AdminBrand {
   slug: string;
   description: string;
   logoUrl: string | null;
+}
+
+// --- Resellers --------------------------------------------------------------
+
+export type ResellerStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
+export type CommissionType = "PERCENTAGE" | "FIXED";
+
+export interface AdminReseller {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  status: ResellerStatus;
+  /** Unique referral/share code the reseller promotes. */
+  referralCode: string;
+  commissionType: CommissionType;
+  /** Percentage (0–100) when type is PERCENTAGE, or a fixed BDT amount when FIXED. */
+  commissionValue: number;
+  /** Withdrawable earnings wallet balance, BDT. */
+  walletBalance: number;
+  /** Lifetime sales total, BDT. */
+  totalSales: number;
+  /** Lifetime commission earned, BDT. */
+  totalEarnings: number;
+  /** Lifetime amount withdrawn, BDT. */
+  totalWithdrawn: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResellerInput {
+  fullName: string;
+  email: string;
+  phone: string;
+  status: ResellerStatus;
+  referralCode: string;
+  commissionType: CommissionType;
+  commissionValue: number;
+  walletBalance: number;
+  totalSales: number;
+  totalEarnings: number;
+  totalWithdrawn: number;
 }
 
 export interface AdminUser {
@@ -90,6 +154,7 @@ export type AdminOrderStatus =
   | "PENDING"
   | "CONFIRMED"
   | "PROCESSING"
+  | "PACKED"
   | "SHIPPED"
   | "DELIVERED"
   | "CANCELLED"
@@ -114,14 +179,27 @@ export interface AdminOrder {
   customerId: string | null;
   customerName: string;
   phone: string;
+  /** Email for order confirmation/receipt. Optional for guest/phone orders. */
+  email?: string;
+  /** Shipping/delivery address (the primary `address` is kept for back-compat). */
   address: string;
+  /** Billing address; falls back to the shipping address when not provided. */
+  billingAddress?: string;
   items: AdminOrderItem[];
   shippingCharge: number;
   courier: string;
+  /** Courier tracking number once the order is shipped. */
+  trackingNumber?: string;
   paymentMethod: OrderPaymentMethod;
   paymentStatus: OrderPaymentStatus;
   status: AdminOrderStatus;
   notes: string;
+  /** Reseller who attributed the sale; null for direct/non-reseller orders. */
+  resellerId?: string | null;
+  /** Snapshot of the reseller's name at order time (survives reseller edits). */
+  resellerName?: string | null;
+  /** Snapshot of the referral code used (survives reseller edits). */
+  referralCode?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -139,6 +217,9 @@ export interface OrderInput {
   paymentStatus: OrderPaymentStatus;
   status: AdminOrderStatus;
   notes: string;
+  resellerId?: string | null;
+  resellerName?: string | null;
+  referralCode?: string | null;
 }
 
 /** Line subtotal for an order item (never negative). */
@@ -306,6 +387,7 @@ export interface AdminState {
   brands: AdminBrand[];
   users: AdminUser[];
   orders: AdminOrder[];
+  resellers: AdminReseller[];
   homepage: HomepageConfig;
   settings: StoreSettings;
 }
@@ -319,6 +401,7 @@ export interface ProductInput {
   name: string;
   slug: string;
   sku: string;
+  barcode?: string;
   brandId: string | null;
   categoryId: string;
   status: ProductStatus;
@@ -326,7 +409,11 @@ export interface ProductInput {
   price: number;
   compareAtPrice: number | null;
   stock: number;
+  reservedStock?: number;
   reorderLevel: number;
+  weight?: number;
+  dimensions?: ProductDimensions;
+  tags?: string[];
   description: string;
   images: AdminImage[];
   seoTitle: string;

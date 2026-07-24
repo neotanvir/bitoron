@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { StockStatus } from "./inventory";
 
 export interface AdminNavItem {
   label: string;
@@ -36,4 +37,6 @@ export interface LowStockItem {
   sku: string;
   quantity: number;
   reorderLevel: number;
+  /** Computed stock status, derived via the shared `stockStatus()` helper. */
+  status: StockStatus;
 }
