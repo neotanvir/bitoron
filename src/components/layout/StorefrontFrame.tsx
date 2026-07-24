@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import AnnouncementBar from "@/components/layout/AnnouncementBar";
 import SiteHeader from "@/components/layout/SiteHeader";
 import NavBar from "@/components/layout/NavBar";
+import SiteFooter from "@/components/layout/SiteFooter";
 import CartDrawer from "@/components/cart/CartDrawer";
 
 /**
@@ -34,6 +35,7 @@ export default function StorefrontFrame({ children }: { children: ReactNode }) {
       <SiteHeader />
       <NavBar />
       <main id="main-content">{children}</main>
+      <SiteFooter />
       <CartDrawer />
     </>
   );

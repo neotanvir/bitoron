@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 interface ModalProps {
@@ -28,17 +28,49 @@ export default function Modal({
   footer,
   size = "md",
 }: ModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
+
+    const previousActive = document.activeElement as HTMLElement | null;
+
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      // Focus trap: keep Tab focus within the dialog.
+      if (event.key === "Tab" && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => !el.hasAttribute("disabled"));
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
+
     document.addEventListener("keydown", handleKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Move focus into the dialog for keyboard/screen-reader users.
+    queueMicrotask(() => panelRef.current?.focus());
+
     return () => {
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = previousOverflow;
+      // Restore focus to whatever opened the dialog.
+      previousActive?.focus?.();
     };
   }, [open, onClose]);
 
@@ -48,10 +80,12 @@ export default function Modal({
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative z-10 my-4 flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-2xl ${
+        tabIndex={-1}
+        className={`relative z-10 my-4 flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-2xl outline-none ${
           size === "lg" ? "max-w-2xl" : "max-w-lg"
         }`}
       >

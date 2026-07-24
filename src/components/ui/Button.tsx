@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "outline" | "outline-white" | "dark";
@@ -52,9 +53,9 @@ export default function Button({
       href: string;
     };
     return (
-      <a href={href} className={classes} {...anchorProps}>
+      <Link href={href} className={classes} {...anchorProps}>
         {children}
-      </a>
+      </Link>
     );
   }
 

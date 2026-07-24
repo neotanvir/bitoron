@@ -1,10 +1,9 @@
 import type { ProductStatus } from "@/lib/database";
 
 /**
- * Row shape for the admin product list/table — a `Product` joined with the
- * denormalized fields the UI needs (brand/category name, default-variant SKU
- * and stock). Assembled in `queries.ts` from the repository interfaces; not a
- * persisted entity itself.
+ * Row shape for the admin product list/table — the denormalized fields the UI
+ * needs (brand/category name, SKU, stock), assembled from the admin store in
+ * `ProductsManager`. Not a persisted entity itself.
  */
 export interface ProductListItem {
   id: string;
@@ -21,15 +20,6 @@ export interface ProductListItem {
   stock: number | null;
   ratingAverage: number;
   ratingCount: number;
-}
-
-/** Full detail view: a `ProductListItem` plus fields only the detail/edit views need. */
-export interface ProductDetail extends ProductListItem {
-  description: string | null;
-  compareAtPrice: number | null;
-  brandId: string | null;
-  categoryId: string;
-  reorderLevel: number | null;
 }
 
 export interface BrandOption {

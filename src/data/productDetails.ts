@@ -39,7 +39,6 @@ function buildGallery(product: Product): GalleryImage[] {
     id: `${product.id}-img-${index + 1}`,
     src,
     alt: `${product.name} — view ${index + 1}`,
-    tone: product.tone,
   }));
 }
 

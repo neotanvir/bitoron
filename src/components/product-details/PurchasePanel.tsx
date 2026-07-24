@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import ProductPricing from "@/components/product-details/ProductPricing";
 import DeliveryInfo from "@/components/product-details/DeliveryInfo";
 import VariantSelector from "@/components/product-details/VariantSelector";
-import CouponInput from "@/components/product-details/CouponInput";
+import CouponPromo from "@/components/product-details/CouponPromo";
 import ResellerProfitCard from "@/components/product-details/ResellerProfitCard";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
@@ -28,6 +29,7 @@ interface PurchasePanelProps {
  * values come from the pure helpers in `@/lib/productDetail`.
  */
 export default function PurchasePanel({ product, productUrl }: PurchasePanelProps) {
+  const router = useRouter();
   const [quantity, setQuantity] = useState(MIN_QUANTITY);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [wishlisted, setWishlisted] = useState(false);
@@ -46,8 +48,11 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
 
   function handleBuyNow() {
     addItem(product, quantity);
-    // Buy Now routes straight to checkout.
-    window.location.href = "/checkout";
+    // Client-side navigation keeps the CartProvider mounted, so the item just
+    // added is guaranteed to be in the cart when checkout renders. A full
+    // `window.location` reload would race the provider's persist effect and
+    // could drop the item.
+    router.push("/checkout");
   }
 
   return (
@@ -80,7 +85,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         disabled={!product.inStock}
       />
 
-      <CouponInput
+      <CouponPromo
         code={couponCode}
         description="Use this code at checkout for a special discount"
       />

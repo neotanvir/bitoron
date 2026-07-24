@@ -1,60 +1,15 @@
-import { ShoppingBag, Store, Users, Wallet } from "lucide-react";
-import { formatTaka } from "@/lib/format";
-import {
-  mockCustomers,
-  mockLowStock,
-  mockOrders,
-  mockResellers,
-} from "./mockData";
-import type { DashboardStat, LowStockItem, RevenueSummary } from "./types";
+import { mockLowStock } from "./mockData";
+import type { LowStockItem, RevenueSummary } from "./types";
 
 /**
- * Dashboard aggregates. These are not part of the repository interfaces
- * (they're read-model projections), so they are computed directly from the
- * mock data; a real implementation would back them with SQL aggregates.
+ * Dashboard aggregates. These are read-model projections (not part of the
+ * repository interfaces), so they are computed directly from the mock data; a
+ * real implementation would back them with SQL aggregates.
+ *
+ * The range-scoped headline metrics (revenue, orders, customers) are computed
+ * client-side from the admin store in `DashboardMetrics`; these are the static
+ * widget snapshots.
  */
-
-export function getDashboardStats(): DashboardStat[] {
-  const revenue = mockOrders
-    .filter((order) => order.status !== "CANCELLED")
-    .reduce((sum, order) => sum + order.grandTotal, 0);
-  const activeResellers = mockResellers.filter((reseller) => reseller.status === "ACTIVE").length;
-
-  return [
-    {
-      id: "revenue",
-      label: "Total Revenue",
-      value: formatTaka(revenue),
-      deltaLabel: "+12% vs last month",
-      trend: "up",
-      icon: Wallet,
-    },
-    {
-      id: "orders",
-      label: "Orders",
-      value: String(mockOrders.length),
-      deltaLabel: "+8% vs last month",
-      trend: "up",
-      icon: ShoppingBag,
-    },
-    {
-      id: "customers",
-      label: "Customers",
-      value: String(mockCustomers.length),
-      deltaLabel: "+5% vs last month",
-      trend: "up",
-      icon: Users,
-    },
-    {
-      id: "resellers",
-      label: "Active Resellers",
-      value: String(activeResellers),
-      deltaLabel: "+2 this month",
-      trend: "up",
-      icon: Store,
-    },
-  ];
-}
 
 export function getRevenueSummary(): RevenueSummary {
   const points = [

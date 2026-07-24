@@ -2,14 +2,12 @@ import type { Product } from "@/lib/types";
 
 /**
  * A single gallery image. `src` points at generated demo artwork under
- * `public/products/` (see `scripts/generate-demo-images.mjs`); `tone` is kept
- * as a colour fallback and for card accents.
+ * `public/products/` (see `scripts/generate-demo-images.mjs`).
  */
 export interface GalleryImage {
   id: string;
   src: string;
   alt: string;
-  tone: Product["tone"];
 }
 
 export interface Specification {

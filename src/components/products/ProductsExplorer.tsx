@@ -36,6 +36,7 @@ interface ProductsExplorerProps {
 
 const RELEVANCE_OPTION: SortOption = { id: RELEVANCE_SORT, label: "Relevance" };
 const DEFAULT_SORT = sortOptions[0].id;
+const PAGE_SIZE = 12;
 
 /**
  * URL-driven product listing. The `q`/filter/sort/view search params are the
@@ -86,6 +87,24 @@ export default function ProductsExplorer({ products }: ProductsExplorerProps) {
     const faceted = filterProducts(base, filters, priceRanges);
     return sortProducts(faceted, filters.sort);
   }, [products, filters]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const requestedPage = Math.max(1, Math.floor(Number(searchParams.get("page")) || 1));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const pagedProducts = filteredProducts.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
+  const goToPage = useCallback(
+    (next: number) => {
+      const params = filterStateToSearchParams(filters);
+      if (next > 1) params.set("page", String(next));
+      const queryString = params.toString();
+      router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
+    },
+    [filters, router, pathname],
+  );
 
   const toolbarSortOptions = hasQuery ? [RELEVANCE_OPTION, ...sortOptions] : sortOptions;
 
@@ -148,12 +167,12 @@ export default function ProductsExplorer({ products }: ProductsExplorerProps) {
         />
 
         <ProductGrid
-          products={filteredProducts}
+          products={pagedProducts}
           viewMode={filters.view}
           onResetFilters={resetFilters}
         />
 
-        {filteredProducts.length > 0 && <Pagination />}
+        <Pagination page={currentPage} totalPages={totalPages} onPageChange={goToPage} />
       </div>
     </div>
   );

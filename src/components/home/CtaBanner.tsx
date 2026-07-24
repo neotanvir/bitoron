@@ -18,7 +18,7 @@ export default function CtaBanner() {
               <Button href="/become-a-reseller" variant="dark" size="lg">
                 Join Now &ndash; It&rsquo;s Free
               </Button>
-              <Button href="/learn-more" variant="outline-white" size="lg">
+              <Button href="/#how-it-works" variant="outline-white" size="lg">
                 Learn More
               </Button>
             </div>

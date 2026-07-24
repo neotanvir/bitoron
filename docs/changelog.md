@@ -169,6 +169,20 @@ All notable changes to this project are documented here. Format follows
   Users. Fixed the mobile sidebar (reliable `hidden lg:flex` drawer instead of
   the no-op Tailwind v4 translate) so it never overlaps content.
 
+- QA pass & storefront completion: fixed the `Button` primitive to use
+  `next/link` for internal `href`s (client-side navigation instead of full page
+  reloads); made the product-listing pagination functional and URL-driven
+  (`/products?page=N`, 12 per page) instead of a static placeholder; removed
+  dead code (the orphaned `lib/admin/products/queries.ts` view-model layer, the
+  unused `getDashboardStats`, and the unused admin `ProductDetail` type). Added
+  a site-wide storefront **footer** (Shop / Company / Contact columns, socials,
+  legal links) and resolved every previously-broken storefront link by adding
+  the missing pages — **/categories** (grid) and **/categories/[slug]** (which
+  reuses the listing's category filter), **/become-a-reseller**, **/pricing**,
+  **/about**, **/contact**, **/blog**, **/wishlist**, **/terms**, and
+  **/privacy** — each with its own `Metadata`. The admin area remains fully
+  isolated (no footer/storefront chrome).
+
 ### Changed
 - Storefront and admin now project the **same** catalog seed. Previously
   `src/data/products.ts` (storefront) and `src/lib/admin/mockData.ts` (admin

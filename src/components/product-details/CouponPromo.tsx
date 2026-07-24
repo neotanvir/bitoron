@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Copy, Check, Ticket } from "lucide-react";
 
-interface CouponInputProps {
+interface CouponPromoProps {
   /** Coupon code to display and copy. */
   code: string;
   /** Human description shown beside the code. */
@@ -12,9 +12,10 @@ interface CouponInputProps {
 
 /**
  * Presentational coupon block: a code pill with a copy-to-clipboard action.
- * No backend integration — copying is the only behaviour.
+ * No backend integration — copying is the only behaviour. (Distinct from the
+ * functional checkout `CouponInput`, which applies/removes a coupon.)
  */
-export default function CouponInput({ code, description }: CouponInputProps) {
+export default function CouponPromo({ code, description }: CouponPromoProps) {
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
