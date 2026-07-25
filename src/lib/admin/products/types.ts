@@ -59,6 +59,8 @@ export interface ProductImageDraft {
  * coerced to 0; the mappers in `formMapping.ts` parse them back to numbers.
  * Tags are edited as a comma-separated string and split on save.
  */
+import type { ProductAttribute, ProductType, ProductVariant } from "@/lib/admin/store";
+
 export interface ProductFormValues {
   name: string;
   slug: string;
@@ -66,6 +68,9 @@ export interface ProductFormValues {
   barcode: string;
   brandId: string;
   categoryId: string;
+  productType: ProductType;
+  attributes: ProductAttribute[];
+  variants: ProductVariant[];
   costPrice: string;
   sellingPrice: string;
   compareAtPrice: string;
@@ -91,6 +96,9 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   barcode: "",
   brandId: "",
   categoryId: "",
+  productType: "SIMPLE",
+  attributes: [],
+  variants: [],
   costPrice: "",
   sellingPrice: "",
   compareAtPrice: "",

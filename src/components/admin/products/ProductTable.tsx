@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { type BadgeTone } from "@/components/admin/Badge";
@@ -32,6 +34,7 @@ export default function ProductTable({
   onToggleAll,
   onRequestDelete,
 }: ProductTableProps) {
+  const router = useRouter();
   const allSelected = products.length > 0 && products.every((product) => selectedIds.has(product.id));
 
   const columns: Column<ProductListItem>[] = [
@@ -68,7 +71,12 @@ export default function ProductTable({
             />
           )}
           <div className="min-w-0">
-            <p className="truncate font-medium text-ink-900">{product.name}</p>
+            <Link
+              href={`/admin/products/${product.id}/edit`}
+              className="block truncate font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              {product.name}
+            </Link>
             <p className="text-xs text-ink-400">{product.sku ?? "No SKU"}</p>
           </div>
         </div>
@@ -129,6 +137,7 @@ export default function ProductTable({
       columns={columns}
       rows={products}
       getRowId={(product) => product.id}
+      onRowClick={(product) => router.push(`/admin/products/${product.id}/edit`)}
       emptyTitle="No products found"
       emptyDescription="Try adjusting your search or filters."
     />

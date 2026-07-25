@@ -81,7 +81,13 @@ export default function OrdersManager() {
       header: "Order",
       cell: (order) => (
         <div>
-          <p className="font-medium text-ink-900">{order.orderNumber}</p>
+          <button
+            type="button"
+            onClick={() => setViewing(order)}
+            className="text-left font-medium text-primary-600 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          >
+            {order.orderNumber}
+          </button>
           <p className="text-xs text-ink-400">{humanizeStatus(order.source)}</p>
         </div>
       ),
@@ -204,6 +210,7 @@ export default function OrdersManager() {
         columns={columns}
         rows={pageRows}
         getRowId={(order) => order.id}
+        onRowClick={(order) => setViewing(order)}
         emptyTitle="No orders found"
         emptyDescription="Create an order or adjust your filters."
       />

@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { Layers, Package, Plus, Trash2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { TextField, TextareaField, SelectField } from "@/components/admin/form";
 import ProductImageUploader from "@/components/admin/products/ProductImageUploader";
 import { formatTaka } from "@/lib/format";
 import { PRODUCT_STATUS_OPTIONS, productFormToInput, slugify } from "@/lib/admin/products";
 import type { BrandOption, CategoryOption, ProductFormValues } from "@/lib/admin/products";
-import type { ProductInput } from "@/lib/admin/store";
+import type { ProductAttribute, ProductInput, ProductVariant } from "@/lib/admin/store";
 import type { ProductStatus } from "@/lib/database";
 
 interface ProductFormProps {
@@ -22,10 +23,45 @@ interface ProductFormProps {
 
 type FieldErrors = Partial<Record<"name" | "slug" | "categoryId", string>>;
 
+function generateVariantsFromAttributes(
+  attributes: ProductAttribute[],
+  basePrice: number,
+  baseSku: string,
+): ProductVariant[] {
+  const active = attributes.filter((a) => a.name.trim() && a.options.length > 0);
+  if (active.length === 0) return [];
+
+  let combinations: Record<string, string>[] = [{}];
+  for (const attr of active) {
+    const temp: Record<string, string>[] = [];
+    for (const combo of combinations) {
+      for (const option of attr.options) {
+        temp.push({ ...combo, [attr.name.trim()]: option.trim() });
+      }
+    }
+    combinations = temp;
+  }
+
+  return combinations.map((combo, index) => {
+    const name = Object.values(combo).join(" / ");
+    const skuSuffix = Object.values(combo)
+      .map((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3))
+      .join("-");
+    return {
+      id: `var_${index}_${Date.now()}`,
+      name,
+      sku: baseSku ? `${baseSku}-${skuSuffix}` : `SKU-${skuSuffix}`,
+      price: basePrice || 0,
+      compareAtPrice: null,
+      cost: 0,
+      stock: 10,
+      attributes: combo,
+    };
+  });
+}
+
 /**
- * Reusable create/edit product form. Presentational: it validates locally and
- * hands a typed `ProductInput` to `onSubmit` — the container decides whether
- * that means "create" or "update" and where to navigate afterwards.
+ * Reusable create/edit product form with Simple and Variable product support.
  */
 export default function ProductForm({
   initialValues,
@@ -57,6 +93,61 @@ export default function ProductForm({
   const price = Number(values.sellingPrice) || 0;
   const profit = price - cost;
 
+  // Attribute Handlers
+  function addAttribute() {
+    const next: ProductAttribute = {
+      id: `attr_${Date.now()}`,
+      name: "",
+      options: [],
+    };
+    patch({ attributes: [...values.attributes, next] });
+  }
+
+  function updateAttributeName(index: number, name: string) {
+    const updated = [...values.attributes];
+    updated[index] = { ...updated[index], name };
+    patch({ attributes: updated });
+  }
+
+  function updateAttributeOptions(index: number, rawOptions: string) {
+    const options = Array.from(
+      new Set(
+        rawOptions
+          .split(",")
+          .map((o) => o.trim())
+          .filter(Boolean),
+      ),
+    );
+    const updated = [...values.attributes];
+    updated[index] = { ...updated[index], options };
+    patch({ attributes: updated });
+  }
+
+  function removeAttribute(index: number) {
+    const updated = values.attributes.filter((_, i) => i !== index);
+    patch({ attributes: updated });
+  }
+
+  function generateVariants() {
+    const variants = generateVariantsFromAttributes(
+      values.attributes,
+      price,
+      values.sku,
+    );
+    patch({ variants });
+  }
+
+  function updateVariant(index: number, changes: Partial<ProductVariant>) {
+    const updated = [...values.variants];
+    updated[index] = { ...updated[index], ...changes };
+    patch({ variants: updated });
+  }
+
+  function removeVariant(index: number) {
+    const updated = values.variants.filter((_, i) => i !== index);
+    patch({ variants: updated });
+  }
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     const nextErrors: FieldErrors = {};
@@ -70,6 +161,47 @@ export default function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-8">
+      {/* Product Type Selector */}
+      <section className="rounded-2xl border border-gray-100 bg-white p-5">
+        <h3 className="text-sm font-bold text-ink-900">Product Type</h3>
+        <p className="mt-1 text-xs text-ink-500">
+          Choose whether this product is a simple standalone item or has variants (like color/size).
+        </p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => patch({ productType: "SIMPLE" })}
+            className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-all ${
+              values.productType !== "VARIABLE"
+                ? "border-primary-600 bg-primary-50/40 text-primary-900 ring-2 ring-primary-600/20"
+                : "border-gray-200 bg-white text-ink-700 hover:border-gray-300"
+            }`}
+          >
+            <Package className="size-5 shrink-0 text-primary-600" aria-hidden="true" />
+            <div>
+              <p className="font-semibold text-sm">Simple Product</p>
+              <p className="text-xs text-ink-500">Single price, SKU, and stock count.</p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => patch({ productType: "VARIABLE" })}
+            className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-all ${
+              values.productType === "VARIABLE"
+                ? "border-primary-600 bg-primary-50/40 text-primary-900 ring-2 ring-primary-600/20"
+                : "border-gray-200 bg-white text-ink-700 hover:border-gray-300"
+            }`}
+          >
+            <Layers className="size-5 shrink-0 text-primary-600" aria-hidden="true" />
+            <div>
+              <p className="font-semibold text-sm">Variable Product</p>
+              <p className="text-xs text-ink-500">Multiple options like Color, Size, with individual SKUs and prices.</p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      {/* Basic Info */}
       <section className="grid gap-4 sm:grid-cols-2">
         <TextField
           label="Name"
@@ -128,6 +260,145 @@ export default function ProductForm({
         />
       </section>
 
+      {/* Variable Product Options & Matrix */}
+      {values.productType === "VARIABLE" && (
+        <section className="flex flex-col gap-6 rounded-2xl border border-gray-200 bg-white p-5">
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-ink-900">Attributes & Variants</h3>
+                <p className="text-xs text-ink-500">
+                  Define attributes (e.g. Size, Color) and generate variant combinations.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addAttribute}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-gray-50"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                Add Attribute
+              </button>
+            </div>
+
+            {/* Attributes List */}
+            <div className="mt-4 flex flex-col gap-3">
+              {values.attributes.map((attr, index) => (
+                <div key={attr.id} className="grid grid-cols-1 items-start gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-3 sm:grid-cols-12">
+                  <div className="sm:col-span-4">
+                    <TextField
+                      label="Attribute Name"
+                      placeholder="e.g. Color, Size"
+                      value={attr.name}
+                      onChange={(name) => updateAttributeName(index, name)}
+                    />
+                  </div>
+                  <div className="sm:col-span-7">
+                    <TextField
+                      label="Options (comma-separated)"
+                      placeholder="e.g. Red, Blue, Green"
+                      value={attr.options.join(", ")}
+                      onChange={(opts) => updateAttributeOptions(index, opts)}
+                    />
+                  </div>
+                  <div className="flex justify-end sm:col-span-1 sm:pt-7">
+                    <button
+                      type="button"
+                      onClick={() => removeAttribute(index)}
+                      className="rounded-lg p-2 text-ink-400 hover:bg-red-50 hover:text-accent-500"
+                      aria-label="Remove attribute"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {values.attributes.length === 0 && (
+                <p className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-xs text-ink-400">
+                  No attributes added yet. Click &quot;Add Attribute&quot; to begin.
+                </p>
+              )}
+            </div>
+
+            {values.attributes.length > 0 && (
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={generateVariants}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-primary-700"
+                >
+                  Generate Variants Matrix
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Variants Table */}
+          {values.variants.length > 0 && (
+            <div className="mt-2 flex flex-col gap-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+                Generated Variants ({values.variants.length})
+              </h4>
+              <div className="overflow-x-auto rounded-xl border border-gray-100 bg-white">
+                <table className="w-full min-w-[600px] text-xs">
+                  <thead className="bg-gray-50 text-left font-semibold text-ink-600">
+                    <tr>
+                      <th className="px-3 py-2">Variant</th>
+                      <th className="px-3 py-2">SKU</th>
+                      <th className="px-3 py-2 text-right">Price (৳)</th>
+                      <th className="px-3 py-2 text-right">Stock</th>
+                      <th className="px-3 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {values.variants.map((variant, index) => (
+                      <tr key={variant.id} className="hover:bg-gray-50/50">
+                        <td className="px-3 py-2 font-medium text-ink-900">{variant.name}</td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="text"
+                            value={variant.sku}
+                            onChange={(e) => updateVariant(index, { sku: e.target.value })}
+                            className="h-8 rounded border border-gray-200 px-2 font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            value={variant.price}
+                            onChange={(e) => updateVariant(index, { price: Number(e.target.value) })}
+                            className="h-8 w-24 rounded border border-gray-200 px-2 text-right font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            value={variant.stock}
+                            onChange={(e) => updateVariant(index, { stock: Number(e.target.value) })}
+                            className="h-8 w-20 rounded border border-gray-200 px-2 text-right font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => removeVariant(index)}
+                            className="rounded p-1 text-ink-400 hover:text-accent-500"
+                            aria-label={`Remove ${variant.name}`}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Pricing & Stock */}
       <section className="grid gap-4 sm:grid-cols-3">
         <TextField
           label="Cost Price (৳)"

@@ -11,7 +11,7 @@ interface SearchAutocompleteProps {
   /** Seeds the input (e.g. from the `q` URL param on the results page). */
   initialQuery?: string;
   placeholder?: string;
-  /** Renders the leading "All Categories" select (header layout). */
+  /** Renders the leading "All Categories" select (header layout). Off by default. */
   showCategorySelect?: boolean;
 }
 
@@ -25,7 +25,7 @@ export default function SearchAutocomplete({
   className = "",
   initialQuery = "",
   placeholder = "Search for products...",
-  showCategorySelect = true,
+  showCategorySelect = false,
 }: SearchAutocompleteProps) {
   const {
     query,

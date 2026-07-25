@@ -12,6 +12,7 @@ import FaqAccordion from "@/components/product-details/FaqAccordion";
 import ProductTabs from "@/components/product-details/ProductTabs";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
 import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
+import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import {
   formatCategoryLabel,
   getAllProductSlugs,
@@ -118,7 +119,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   };
 
   return (
-    <div className="py-6 sm:py-8">
+    <div className="py-6 pb-20 sm:py-8 sm:pb-8">
+      {/* Structured data for search engines. */}
       {/* Structured data for search engines. */}
       <script
         type="application/ld+json"
@@ -204,6 +206,9 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         {/* Related products */}
         <RelatedProducts products={relatedProducts} />
       </Container>
+
+      {/* Sticky mobile purchase bar — larger touch targets, thumb access. */}
+      <MobilePurchaseBar product={product} />
     </div>
   );
 }

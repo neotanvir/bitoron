@@ -52,19 +52,27 @@ export default function ResellersManager() {
   const [deleteTarget, setDeleteTarget] = useState<AdminReseller | null>(null);
 
   const rows = useMemo(() => {
+    const list = Array.isArray(resellers) ? resellers : [];
     const query = search.trim().toLowerCase();
-    return [...resellers]
+    return [...list]
       .filter((reseller) => {
+        if (!reseller) return false;
         if (statusFilter && reseller.status !== statusFilter) return false;
         if (query) {
-          const haystack = `${reseller.fullName} ${reseller.phone} ${reseller.email}`.toLowerCase();
+          const haystack = `${reseller.fullName ?? ""} ${reseller.phone ?? ""} ${reseller.email ?? ""}`.toLowerCase();
           if (!haystack.includes(query)) return false;
         }
         return true;
       })
       .sort((a, b) => {
-        if (sortKey === "createdAt") return b.createdAt.localeCompare(a.createdAt);
-        return b[sortKey] - a[sortKey];
+        if (sortKey === "createdAt") {
+          const dateA = a?.createdAt ?? "";
+          const dateB = b?.createdAt ?? "";
+          return dateB.localeCompare(dateA);
+        }
+        const valA = a?.[sortKey] ?? 0;
+        const valB = b?.[sortKey] ?? 0;
+        return valB - valA;
       });
   }, [resellers, search, statusFilter, sortKey]);
 
@@ -86,10 +94,14 @@ export default function ResellersManager() {
     {
       header: "Name",
       cell: (reseller) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-ink-900">{reseller.fullName}</p>
-          <p className="text-xs text-ink-400">{reseller.email}</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => openEdit(reseller)}
+          className="text-left font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          <p className="truncate font-medium text-ink-900">{reseller.fullName || "Unnamed Reseller"}</p>
+          <p className="text-xs text-ink-400">{reseller.email || "No email"}</p>
+        </button>
       ),
     },
     { header: "Phone", hideOnMobile: true, cell: (r) => r.phone || "—" },
@@ -103,21 +115,25 @@ export default function ResellersManager() {
     {
       header: "Wallet",
       align: "right",
-      cell: (r) => <span className="font-medium text-ink-900">{formatTaka(r.walletBalance)}</span>,
+      cell: (r) => <span className="font-medium text-ink-900">{formatTaka(r.walletBalance ?? 0)}</span>,
     },
     {
       header: "Sales",
       align: "right",
       hideOnMobile: true,
-      cell: (r) => formatTaka(r.totalSales),
+      cell: (r) => formatTaka(r.totalSales ?? 0),
     },
     {
       header: "Earnings",
       align: "right",
       hideOnMobile: true,
-      cell: (r) => <span className="text-success-600">{formatTaka(r.totalEarnings)}</span>,
+      cell: (r) => <span className="text-success-600">{formatTaka(r.totalEarnings ?? 0)}</span>,
     },
-    { header: "Created", hideOnMobile: true, cell: (r) => formatDate(new Date(r.createdAt)) },
+    {
+      header: "Created",
+      hideOnMobile: true,
+      cell: (r) => (r.createdAt ? formatDate(new Date(r.createdAt)) : "—"),
+    },
     {
       header: "",
       align: "right",

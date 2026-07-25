@@ -2,6 +2,8 @@ import dynamic from "next/dynamic";
 import { Flame, Sparkles, Star, Crown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Hero from "@/components/home/Hero";
+import TopCategories from "@/components/home/TopCategories";
+import PromoBanners from "@/components/home/PromoBanners";
 import ProductRail from "@/components/home/ProductRail";
 import {
   bestSellingRailProducts,
@@ -13,7 +15,7 @@ import {
 // Below-the-fold marketing content is split into a separately-loaded chunk so
 // the hero + product rails paint first. It is still server-rendered (good for
 // SEO) — `dynamic` here only defers the JS parse/execution cost of the heavier
-// sections (e.g. the TrendingProducts scroller) until after first paint.
+// sections until after first paint.
 const BelowTheFold = dynamic(() => import("@/components/home/BelowTheFold"));
 
 export default function Home() {
@@ -21,7 +23,10 @@ export default function Home() {
     <>
       <Hero />
 
-      {/* Product rails — above the fold, right under the hero. */}
+      {/* Top Categories — directly under the hero. */}
+      <TopCategories />
+
+      {/* Product rails + promotional banners. */}
       <Container className="flex flex-col gap-12 py-12">
         <ProductRail
           title="Trending Products"
@@ -44,6 +49,10 @@ export default function Home() {
           accent="violet"
           products={featuredRailProducts()}
         />
+
+        {/* Promotional banners (Electronics Week, Beauty Picks) — right before Best Selling. */}
+        <PromoBanners />
+
         <ProductRail
           title="Best Selling"
           icon={Crown}

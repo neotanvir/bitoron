@@ -32,6 +32,26 @@ export interface ProductDimensions {
   height: number;
 }
 
+export type ProductType = "SIMPLE" | "VARIABLE";
+
+export interface ProductAttribute {
+  id: string;
+  name: string;
+  options: string[];
+}
+
+export interface ProductVariant {
+  id: string;
+  name: string;
+  sku: string;
+  price: number;
+  compareAtPrice?: number | null;
+  cost?: number;
+  stock: number;
+  attributes: Record<string, string>;
+  imageUrl?: string | null;
+}
+
 export interface AdminProduct {
   id: string;
   name: string;
@@ -42,6 +62,9 @@ export interface AdminProduct {
   brandId: string | null;
   categoryId: string;
   status: ProductStatus;
+  productType?: ProductType;
+  attributes?: ProductAttribute[];
+  variants?: ProductVariant[];
   cost: number;
   price: number;
   compareAtPrice: number | null;
@@ -381,6 +404,65 @@ export interface StoreSettings {
 
 // --- Root state -------------------------------------------------------------
 
+// --- Coupons ----------------------------------------------------------------
+
+export type CouponType = "PERCENTAGE" | "FIXED";
+
+export interface AdminCoupon {
+  id: string;
+  code: string;
+  type: CouponType;
+  /** Percentage (0–100) when type is PERCENTAGE, or a fixed BDT amount when FIXED. */
+  value: number;
+  /** Minimum cart subtotal required for the coupon to apply, BDT. 0 = none. */
+  minPurchase: number;
+  /** ISO date string, or null for no expiry. */
+  expiresAt: string | null;
+  /** Total times the coupon may be redeemed across all customers. 0 = unlimited. */
+  usageLimit: number;
+  /** Redemptions so far. */
+  usedCount: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CouponInput {
+  code: string;
+  type: CouponType;
+  value: number;
+  minPurchase: number;
+  expiresAt: string | null;
+  usageLimit: number;
+  active: boolean;
+}
+
+// --- Media library ----------------------------------------------------------
+
+export interface MediaAsset {
+  id: string;
+  /** Stored URL/path of the asset. */
+  url: string;
+  /** Original file name. */
+  name: string;
+  /** MIME type, e.g. "image/svg+xml". */
+  mimeType: string;
+  /** File size in bytes (0 when unknown for mock assets). */
+  size: number;
+  /** Logical folder/album the asset belongs to. */
+  folder: string;
+  /** ISO timestamp of upload. */
+  createdAt: string;
+}
+
+export interface MediaInput {
+  url: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  folder: string;
+}
+
 export interface AdminState {
   products: AdminProduct[];
   categories: AdminCategory[];
@@ -388,6 +470,8 @@ export interface AdminState {
   users: AdminUser[];
   orders: AdminOrder[];
   resellers: AdminReseller[];
+  coupons: AdminCoupon[];
+  media: MediaAsset[];
   homepage: HomepageConfig;
   settings: StoreSettings;
 }
@@ -405,6 +489,9 @@ export interface ProductInput {
   brandId: string | null;
   categoryId: string;
   status: ProductStatus;
+  productType?: ProductType;
+  attributes?: ProductAttribute[];
+  variants?: ProductVariant[];
   cost: number;
   price: number;
   compareAtPrice: number | null;

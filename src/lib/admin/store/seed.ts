@@ -12,6 +12,7 @@ import { testimonials as seedTestimonials } from "@/data/home";
 import type {
   AdminBrand,
   AdminCategory,
+  AdminCoupon,
   AdminImage,
   AdminOrder,
   AdminProduct,
@@ -19,6 +20,7 @@ import type {
   AdminState,
   AdminUser,
   HomepageSection,
+  MediaAsset,
   OrderPaymentStatus,
   OrderSource,
   StoreSettings,
@@ -483,6 +485,76 @@ function seedResellers(): AdminReseller[] {
   });
 }
 
+function seedCoupons(): AdminCoupon[] {
+  const created = seedDaysAgo(30);
+  return [
+    {
+      id: "cpn_welcome10",
+      code: "WELCOME10",
+      type: "PERCENTAGE",
+      value: 10,
+      minPurchase: 0,
+      expiresAt: null,
+      usageLimit: 0,
+      usedCount: 42,
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    },
+    {
+      id: "cpn_save100",
+      code: "SAVE100",
+      type: "FIXED",
+      value: 100,
+      minPurchase: 1000,
+      expiresAt: new Date(SEED_NOW + 14 * SEED_DAY).toISOString(),
+      usageLimit: 500,
+      usedCount: 87,
+      active: true,
+      createdAt: seedDaysAgo(14),
+      updatedAt: seedDaysAgo(2),
+    },
+    {
+      id: "cpn_summer15",
+      code: "SUMMER15",
+      type: "PERCENTAGE",
+      value: 15,
+      minPurchase: 1500,
+      expiresAt: new Date(SEED_NOW + 7 * SEED_DAY).toISOString(),
+      usageLimit: 200,
+      usedCount: 200,
+      active: false,
+      createdAt: seedDaysAgo(45),
+      updatedAt: seedDaysAgo(10),
+    },
+  ];
+}
+
+/** Seeds the media library from the generated product/category/banner SVGs. */
+function seedMedia(): MediaAsset[] {
+  const productImages = mockProducts.slice(0, 12).flatMap((product) =>
+    imagePathsFor(catalogProductById(product.id) ?? ({} as never)).slice(0, 1).map((url, i) => ({
+      id: `med_prod_${product.id}_${i}`,
+      url,
+      name: `${product.slug}-${i + 1}.svg`,
+      mimeType: "image/svg+xml",
+      size: 2400,
+      folder: "Products",
+      createdAt: seedDaysAgo(20),
+    })),
+  );
+  const categoryImages = mockCategories.map((category, i) => ({
+    id: `med_cat_${category.id}`,
+    url: `/categories/${category.slug}.svg`,
+    name: `${category.slug}.svg`,
+    mimeType: "image/svg+xml",
+    size: 1800,
+    folder: "Categories",
+    createdAt: seedDaysAgo(18 - i),
+  }));
+  return [...productImages, ...categoryImages];
+}
+
 export function seedState(): AdminState {
   const products = seedProducts();
   return {
@@ -492,6 +564,8 @@ export function seedState(): AdminState {
     users: seedUsers(),
     orders: seedOrders(),
     resellers: seedResellers(),
+    coupons: seedCoupons(),
+    media: seedMedia(),
     homepage: { sections: seedHomepage(products) },
     settings: seedSettings(),
   };

@@ -108,7 +108,15 @@ export default function CategoriesManager() {
   const columns: Column<AdminCategory>[] = [
     {
       header: "Name",
-      cell: (category) => <span className="font-medium text-ink-900">{category.name}</span>,
+      cell: (category) => (
+        <button
+          type="button"
+          onClick={() => openEdit(category)}
+          className="text-left font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          {category.name}
+        </button>
+      ),
     },
     {
       header: "Slug",
@@ -184,6 +192,7 @@ export default function CategoriesManager() {
         columns={columns}
         rows={visible}
         getRowId={(category) => category.id}
+        onRowClick={(category) => openEdit(category)}
         emptyTitle="No categories found"
         emptyDescription="Create your first category to organize the catalog."
       />

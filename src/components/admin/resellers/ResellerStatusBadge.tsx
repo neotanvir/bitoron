@@ -20,5 +20,7 @@ const LABEL: Record<ResellerStatus, string> = {
 
 /** Displays a reseller's status as a colored badge (Pending/Active/Suspended). */
 export default function ResellerStatusBadge({ status }: ResellerStatusBadgeProps) {
-  return <Badge tone={TONE[status]}>{LABEL[status]}</Badge>;
+  const tone = (status && TONE[status]) ? TONE[status] : "gray";
+  const label = (status && LABEL[status]) ? LABEL[status] : (status ? String(status) : "Unknown");
+  return <Badge tone={tone}>{label}</Badge>;
 }

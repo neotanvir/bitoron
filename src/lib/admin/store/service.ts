@@ -10,6 +10,7 @@ import { clearState } from "./persistence";
 import type {
   AdminBrand,
   AdminCategory,
+  AdminCoupon,
   AdminOrder,
   AdminOrderStatus,
   AdminProduct,
@@ -17,8 +18,11 @@ import type {
   AdminUser,
   BrandInput,
   CategoryInput,
+  CouponInput,
   HomepageSection,
   HomepageSectionContent,
+  MediaAsset,
+  MediaInput,
   OrderInput,
   ProductInput,
   ResellerInput,
@@ -69,6 +73,17 @@ export interface AdminService {
     update: (id: string, input: ResellerInput) => void;
     remove: (id: string) => void;
     setStatus: (id: string, status: ResellerStatus) => void;
+  };
+  coupons: {
+    create: (input: CouponInput) => AdminCoupon;
+    update: (id: string, input: CouponInput) => void;
+    remove: (id: string) => void;
+    toggle: (id: string, active: boolean) => void;
+  };
+  media: {
+    create: (input: MediaInput) => MediaAsset;
+    update: (id: string, changes: Partial<MediaAsset>) => void;
+    remove: (ids: string[]) => void;
   };
   homepage: {
     /** Commits section meta (title/subtitle/enabled/schedule) and content together. */
@@ -259,6 +274,55 @@ export function useAdminService(): AdminService {
         setStatus(id, status) {
           dispatch({ type: "RESELLER_SET_STATUS", id, status, updatedAt: now() });
           notify("Reseller status updated");
+        },
+      },
+
+      coupons: {
+        create(input) {
+          const timestamp = now();
+          const coupon: AdminCoupon = {
+            ...input,
+            id: createId("cpn"),
+            usedCount: 0,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          };
+          dispatch({ type: "COUPON_CREATE", coupon });
+          notify(`Coupon ${coupon.code} created`);
+          return coupon;
+        },
+        update(id, input) {
+          dispatch({ type: "COUPON_UPDATE", id, changes: { ...input }, updatedAt: now() });
+          notify("Coupon saved");
+        },
+        remove(id) {
+          dispatch({ type: "COUPON_DELETE", id });
+          notify("Coupon deleted");
+        },
+        toggle(id, active) {
+          dispatch({ type: "COUPON_TOGGLE", id, active, updatedAt: now() });
+          notify(active ? "Coupon activated" : "Coupon deactivated");
+        },
+      },
+
+      media: {
+        create(input) {
+          const asset: MediaAsset = {
+            ...input,
+            id: createId("med"),
+            createdAt: now(),
+          };
+          dispatch({ type: "MEDIA_CREATE", asset });
+          notify(`"${asset.name}" added`);
+          return asset;
+        },
+        update(id, changes) {
+          dispatch({ type: "MEDIA_UPDATE", id, changes });
+          notify("Asset updated");
+        },
+        remove(ids) {
+          dispatch({ type: "MEDIA_DELETE", ids });
+          notify(ids.length > 1 ? `${ids.length} assets deleted` : "Asset deleted");
         },
       },
 

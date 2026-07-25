@@ -6,6 +6,7 @@ import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import type {
   AdminBrand,
   AdminCategory,
+  AdminCoupon,
   AdminOrder,
   AdminProduct,
   AdminReseller,
@@ -13,6 +14,7 @@ import type {
   AdminUser,
   HomepageConfig,
   HomepageSection,
+  MediaAsset,
   StoreSettings,
 } from "./types";
 
@@ -82,11 +84,47 @@ export function useOrder(id: string): AdminOrder | null {
 }
 
 export function useResellers(): AdminReseller[] {
-  return useStoreContext().state.resellers;
+  const stateResellers = useStoreContext().state.resellers;
+  return useMemo(() => {
+    const resellers = stateResellers ?? [];
+    return resellers.map((r) => ({
+      ...r,
+      fullName: r?.fullName ?? "Unnamed Reseller",
+      email: r?.email ?? "",
+      phone: r?.phone ?? "",
+      status: r?.status ?? "PENDING",
+      referralCode: r?.referralCode ?? "",
+      commissionType: r?.commissionType ?? "PERCENTAGE",
+      commissionValue: r?.commissionValue ?? 0,
+      walletBalance: r?.walletBalance ?? 0,
+      totalSales: r?.totalSales ?? 0,
+      totalEarnings: r?.totalEarnings ?? 0,
+      totalWithdrawn: r?.totalWithdrawn ?? 0,
+      createdAt: r?.createdAt ?? new Date().toISOString(),
+      updatedAt: r?.updatedAt ?? new Date().toISOString(),
+    }));
+  }, [stateResellers]);
 }
 
 export function useReseller(id: string): AdminReseller | null {
-  return useStoreContext().state.resellers.find((reseller) => reseller.id === id) ?? null;
+  const resellers = useResellers();
+  return resellers.find((reseller) => reseller.id === id) ?? null;
+}
+
+export function useCoupons(): AdminCoupon[] {
+  return useStoreContext().state.coupons ?? [];
+}
+
+export function useCoupon(id: string): AdminCoupon | null {
+  return (useStoreContext().state.coupons ?? []).find((coupon) => coupon.id === id) ?? null;
+}
+
+export function useMedia(): MediaAsset[] {
+  return useStoreContext().state.media ?? [];
+}
+
+export function useMediaAsset(id: string): MediaAsset | null {
+  return (useStoreContext().state.media ?? []).find((asset) => asset.id === id) ?? null;
 }
 
 export function useHomepage(): HomepageConfig {

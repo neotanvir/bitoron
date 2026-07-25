@@ -2,6 +2,7 @@ import type { ProductStatus } from "@/lib/database";
 import type {
   AdminBrand,
   AdminCategory,
+  AdminCoupon,
   AdminOrder,
   AdminOrderStatus,
   AdminProduct,
@@ -10,6 +11,7 @@ import type {
   AdminUser,
   HomepageSection,
   HomepageSectionContent,
+  MediaAsset,
   ResellerStatus,
   StoreSettings,
   UserStatus,
@@ -47,6 +49,13 @@ export type AdminAction =
   | { type: "RESELLER_UPDATE"; id: string; changes: Partial<AdminReseller>; updatedAt: string }
   | { type: "RESELLER_DELETE"; id: string }
   | { type: "RESELLER_SET_STATUS"; id: string; status: ResellerStatus; updatedAt: string }
+  | { type: "COUPON_CREATE"; coupon: AdminCoupon }
+  | { type: "COUPON_UPDATE"; id: string; changes: Partial<AdminCoupon>; updatedAt: string }
+  | { type: "COUPON_DELETE"; id: string }
+  | { type: "COUPON_TOGGLE"; id: string; active: boolean; updatedAt: string }
+  | { type: "MEDIA_CREATE"; asset: MediaAsset }
+  | { type: "MEDIA_UPDATE"; id: string; changes: Partial<MediaAsset> }
+  | { type: "MEDIA_DELETE"; ids: string[] }
   | { type: "HOMEPAGE_UPDATE_SECTION"; id: string; changes: Partial<Omit<HomepageSection, "content">> }
   | { type: "HOMEPAGE_UPDATE_CONTENT"; id: string; content: HomepageSectionContent }
   | { type: "HOMEPAGE_TOGGLE_SECTION"; id: string }
@@ -193,6 +202,41 @@ export function adminReducer(state: AdminState, action: AdminAction): AdminState
           updatedAt: action.updatedAt,
         }),
       };
+
+    // --- Coupons ---
+    case "COUPON_CREATE":
+      return { ...state, coupons: [action.coupon, ...state.coupons] };
+    case "COUPON_UPDATE":
+      return {
+        ...state,
+        coupons: updateById(state.coupons, action.id, {
+          ...action.changes,
+          updatedAt: action.updatedAt,
+        }),
+      };
+    case "COUPON_DELETE":
+      return { ...state, coupons: state.coupons.filter((c) => c.id !== action.id) };
+    case "COUPON_TOGGLE":
+      return {
+        ...state,
+        coupons: updateById(state.coupons, action.id, {
+          active: action.active,
+          updatedAt: action.updatedAt,
+        }),
+      };
+
+    // --- Media ---
+    case "MEDIA_CREATE":
+      return { ...state, media: [action.asset, ...state.media] };
+    case "MEDIA_UPDATE":
+      return {
+        ...state,
+        media: updateById(state.media, action.id, action.changes),
+      };
+    case "MEDIA_DELETE": {
+      const remove = new Set(action.ids);
+      return { ...state, media: state.media.filter((m) => !remove.has(m.id)) };
+    }
 
     // --- Homepage ---
     case "HOMEPAGE_UPDATE_SECTION":

@@ -93,7 +93,15 @@ export default function BrandsManager() {
   const columns: Column<AdminBrand>[] = [
     {
       header: "Name",
-      cell: (brand) => <span className="font-medium text-ink-900">{brand.name}</span>,
+      cell: (brand) => (
+        <button
+          type="button"
+          onClick={() => openEdit(brand)}
+          className="text-left font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          {brand.name}
+        </button>
+      ),
     },
     {
       header: "Slug",
@@ -145,6 +153,7 @@ export default function BrandsManager() {
         columns={columns}
         rows={visible}
         getRowId={(brand) => brand.id}
+        onRowClick={(brand) => openEdit(brand)}
         emptyTitle="No brands found"
         emptyDescription="Add the brands you stock to tag products with them."
       />

@@ -11,7 +11,7 @@ interface ModalProps {
   children: ReactNode;
   /** Sticky action bar rendered at the bottom of the panel. */
   footer?: ReactNode;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
 }
 
 /**
@@ -76,6 +76,8 @@ export default function Modal({
 
   if (!open) return null;
 
+  const sizeClass = size === "xl" ? "max-w-4xl" : size === "lg" ? "max-w-2xl" : "max-w-lg";
+
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
       <div className="fixed inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
@@ -85,9 +87,7 @@ export default function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`relative z-10 my-4 flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-2xl outline-none ${
-          size === "lg" ? "max-w-2xl" : "max-w-lg"
-        }`}
+        className={`relative z-10 my-4 flex w-full flex-col rounded-2xl border border-gray-100 bg-white shadow-2xl outline-none ${sizeClass}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-4">
           <div>

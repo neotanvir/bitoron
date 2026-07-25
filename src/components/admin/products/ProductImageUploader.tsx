@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Image as ImageIcon, ImagePlus, X } from "lucide-react";
+import MediaLibraryModal from "@/components/admin/media/MediaLibraryModal";
 import type { ProductImageDraft } from "@/lib/admin/products";
 
 interface ProductImageUploaderProps {
@@ -10,15 +11,13 @@ interface ProductImageUploaderProps {
 }
 
 /**
- * Mock image uploader: lets the user pick real local files and preview them
- * via `URL.createObjectURL`, but never uploads anywhere — there is no storage
- * backend yet (see the changelog / future Prisma integration notes). Images
- * only exist in this form's local state until a real upload target exists.
+ * Image uploader & Media Library picker for product forms.
  */
 export default function ProductImageUploader({ images, onChange }: ProductImageUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrls = useRef<Set<string>>(new Set());
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   useEffect(() => {
     const urls = objectUrls.current;
@@ -48,9 +47,19 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
 
   return (
     <div className="flex flex-col gap-3">
-      <label htmlFor={inputId} className="text-sm font-medium text-ink-800">
-        Images
-      </label>
+      <div className="flex items-center justify-between">
+        <label htmlFor={inputId} className="text-sm font-medium text-ink-800">
+          Product Images
+        </label>
+        <button
+          type="button"
+          onClick={() => setLibraryOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-primary-600 hover:bg-gray-50"
+        >
+          <ImageIcon className="size-3.5" aria-hidden="true" />
+          Choose from Media Library
+        </button>
+      </div>
 
       <button
         type="button"
@@ -62,7 +71,7 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
           Click to upload images
         </span>
         <span className="text-xs text-ink-400">
-          Preview only — nothing is uploaded yet
+          Upload local file or pick from Media Library
         </span>
       </button>
       <input
@@ -96,6 +105,19 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
           ))}
         </ul>
       )}
+
+      <MediaLibraryModal
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onSelect={(asset) => {
+          onChange([
+            ...images,
+            { id: `med_${asset.id}`, url: asset.url, name: asset.name },
+          ]);
+        }}
+        folder="Products"
+        title="Select Product Image"
+      />
     </div>
   );
 }

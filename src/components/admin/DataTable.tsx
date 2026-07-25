@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   getRowId: (row: T) => string;
   emptyTitle?: string;
   emptyDescription?: string;
+  onRowClick?: (row: T) => void;
 }
 
 /**
@@ -30,9 +31,22 @@ export default function DataTable<T>({
   getRowId,
   emptyTitle = "Nothing here yet",
   emptyDescription,
+  onRowClick,
 }: DataTableProps<T>) {
   if (rows.length === 0) {
     return <EmptyState icon={Inbox} title={emptyTitle} description={emptyDescription} />;
+  }
+
+  function handleRowClick(event: React.MouseEvent, row: T) {
+    if (!onRowClick) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      target.closest("button, a, input, select, textarea, [role='menuitem'], [data-prevent-row-click]")
+    ) {
+      return;
+    }
+    onRowClick(row);
   }
 
   return (
@@ -54,7 +68,13 @@ export default function DataTable<T>({
         </thead>
         <tbody className="divide-y divide-gray-50">
           {rows.map((row) => (
-            <tr key={getRowId(row)} className="transition-colors hover:bg-gray-50/60">
+            <tr
+              key={getRowId(row)}
+              onClick={(event) => handleRowClick(event, row)}
+              className={`transition-colors hover:bg-gray-50/60 ${
+                onRowClick ? "cursor-pointer" : ""
+              }`}
+            >
               {columns.map((column, index) => (
                 <td
                   key={index}
