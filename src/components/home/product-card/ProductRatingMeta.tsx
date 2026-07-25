@@ -7,6 +7,10 @@ interface ProductRatingMetaProps {
   className?: string;
 }
 
+/**
+ * Compact rating + sold-count line for the product card. Uses the shared
+ * `RatingStars` primitive; spacing tuned for the premium card layout.
+ */
 export default function ProductRatingMeta({
   rating,
   reviewCount,
@@ -14,10 +18,13 @@ export default function ProductRatingMeta({
   className = "",
 }: ProductRatingMetaProps) {
   return (
-    <div className={`flex items-center gap-1.5 pt-1 text-xs text-ink-500 ${className}`}>
+    <div className={`flex items-center gap-1.5 text-xs text-ink-500 ${className}`}>
       <RatingStars rating={rating} starClassName="size-3.5" />
-      <span>({reviewCount})</span>
-      <span aria-hidden="true">&bull;</span>
+      <span className="font-medium text-ink-700">{rating.toFixed(1)}</span>
+      <span className="text-ink-400">({reviewCount})</span>
+      <span aria-hidden="true" className="text-ink-300">
+        &bull;
+      </span>
       <span>{soldCount} Sold</span>
     </div>
   );

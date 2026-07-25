@@ -59,4 +59,10 @@ export interface CreateOrderFromCheckoutInput {
   };
   /** The signed-in customer's id, or null for a guest order. */
   customerId: string | null;
+  /** Optional reseller attribution snapshot. Null/omitted for direct orders. */
+  reseller?: {
+    id: string;
+    fullName: string;
+    referralCode: string;
+  } | null;
 }

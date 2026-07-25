@@ -22,10 +22,11 @@ export default function WishlistButton({ productName, product }: WishlistButtonP
       aria-label={
         wishlisted ? `Remove ${productName} from wishlist` : `Add ${productName} to wishlist`
       }
-      className="pointer-events-auto absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+      className="pointer-events-auto absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm backdrop-blur transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
     >
       <Heart
-        className="size-4"
+        key={wishlisted ? "on" : "off"}
+        className={`size-4 card-heart-pop ${wishlisted ? "text-accent-500" : ""}`}
         fill={wishlisted ? "currentColor" : "none"}
         aria-hidden="true"
       />

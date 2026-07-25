@@ -17,6 +17,7 @@ import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useOrderStore } from "@/components/orders/OrderStoreProvider";
+import { checkoutResellerOptions } from "@/lib/orders/checkoutResellers";
 import { fromPlacedOrder } from "@/lib/orders";
 import {
   applyCoupon,
@@ -68,6 +69,8 @@ export default function CheckoutClient() {
   const [contactErrors, setContactErrors] = useState<FieldErrors<ContactInfo>>({});
   const [addressErrors, setAddressErrors] = useState<FieldErrors<ShippingAddress>>({});
   const [submitting, setSubmitting] = useState(false);
+  /** Optional reseller attribution (mock picker); "" = direct order. */
+  const [resellerId, setResellerId] = useState("");
 
   const subtotal = totals.subtotal;
   const totalProfit = totals.totalProfit;
@@ -123,11 +126,20 @@ export default function CheckoutClient() {
   function placeOrder() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
+    // Resolve the optional reseller attribution snapshot at order time.
+    const selected = resellerId
+      ? checkoutResellerOptions.find((reseller) => reseller.id === resellerId)
+      : undefined;
+    const reseller = selected
+      ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
+      : null;
     // Keep the session copy for the success page (immediate render) …
     orderStorageRef.current.saveLast(order);
     // … AND commit to the shared order store so the Admin dashboard and
     // customer order history see it. This is the single write point.
-    addOrder(fromPlacedOrder({ placed: order, customerId: user?.id ?? null }));
+    addOrder(
+      fromPlacedOrder({ placed: order, customerId: user?.id ?? null, reseller }),
+    );
     clear();
     router.push("/checkout/success");
   }
@@ -171,6 +183,31 @@ export default function CheckoutClient() {
                 errors={addressErrors}
                 onChange={updateAddress}
               />
+              <hr className="border-gray-100" />
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="checkout-reseller"
+                  className="text-sm font-semibold text-ink-800"
+                >
+                  Reseller (optional)
+                </label>
+                <select
+                  id="checkout-reseller"
+                  value={resellerId}
+                  onChange={(event) => setResellerId(event.target.value)}
+                  className="h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                >
+                  <option value="">Direct order (no reseller)</option>
+                  {checkoutResellerOptions.map((reseller) => (
+                    <option key={reseller.id} value={reseller.id}>
+                      {reseller.fullName} — {reseller.referralCode}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-ink-400">
+                  Attribute this order to a reseller, or leave as a direct order.
+                </p>
+              </div>
             </div>
           )}
 

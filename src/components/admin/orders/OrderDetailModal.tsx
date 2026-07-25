@@ -138,6 +138,8 @@ export default function OrderDetailModal({ order, onClose, onEdit }: OrderDetail
           <Field label="Phone">{order.phone || "—"}</Field>
           <Field label="Email">{order.email || "—"}</Field>
           <Field label="Source">{humanizeStatus(order.source)}</Field>
+          <Field label="Reseller">{order.resellerName || "—"}</Field>
+          <Field label="Referral code">{order.referralCode || "—"}</Field>
           <Field label="Shipping address">{order.address || "—"}</Field>
           <Field label="Billing address">
             {order.billingAddress || order.address || "—"}

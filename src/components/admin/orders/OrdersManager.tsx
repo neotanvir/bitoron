@@ -96,6 +96,19 @@ export default function OrdersManager() {
         </div>
       ),
     },
+    {
+      header: "Reseller",
+      hideOnMobile: true,
+      cell: (order) =>
+        order.resellerName ? (
+          <div>
+            <p className="text-ink-800">{order.resellerName}</p>
+            <p className="text-xs text-ink-400">{order.referralCode ?? "—"}</p>
+          </div>
+        ) : (
+          <span className="text-ink-400">—</span>
+        ),
+    },
     { header: "Date", hideOnMobile: true, cell: (order) => formatDate(new Date(order.createdAt)) },
     { header: "Total", align: "right", cell: (order) => formatTaka(orderGrandTotal(order)) },
     {

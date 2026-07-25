@@ -33,6 +33,7 @@ function toOrderItem(
 export function fromPlacedOrder({
   placed,
   customerId,
+  reseller,
 }: CreateOrderFromCheckoutInput): AdminOrder {
   const gross = placed.items.reduce(
     (sum, item) => sum + item.product.price * item.quantity,
@@ -66,7 +67,7 @@ export function fromPlacedOrder({
   return {
     id: placed.orderNumber,
     orderNumber: placed.orderNumber,
-    source: "WEBSITE",
+    source: reseller ? "RESELLER" : "WEBSITE",
     customerId,
     customerName: placed.contact.fullName,
     phone: placed.contact.phone,
@@ -81,6 +82,9 @@ export function fromPlacedOrder({
     paymentStatus: "PENDING",
     status: "PENDING",
     notes: placed.coupon ? `Coupon: ${placed.coupon.code}` : "",
+    resellerId: reseller?.id ?? null,
+    resellerName: reseller?.fullName ?? null,
+    referralCode: reseller?.referralCode ?? null,
     createdAt: placed.placedAt,
     updatedAt: placed.placedAt,
   };

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Banknote } from "lucide-react";
 import ProductImage from "@/components/ui/ProductImage";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import ProductPriceBlock from "@/components/home/product-card/ProductPriceBlock";
@@ -24,6 +25,13 @@ export function productDetailHref(product: Pick<Product, "id">): string {
   return `/products/${product.id}`;
 }
 
+/** Stock badge tone + label from on-hand units (premium card micro-info). */
+function stockBadge(product: Product): { label: string; className: string } | null {
+  if (!product.inStock) return { label: "Out of Stock", className: "bg-ink-900/85 text-white" };
+  if (product.stock <= 10) return { label: "Low Stock", className: "bg-accent-500/90 text-white" };
+  return null; // "In stock" is the default — no badge needed to avoid clutter.
+}
+
 export default function ProductCard({
   product,
   className = "",
@@ -32,51 +40,65 @@ export default function ProductCard({
 }: ProductCardProps) {
   const isList = layout === "list";
   const href = productDetailHref(product);
+  const stock = stockBadge(product);
 
   return (
     <div
-      className={`group relative flex h-full overflow-hidden rounded-2xl border border-gray-100 bg-white transition-shadow duration-200 hover:shadow-lg ${
-        isList ? "flex-row" : "flex-col"
-      } ${className}`}
+      className={`group relative flex h-full overflow-hidden rounded-2xl border border-gray-100 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-primary-100 hover:shadow-xl ${isList ? "flex-row" : "flex-col"} ${className}`}
     >
       {/* Stretched link: covers the whole card so any non-interactive area
-          navigates to the product. Wrapper containers are
-          `pointer-events-none` so clicks pass through to this link; only the
-          truly interactive children (Wishlist, Add to Cart, Quick View) opt
-          back in with `pointer-events-auto`. */}
+          navigates to the product. Interactive children below use
+          `pointer-events-none`/`pointer-events-auto` to sit above it. */}
       <Link
         href={href}
         aria-label={`View ${product.name}`}
         className="absolute inset-0 z-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
       />
 
-      <div className={`pointer-events-none shrink-0 ${isList ? "w-32 sm:w-48" : "w-full"}`}>
+      <div className={`pointer-events-none relative z-10 shrink-0 ${isList ? "w-32 sm:w-48" : "w-full"}`}>
         <ProductImage
           src={product.images[0]}
           alt={product.name}
           className={`h-full w-full ${isList ? "" : "aspect-square"}`}
-          imageClassName="pointer-events-none transition-transform duration-300 group-hover:scale-[1.03]"
+          imageClassName="pointer-events-none transition-transform duration-500 ease-out group-hover:scale-105"
         />
 
-        <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-accent-500 px-2 py-1 text-[11px] font-bold text-white">
-          -{product.discountPercent}%
+        {/* Discount badge */}
+        {product.discountPercent > 0 && (
+          <span className="card-badge-in pointer-events-none absolute left-3 top-3 rounded-full bg-accent-500 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+            -{product.discountPercent}%
+          </span>
+        )}
+
+        {/* Stock badge (only when not the default "in stock") */}
+        {stock && (
+          <span
+            className={`card-badge-in pointer-events-none absolute left-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm ${stock.className} ${product.discountPercent > 0 ? "mt-7" : ""}`}
+          >
+            {stock.label}
+          </span>
+        )}
+
+        {/* COD badge */}
+        <span className="card-badge-in pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-success-600 shadow-sm backdrop-blur">
+          <Banknote className="size-3" aria-hidden="true" />
+          COD
         </span>
 
-        {/* Wishlist stays interactive above the pass-through wrapper and the
-            stretched link (z-10 lifts it above the link's z-0). */}
+        {/* Wishlist stays interactive above the pass-through wrapper and the link. */}
         <div className="pointer-events-auto relative z-10">
           <WishlistButton productName={product.name} product={product} />
         </div>
       </div>
 
-      <div className="pointer-events-none flex flex-1 flex-col gap-2 p-4">
+      <div className="relative z-10 flex flex-1 flex-col gap-2 p-4">
         {showDetails && (
           <p className="pointer-events-none text-[11px] font-semibold uppercase tracking-wide text-ink-400">
             {product.brand}
           </p>
         )}
 
-        <h3 className="line-clamp-1 text-sm font-semibold text-ink-900">
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 sm:line-clamp-1">
           {/* Visible name + a real link for SEO/assistive tech (the stretched
               link handles pointer navigation). */}
           <span className="pointer-events-none">{product.name}</span>
