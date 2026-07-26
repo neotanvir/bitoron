@@ -14,6 +14,10 @@ interface ProductCardProps {
   layout?: "grid" | "list";
   /** Shows brand, stock status, and quick view/add to cart actions. Off by default to keep the homepage card unchanged. */
   showDetails?: boolean;
+  /** Shows interactive wishlist button. Off by default on homepage for pure RSC rendering. */
+  showWishlist?: boolean;
+  /** Preloads image artwork for above-the-fold cards. */
+  priority?: boolean;
 }
 
 /**
@@ -37,6 +41,8 @@ export default function ProductCard({
   className = "",
   layout = "grid",
   showDetails = false,
+  showWishlist = false,
+  priority = false,
 }: ProductCardProps) {
   const isList = layout === "list";
   const href = productDetailHref(product);
@@ -59,6 +65,7 @@ export default function ProductCard({
         <ProductImage
           src={product.images[0]}
           alt={product.name}
+          priority={priority}
           className={`h-full w-full ${isList ? "" : "aspect-square"}`}
           imageClassName="pointer-events-none transition-transform duration-500 ease-out group-hover:scale-105"
         />
@@ -86,9 +93,11 @@ export default function ProductCard({
         </span>
 
         {/* Wishlist stays interactive above the pass-through wrapper and the link. */}
-        <div className="pointer-events-auto relative z-10">
-          <WishlistButton productName={product.name} product={product} />
-        </div>
+        {showWishlist && (
+          <div className="pointer-events-auto relative z-10">
+            <WishlistButton productName={product.name} product={product} />
+          </div>
+        )}
       </div>
 
       <div className="relative z-10 flex flex-1 flex-col gap-2 p-4">
@@ -98,7 +107,7 @@ export default function ProductCard({
           </p>
         )}
 
-        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 sm:line-clamp-1">
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 min-h-[2.5rem]">
           {/* Visible name + a real link for SEO/assistive tech (the stretched
               link handles pointer navigation). */}
           <span className="pointer-events-none">{product.name}</span>

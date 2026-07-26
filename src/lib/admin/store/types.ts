@@ -126,6 +126,8 @@ export interface AdminReseller {
   commissionValue: number;
   /** Withdrawable earnings wallet balance, BDT. */
   walletBalance: number;
+  /** Held pending order delivery, BDT. */
+  pendingBalance?: number;
   /** Lifetime sales total, BDT. */
   totalSales: number;
   /** Lifetime commission earned, BDT. */
@@ -145,6 +147,7 @@ export interface ResellerInput {
   commissionType: CommissionType;
   commissionValue: number;
   walletBalance: number;
+  pendingBalance?: number;
   totalSales: number;
   totalEarnings: number;
   totalWithdrawn: number;
@@ -463,6 +466,52 @@ export interface MediaInput {
   folder: string;
 }
 
+// --- Commission Engine, Wallets & Withdrawals --------------------------------
+
+export interface CommissionRule {
+  id: string;
+  name: string;
+  type: CommissionType;
+  value: number;
+  targetType: "GLOBAL" | "CATEGORY" | "PRODUCT";
+  targetId: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export type TransactionType =
+  | "COMMISSION_EARNED"
+  | "WITHDRAWAL_REQUEST"
+  | "WITHDRAWAL_PAYOUT"
+  | "WITHDRAWAL_REJECTED"
+  | "COMMISSION_VOIDED";
+
+export interface WalletTransaction {
+  id: string;
+  resellerId: string;
+  type: TransactionType;
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  referenceId?: string | null;
+  createdAt: string;
+}
+
+export type WithdrawalStatus = "PENDING" | "APPROVED" | "PAID" | "REJECTED";
+
+export interface WithdrawalRequest {
+  id: string;
+  resellerId: string;
+  resellerName: string;
+  amount: number;
+  paymentMethod: "BKASH" | "NAGAD" | "BANK";
+  accountDetails: string;
+  status: WithdrawalStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminState {
   products: AdminProduct[];
   categories: AdminCategory[];
@@ -472,6 +521,9 @@ export interface AdminState {
   resellers: AdminReseller[];
   coupons: AdminCoupon[];
   media: MediaAsset[];
+  commissionRules: CommissionRule[];
+  walletTransactions: WalletTransaction[];
+  withdrawals: WithdrawalRequest[];
   homepage: HomepageConfig;
   settings: StoreSettings;
 }

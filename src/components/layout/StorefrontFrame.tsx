@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import TopProgressBar from "@/components/layout/TopProgressBar";
 import AnnouncementBar from "@/components/layout/AnnouncementBar";
 import SiteHeader from "@/components/layout/SiteHeader";
 import NavBar from "@/components/layout/NavBar";
@@ -31,6 +32,9 @@ export default function StorefrontFrame({ children }: { children: ReactNode }) {
       >
         Skip to main content
       </a>
+      <Suspense fallback={null}>
+        <TopProgressBar />
+      </Suspense>
       <AnnouncementBar />
       <SiteHeader />
       <NavBar />

@@ -33,6 +33,7 @@ export default function Home() {
           icon={Flame}
           subtitle="What everyone is buying right now"
           accent="orange"
+          eagerCount={2}
           products={trendingRailProducts()}
         />
         <ProductRail

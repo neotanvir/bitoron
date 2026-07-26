@@ -15,9 +15,7 @@ export function validateContact(contact: ContactInfo): FieldErrors<ContactInfo> 
   if (isBlank(contact.fullName)) {
     errors.fullName = "Full name is required.";
   }
-  if (isBlank(contact.email)) {
-    errors.email = "Email is required.";
-  } else if (!EMAIL_PATTERN.test(contact.email.trim())) {
+  if (!isBlank(contact.email) && !EMAIL_PATTERN.test(contact.email.trim())) {
     errors.email = "Enter a valid email address.";
   }
   if (isBlank(contact.phone)) {

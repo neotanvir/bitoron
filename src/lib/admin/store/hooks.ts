@@ -12,6 +12,9 @@ import type {
   AdminReseller,
   AdminState,
   AdminUser,
+  CommissionRule,
+  WalletTransaction,
+  WithdrawalRequest,
   HomepageConfig,
   HomepageSection,
   MediaAsset,
@@ -137,6 +140,18 @@ export function useHomepageSection(id: string): HomepageSection | null {
 
 export function useSettings(): StoreSettings {
   return useStoreContext().state.settings;
+}
+
+export function useCommissionRules(): CommissionRule[] {
+  return useStoreContext().state.commissionRules ?? [];
+}
+
+export function useWalletTransactions(): WalletTransaction[] {
+  return useStoreContext().state.walletTransactions ?? [];
+}
+
+export function useWithdrawals(): WithdrawalRequest[] {
+  return useStoreContext().state.withdrawals ?? [];
 }
 
 /** `{ id, name }` option lists for select inputs, sorted by name. */

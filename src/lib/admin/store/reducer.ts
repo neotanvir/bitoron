@@ -11,6 +11,9 @@ import type {
   AdminUser,
   HomepageSection,
   HomepageSectionContent,
+  CommissionRule,
+  WalletTransaction,
+  WithdrawalRequest,
   MediaAsset,
   ResellerStatus,
   StoreSettings,
@@ -60,7 +63,13 @@ export type AdminAction =
   | { type: "HOMEPAGE_UPDATE_CONTENT"; id: string; content: HomepageSectionContent }
   | { type: "HOMEPAGE_TOGGLE_SECTION"; id: string }
   | { type: "HOMEPAGE_MOVE_SECTION"; id: string; direction: "up" | "down" }
-  | { type: "SETTINGS_UPDATE"; changes: Partial<StoreSettings> };
+  | { type: "SETTINGS_UPDATE"; changes: Partial<StoreSettings> }
+  | { type: "COMMISSION_RULE_CREATE"; rule: CommissionRule }
+  | { type: "COMMISSION_RULE_UPDATE"; id: string; changes: Partial<CommissionRule> }
+  | { type: "COMMISSION_RULE_DELETE"; id: string }
+  | { type: "WALLET_TRANSACTION_CREATE"; transaction: WalletTransaction }
+  | { type: "WITHDRAWAL_CREATE"; request: WithdrawalRequest }
+  | { type: "WITHDRAWAL_UPDATE"; id: string; changes: Partial<WithdrawalRequest>; updatedAt: string };
 
 function updateById<T extends { id: string }>(items: T[], id: string, changes: Partial<T>): T[] {
   return items.map((item) => (item.id === id ? { ...item, ...changes } : item));
@@ -277,6 +286,39 @@ export function adminReducer(state: AdminState, action: AdminAction): AdminState
     // --- Settings ---
     case "SETTINGS_UPDATE":
       return { ...state, settings: { ...state.settings, ...action.changes } };
+
+    // --- Commission Rules ---
+    case "COMMISSION_RULE_CREATE":
+      return { ...state, commissionRules: [action.rule, ...state.commissionRules] };
+    case "COMMISSION_RULE_UPDATE":
+      return {
+        ...state,
+        commissionRules: updateById(state.commissionRules, action.id, action.changes),
+      };
+    case "COMMISSION_RULE_DELETE":
+      return {
+        ...state,
+        commissionRules: state.commissionRules.filter((r) => r.id !== action.id),
+      };
+
+    // --- Wallet Transactions ---
+    case "WALLET_TRANSACTION_CREATE":
+      return {
+        ...state,
+        walletTransactions: [action.transaction, ...state.walletTransactions],
+      };
+
+    // --- Withdrawals ---
+    case "WITHDRAWAL_CREATE":
+      return { ...state, withdrawals: [action.request, ...state.withdrawals] };
+    case "WITHDRAWAL_UPDATE":
+      return {
+        ...state,
+        withdrawals: updateById(state.withdrawals, action.id, {
+          ...action.changes,
+          updatedAt: action.updatedAt,
+        }),
+      };
 
     default:
       return state;

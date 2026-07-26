@@ -1,7 +1,10 @@
+export type UserRole = "ADMIN" | "RESELLER" | "CUSTOMER" | "STAFF";
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  role?: UserRole;
   /** Required at registration; optional here for sessions created before it existed. */
   phone?: string;
   emailVerified: boolean;

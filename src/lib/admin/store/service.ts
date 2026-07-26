@@ -16,6 +16,8 @@ import type {
   AdminProduct,
   AdminReseller,
   AdminUser,
+  CommissionRule,
+  WithdrawalRequest,
   BrandInput,
   CategoryInput,
   CouponInput,
@@ -99,6 +101,22 @@ export interface AdminService {
     updateContent: (id: string, content: HomepageSectionContent) => void;
     toggle: (id: string) => void;
     move: (id: string, direction: "up" | "down") => void;
+  };
+  commissionRules: {
+    create: (input: Omit<CommissionRule, "id" | "createdAt">) => CommissionRule;
+    update: (id: string, input: Partial<CommissionRule>) => void;
+    remove: (id: string) => void;
+  };
+  withdrawals: {
+    request: (
+      resellerId: string,
+      resellerName: string,
+      amount: number,
+      paymentMethod: "BKASH" | "NAGAD" | "BANK",
+      accountDetails: string,
+    ) => WithdrawalRequest;
+    approve: (id: string, notes?: string) => void;
+    reject: (id: string, notes?: string) => void;
   };
   settings: {
     update: (changes: Partial<StoreSettings>) => void;
@@ -352,6 +370,81 @@ export function useAdminService(): AdminService {
         update(changes) {
           dispatch({ type: "SETTINGS_UPDATE", changes });
           notify("Settings saved");
+        },
+      },
+
+      commissionRules: {
+        create(input) {
+          const rule: CommissionRule = {
+            ...input,
+            id: createId("rule"),
+            createdAt: now(),
+          };
+          dispatch({ type: "COMMISSION_RULE_CREATE", rule });
+          notify(`Commission rule "${rule.name}" created`);
+          return rule;
+        },
+        update(id, changes) {
+          dispatch({ type: "COMMISSION_RULE_UPDATE", id, changes });
+          notify("Commission rule updated");
+        },
+        remove(id) {
+          dispatch({ type: "COMMISSION_RULE_DELETE", id });
+          notify("Commission rule deleted");
+        },
+      },
+
+      withdrawals: {
+        request(resellerId, resellerName, amount, paymentMethod, accountDetails) {
+          const timestamp = now();
+          const request: WithdrawalRequest = {
+            id: createId("wd"),
+            resellerId,
+            resellerName,
+            amount,
+            paymentMethod,
+            accountDetails,
+            status: "PENDING",
+            notes: "Submitted via reseller portal",
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          };
+          dispatch({ type: "WITHDRAWAL_CREATE", request });
+          dispatch({
+            type: "WALLET_TRANSACTION_CREATE",
+            transaction: {
+              id: createId("tx"),
+              resellerId,
+              type: "WITHDRAWAL_REQUEST",
+              amount,
+              balanceAfter: 0,
+              description: `Withdrawal request submitted (${paymentMethod})`,
+              referenceId: request.id,
+              createdAt: timestamp,
+            },
+          });
+          notify(`Withdrawal request for ৳${amount.toLocaleString()} submitted`);
+          return request;
+        },
+        approve(id, notes) {
+          const timestamp = now();
+          dispatch({
+            type: "WITHDRAWAL_UPDATE",
+            id,
+            changes: { status: "PAID", notes: notes ?? "Payout approved by admin" },
+            updatedAt: timestamp,
+          });
+          notify("Withdrawal approved and marked as PAID");
+        },
+        reject(id, notes) {
+          const timestamp = now();
+          dispatch({
+            type: "WITHDRAWAL_UPDATE",
+            id,
+            changes: { status: "REJECTED", notes: notes ?? "Payout request rejected by admin" },
+            updatedAt: timestamp,
+          });
+          notify("Withdrawal request rejected");
         },
       },
 

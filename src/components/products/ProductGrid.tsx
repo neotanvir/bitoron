@@ -36,7 +36,7 @@ export default function ProductGrid({ products, viewMode, onResetFilters }: Prod
       <ul className="flex flex-col gap-4">
         {products.map((product) => (
           <li key={product.id}>
-            <ProductCard product={product} layout="list" showDetails className="h-full" />
+            <ProductCard product={product} layout="list" showDetails showWishlist className="h-full" />
           </li>
         ))}
       </ul>
@@ -44,10 +44,10 @@ export default function ProductGrid({ products, viewMode, onResetFilters }: Prod
   }
 
   return (
-    <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 sm:gap-6">
       {products.map((product) => (
-        <li key={product.id}>
-          <ProductCard product={product} showDetails className="h-full" />
+        <li key={product.id} className="h-full">
+          <ProductCard product={product} showDetails showWishlist className="h-full" />
         </li>
       ))}
     </ul>

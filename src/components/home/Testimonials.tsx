@@ -1,21 +1,11 @@
-"use client";
-
-import { useRef } from "react";
-import { ChevronLeft, ChevronRight, Quote } from "lucide-react";
+import { Quote } from "lucide-react";
 import Container from "@/components/ui/Container";
 import RatingStars from "@/components/ui/RatingStars";
+import TestimonialControls from "@/components/home/TestimonialControls";
 import { testimonials } from "@/data/home";
 
 export default function Testimonials() {
-  const scrollerRef = useRef<HTMLUListElement>(null);
-
-  function scrollByCard(direction: 1 | -1) {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const card = scroller.querySelector("li");
-    const distance = (card?.clientWidth ?? 320) + 24;
-    scroller.scrollBy({ left: direction * distance, behavior: "smooth" });
-  }
+  const scrollerId = "testimonials-scroller";
 
   return (
     <section className="py-14 sm:py-16" aria-labelledby="testimonials-heading">
@@ -29,7 +19,7 @@ export default function Testimonials() {
 
         <div className="relative mt-10">
           <ul
-            ref={scrollerRef}
+            id={scrollerId}
             className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth px-4 pb-2"
           >
             {testimonials.map((testimonial) => (
@@ -62,24 +52,7 @@ export default function Testimonials() {
             ))}
           </ul>
 
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => scrollByCard(-1)}
-              aria-label="Previous testimonial"
-              className="flex size-10 items-center justify-center rounded-full border border-gray-200 text-ink-600 transition-colors hover:border-primary-300 hover:text-primary-600"
-            >
-              <ChevronLeft className="size-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollByCard(1)}
-              aria-label="Next testimonial"
-              className="flex size-10 items-center justify-center rounded-full border border-gray-200 text-ink-600 transition-colors hover:border-primary-300 hover:text-primary-600"
-            >
-              <ChevronRight className="size-5" aria-hidden="true" />
-            </button>
-          </div>
+          <TestimonialControls targetId={scrollerId} />
         </div>
       </Container>
     </section>

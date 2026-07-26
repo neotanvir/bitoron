@@ -13,6 +13,7 @@ import ProductTabs from "@/components/product-details/ProductTabs";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
 import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
+import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import {
   formatCategoryLabel,
   getAllProductSlugs,
@@ -205,6 +206,9 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
         {/* Related products */}
         <RelatedProducts products={relatedProducts} />
+
+        {/* Recently viewed products */}
+        <ProductViewTracker product={product} />
       </Container>
 
       {/* Sticky mobile purchase bar — larger touch targets, thumb access. */}

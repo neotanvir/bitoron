@@ -557,15 +557,88 @@ function seedMedia(): MediaAsset[] {
 
 export function seedState(): AdminState {
   const products = seedProducts();
+  const resellers = seedResellers();
+  const created = seedDaysAgo(30);
+
   return {
     products,
     categories: seedCategories(),
     brands: seedBrands(),
     users: seedUsers(),
     orders: seedOrders(),
-    resellers: seedResellers(),
+    resellers,
     coupons: seedCoupons(),
     media: seedMedia(),
+    commissionRules: [
+      {
+        id: "rule_global_standard",
+        name: "Standard Global Commission",
+        type: "PERCENTAGE",
+        value: 15,
+        targetType: "GLOBAL",
+        targetId: null,
+        active: true,
+        createdAt: created,
+      },
+      {
+        id: "rule_electronics_boost",
+        name: "Electronics Category Boost",
+        type: "PERCENTAGE",
+        value: 20,
+        targetType: "CATEGORY",
+        targetId: "cat_electronics",
+        active: true,
+        createdAt: seedDaysAgo(15),
+      },
+    ],
+    walletTransactions: [
+      {
+        id: "tx_seed_1",
+        resellerId: resellers[0]?.id ?? "res_nusrat",
+        type: "COMMISSION_EARNED",
+        amount: 2450,
+        balanceAfter: 12450,
+        description: "Commission released for delivered order #ORD-1002",
+        referenceId: "ord_2",
+        createdAt: seedDaysAgo(5),
+      },
+      {
+        id: "tx_seed_2",
+        resellerId: resellers[0]?.id ?? "res_nusrat",
+        type: "WITHDRAWAL_PAYOUT",
+        amount: 5000,
+        balanceAfter: 7450,
+        description: "Withdrawal payout completed via bKash",
+        referenceId: "wd_seed_1",
+        createdAt: seedDaysAgo(2),
+      },
+    ],
+    withdrawals: [
+      {
+        id: "wd_seed_1",
+        resellerId: resellers[0]?.id ?? "res_nusrat",
+        resellerName: resellers[0]?.fullName ?? "Nusrat Jahan",
+        amount: 5000,
+        paymentMethod: "BKASH",
+        accountDetails: "01711223344",
+        status: "PAID",
+        notes: "Paid via bKash merchant payout",
+        createdAt: seedDaysAgo(4),
+        updatedAt: seedDaysAgo(2),
+      },
+      {
+        id: "wd_seed_2",
+        resellerId: resellers[1]?.id ?? "res_tanvir",
+        resellerName: resellers[1]?.fullName ?? "Tanvir Ahmed",
+        amount: 2500,
+        paymentMethod: "NAGAD",
+        accountDetails: "01899887766",
+        status: "PENDING",
+        notes: "Pending admin review",
+        createdAt: seedDaysAgo(1),
+        updatedAt: seedDaysAgo(1),
+      },
+    ],
     homepage: { sections: seedHomepage(products) },
     settings: seedSettings(),
   };

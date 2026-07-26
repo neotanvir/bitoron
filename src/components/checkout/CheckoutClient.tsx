@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShoppingCart } from "lucide-react";
+import { useReferralTracker } from "@/lib/hooks/useReferralTracker";
+import { Loader2, ShoppingCart } from "lucide-react";
 import Button from "@/components/ui/Button";
+import TextField from "@/components/ui/TextField";
 import EmptyState from "@/components/ui/EmptyState";
 import Skeleton from "@/components/ui/Skeleton";
 import CheckoutProgress, { type CheckoutStep } from "@/components/checkout/CheckoutProgress";
@@ -69,8 +71,15 @@ export default function CheckoutClient() {
   const [contactErrors, setContactErrors] = useState<FieldErrors<ContactInfo>>({});
   const [addressErrors, setAddressErrors] = useState<FieldErrors<ShippingAddress>>({});
   const [submitting, setSubmitting] = useState(false);
-  /** Optional reseller attribution (mock picker); "" = direct order. */
-  const [resellerId, setResellerId] = useState("");
+  const { activeRefCode } = useReferralTracker();
+  /** Optional reseller referral code input (private internal resolution). */
+  const [referralCode, setReferralCode] = useState("");
+
+  useEffect(() => {
+    if (activeRefCode && !referralCode) {
+      setReferralCode(activeRefCode);
+    }
+  }, [activeRefCode, referralCode]);
 
   const subtotal = totals.subtotal;
   const totalProfit = totals.totalProfit;
@@ -126,9 +135,12 @@ export default function CheckoutClient() {
   function placeOrder() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
-    // Resolve the optional reseller attribution snapshot at order time.
-    const selected = resellerId
-      ? checkoutResellerOptions.find((reseller) => reseller.id === resellerId)
+    // Resolve the optional reseller attribution code internally (privacy-safe).
+    const code = referralCode.trim().toUpperCase();
+    const selected = code
+      ? checkoutResellerOptions.find(
+          (reseller) => reseller.referralCode.toUpperCase() === code,
+        )
       : undefined;
     const reseller = selected
       ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
@@ -184,28 +196,15 @@ export default function CheckoutClient() {
                 onChange={updateAddress}
               />
               <hr className="border-gray-100" />
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="checkout-reseller"
-                  className="text-sm font-semibold text-ink-800"
-                >
-                  Reseller (optional)
-                </label>
-                <select
-                  id="checkout-reseller"
-                  value={resellerId}
-                  onChange={(event) => setResellerId(event.target.value)}
-                  className="h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-                >
-                  <option value="">Direct order (no reseller)</option>
-                  {checkoutResellerOptions.map((reseller) => (
-                    <option key={reseller.id} value={reseller.id}>
-                      {reseller.fullName} — {reseller.referralCode}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex flex-col gap-1">
+                <TextField
+                  label="Referral / Reseller Code (optional)"
+                  value={referralCode}
+                  onChange={(val) => setReferralCode(val.toUpperCase())}
+                  placeholder="e.g. NUSRAT10"
+                />
                 <p className="text-xs text-ink-400">
-                  Attribute this order to a reseller, or leave as a direct order.
+                  If a reseller referred you, enter their referral code here.
                 </p>
               </div>
             </div>
@@ -248,8 +247,16 @@ export default function CheckoutClient() {
               size="lg"
               onClick={placeOrder}
               disabled={submitting || !paymentMethod.enabled}
+              className="min-w-[180px]"
             >
-              Place Order
+              {submitting ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Processing your order...
+                </span>
+              ) : (
+                "Place Order"
+              )}
             </Button>
           ) : (
             <Button type="button" size="lg" onClick={goNext}>

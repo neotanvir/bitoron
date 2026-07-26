@@ -8,6 +8,7 @@ import ProductImage from "@/components/ui/ProductImage";
 import RatingStars from "@/components/ui/RatingStars";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import { useCart } from "@/components/cart/CartProvider";
+import WishlistButton from "@/components/home/product-card/WishlistButton";
 import { formatTaka } from "@/lib/format";
 import { productDetailHref } from "@/components/home/ProductCard";
 import type { Product } from "@/lib/types";
@@ -105,19 +106,22 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
 
         {/* Details */}
         <div className="flex flex-col gap-4">
-          {/* Price */}
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-ink-900">{formatTaka(product.price)}</span>
-            {product.originalPrice > product.price && (
-              <span className="text-sm text-ink-400 line-through">
-                {formatTaka(product.originalPrice)}
-              </span>
-            )}
-            {product.discountPercent > 0 && (
-              <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-xs font-bold text-accent-500">
-                -{product.discountPercent}%
-              </span>
-            )}
+          {/* Price & Wishlist */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-2xl font-extrabold text-ink-900">{formatTaka(product.price)}</span>
+              {product.originalPrice > product.price && (
+                <span className="text-sm text-ink-400 line-through">
+                  {formatTaka(product.originalPrice)}
+                </span>
+              )}
+              {product.discountPercent > 0 && (
+                <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-xs font-bold text-accent-500">
+                  -{product.discountPercent}%
+                </span>
+              )}
+            </div>
+            <WishlistButton productName={product.name} product={product} />
           </div>
 
           {/* Rating + sold */}

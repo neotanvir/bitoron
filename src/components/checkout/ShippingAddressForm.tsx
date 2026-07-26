@@ -1,6 +1,7 @@
 "use client";
 
 import TextField from "@/components/ui/TextField";
+import BangladeshLocationSelect from "@/components/checkout/BangladeshLocationSelect";
 import type { FieldErrors, ShippingAddress } from "@/lib/checkout";
 
 interface ShippingAddressFormProps {
@@ -38,34 +39,25 @@ export default function ShippingAddressForm({
         placeholder="Apartment, landmark"
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <TextField
-          label="City"
-          value={value.city}
-          onChange={(city) => onChange({ city })}
-          error={errors.city}
-          autoComplete="address-level2"
-          required
-        />
-        <TextField
-          label="District"
-          value={value.district}
-          onChange={(district) => onChange({ district })}
-          error={errors.district}
-          autoComplete="address-level1"
-          required
-        />
-        <TextField
-          label="Postcode"
-          inputMode="numeric"
-          value={value.postcode}
-          onChange={(postcode) => onChange({ postcode })}
-          error={errors.postcode}
-          autoComplete="postal-code"
-          placeholder="1207"
-          required
-        />
-      </div>
+      <BangladeshLocationSelect
+        districtValue={value.district}
+        cityValue={value.city}
+        districtError={errors.district}
+        cityError={errors.city}
+        onDistrictChange={(district) => onChange({ district })}
+        onCityChange={(city) => onChange({ city })}
+      />
+
+      <TextField
+        label="Postcode"
+        inputMode="numeric"
+        value={value.postcode}
+        onChange={(postcode) => onChange({ postcode })}
+        error={errors.postcode}
+        autoComplete="postal-code"
+        placeholder="1207"
+        required
+      />
     </section>
   );
 }

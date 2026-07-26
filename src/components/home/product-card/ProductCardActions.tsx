@@ -28,25 +28,33 @@ export default function ProductCardActions({ product }: ProductCardActionsProps)
         {inStock ? "In Stock" : "Out of Stock"}
       </p>
 
-      <div className="pointer-events-auto relative z-10 mt-auto flex items-center gap-2 pt-2">
+      <div className="pointer-events-auto relative z-10 mt-auto grid grid-cols-2 gap-2 pt-2">
         <button
           type="button"
-          onClick={() => setQuickViewOpen(true)}
-          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-gray-200 text-xs font-semibold text-ink-700 transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuickViewOpen(true);
+          }}
+          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 text-xs font-semibold text-ink-700 whitespace-nowrap transition-all hover:border-primary-300 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
           aria-label={`Quick view ${name}`}
         >
-          <Eye className="size-4" aria-hidden="true" />
-          Quick View
+          <Eye className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
+          <span className="whitespace-nowrap">Quick View</span>
         </button>
         <button
           type="button"
           disabled={!inStock}
-          onClick={handleAddToCart}
-          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary-600 text-xs font-semibold text-white transition-colors hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleAddToCart();
+          }}
+          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-primary-600 px-2 text-xs font-semibold text-white whitespace-nowrap transition-all hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
           aria-label={`Add ${name} to cart`}
         >
-          <ShoppingCart className="size-4" aria-hidden="true" />
-          Add to Cart
+          <ShoppingCart className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="whitespace-nowrap">Add to Cart</span>
         </button>
       </div>
 

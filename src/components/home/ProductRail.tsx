@@ -32,6 +32,8 @@ interface ProductRailProps {
   accent?: RailAccent;
   /** "See more" destination. */
   seeMoreHref?: string;
+  /** Number of cards from index 0 to eagerly preload artwork for LCP optimization. */
+  eagerCount?: number;
   products: Product[];
 }
 
@@ -47,6 +49,7 @@ export default function ProductRail({
   subtitle,
   accent = "orange",
   seeMoreHref = "/products",
+  eagerCount = 0,
   products,
 }: ProductRailProps) {
   return (
@@ -83,9 +86,9 @@ export default function ProductRail({
 
       {/* Responsive grid: 5 on desktop, scales down without overflow. */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-        {products.map((product) => (
+        {products.map((product, index) => (
           <li key={product.id}>
-            <ProductCard product={product} className="h-full" />
+            <ProductCard product={product} priority={index < eagerCount} className="h-full" />
           </li>
         ))}
       </ul>

@@ -10,7 +10,7 @@ import type { AdminState } from "./types";
 // the key cleanly ignores any older payload rather than hydrating a partial
 // state (which would leave the new slices undefined and crash the admin UI —
 // this is exactly the bug that broke `/admin/resellers` for returning admins).
-const STORAGE_KEY = "bitoron.admin.v3";
+const STORAGE_KEY = "bitoron.admin.v4";
 
 function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -31,6 +31,9 @@ const REQUIRED_ARRAY_SLICES = [
   "resellers",
   "coupons",
   "media",
+  "commissionRules",
+  "walletTransactions",
+  "withdrawals",
 ] as const;
 
 /** Cheap structural check so a stale/partial payload can't crash the app. */
