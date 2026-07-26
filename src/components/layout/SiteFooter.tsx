@@ -120,6 +120,7 @@ export default function SiteFooter() {
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-gray-100 pt-6 sm:flex-row">
           <p className="text-xs text-ink-400">
             © {year} Bitoron.bd. All rights reserved.
+            <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] text-ink-500">v0.3.0</span>
           </p>
           <ul className="flex items-center gap-4">
             {legalLinks.map((link) => (
