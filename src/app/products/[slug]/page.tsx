@@ -12,6 +12,7 @@ import FaqAccordion from "@/components/product-details/FaqAccordion";
 import ProductTabs from "@/components/product-details/ProductTabs";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
 import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
+import ResellerOnly from "@/components/product-details/ResellerOnly";
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import {
@@ -194,15 +195,17 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           ]}
         />
 
-        {/* Reseller kit */}
-        <ResellerKitPanel
-          product={product}
-          productUrl={productUrl}
-          commissionPercent={product.content.reseller.commissionPercent}
-          suggestedPrice={product.content.reseller.suggestedPrice}
-          facebookCaption={product.content.reseller.facebookCaption}
-          marketingAssets={product.content.reseller.marketingAssets}
-        />
+        {/* Reseller kit — hidden from guests and retail customers */}
+        <ResellerOnly>
+          <ResellerKitPanel
+            product={product}
+            productUrl={productUrl}
+            commissionPercent={product.content.reseller.commissionPercent}
+            suggestedPrice={product.content.reseller.suggestedPrice}
+            facebookCaption={product.content.reseller.facebookCaption}
+            marketingAssets={product.content.reseller.marketingAssets}
+          />
+        </ResellerOnly>
 
         {/* Related products */}
         <RelatedProducts products={relatedProducts} />

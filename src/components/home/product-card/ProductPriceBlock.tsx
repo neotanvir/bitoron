@@ -4,16 +4,19 @@ interface ProductPriceBlockProps {
   price: number;
   originalPrice: number;
   profit: number;
+  /** Shows reseller profit pill. Off by default for public visitors/retail customers. */
+  showProfit?: boolean;
 }
 
 /**
- * Price block: current price (bold), old price (struck-through, muted), and a
- * reseller profit pill. Polished spacing/typography for the premium card.
+ * Price block: current price (bold), old price (struck-through, muted), and an
+ * optional reseller profit pill for authenticated resellers.
  */
 export default function ProductPriceBlock({
   price,
   originalPrice,
   profit,
+  showProfit = false,
 }: ProductPriceBlockProps) {
   const hasDiscount = originalPrice > price;
   return (
@@ -24,9 +27,11 @@ export default function ProductPriceBlock({
           <span className="text-xs text-ink-400 line-through">{formatTaka(originalPrice)}</span>
         )}
       </div>
-      <span className="inline-flex w-fit items-center rounded-full bg-success-500/10 px-2 py-0.5 text-[11px] font-semibold text-success-600">
-        Profit {formatTaka(profit)}
-      </span>
+      {showProfit && (
+        <span className="inline-flex w-fit items-center rounded-full bg-success-500/10 px-2 py-0.5 text-[11px] font-semibold text-success-600">
+          Profit {formatTaka(profit)}
+        </span>
+      )}
     </div>
   );
 }

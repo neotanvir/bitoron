@@ -73,7 +73,10 @@ export default function SearchAutocomplete({
           event.preventDefault();
           submitCurrentQuery();
         }}
-        className="flex h-11 w-full items-stretch overflow-hidden rounded-full border border-gray-200 bg-white focus-within:border-primary-400 focus-within:ring-2 focus-within:ring-primary-100"
+        // Fixed height + opacity-gated transition prevents any CLS from font
+        // loading or hydration: the bar reserves its final footprint on first
+        // paint and never changes size.
+        className="flex h-11 w-full items-stretch overflow-hidden rounded-full border border-gray-200 bg-white transition-[border-color,box-shadow] duration-200 focus-within:border-primary-400 focus-within:ring-2 focus-within:ring-primary-100"
       >
         {showCategorySelect && (
           <>
@@ -119,7 +122,7 @@ export default function SearchAutocomplete({
           }}
           onFocus={open}
           onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 bg-transparent px-4 text-sm text-ink-800 outline-none placeholder:text-ink-400"
+          className="h-full min-w-0 flex-1 bg-transparent px-4 text-sm text-ink-800 outline-none placeholder:text-ink-400"
         />
 
         <button

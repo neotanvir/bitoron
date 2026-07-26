@@ -56,6 +56,14 @@ body {
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
 
+/* Prevent horizontal scroll from transforms, sticky bars, negative margins,
+   and zoom on mobile. Intentionally only on the document scroller — inner
+   scroll areas (tab strips, carousels) keep their own overflow. */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Hide scrollbar for horizontally-snapping carousels while keeping them swipeable */
 .no-scrollbar {
   scrollbar-width: none;

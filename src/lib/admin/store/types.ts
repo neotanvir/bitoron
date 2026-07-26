@@ -403,6 +403,25 @@ export interface StoreSettings {
   onlinePaymentEnabled: boolean;
   guestCheckoutEnabled: boolean;
   maintenanceMode: boolean;
+  /** Configurable delivery zones & charges, managed from admin Settings. */
+  delivery: DeliveryConfig;
+}
+
+/** Admin-managed delivery configuration per zone. */
+export interface DeliveryConfig {
+  insideDhaka: DeliveryZone;
+  outsideDhaka: DeliveryZone;
+  /** Whether same-day delivery is offered for eligible Dhaka areas. */
+  sameDayAvailable: boolean;
+  /** ETA for same-day delivery, e.g. "Today (order before 12 PM)". */
+  sameDayEta: string;
+}
+
+export interface DeliveryZone {
+  /** Delivery charge in BDT. */
+  charge: number;
+  /** Human-readable ETA, e.g. "1–2 days". */
+  eta: string;
 }
 
 // --- Root state -------------------------------------------------------------

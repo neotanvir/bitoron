@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ShoppingCart, ShoppingBag } from "lucide-react";
+import { ShoppingCart, ShoppingBag, Heart } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { formatTaka } from "@/lib/format";
@@ -18,6 +18,10 @@ interface MobilePurchaseBarProps {
  * toggle, fixed to the viewport bottom on small screens only. Hidden on
  * `sm:` and up, where the standard desktop actions in the purchase panel
  * remain the primary CTA. Reuses the shared cart + wishlist providers.
+ *
+ * Layout is tuned to never overflow on narrow screens (375–430px): the price
+ * truncates, buttons are flex-1 with min-w-0, and the wishlist uses a compact
+ * icon-only affordance.
  */
 export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
   const { addItem, openCart } = useCart();
@@ -33,7 +37,6 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
   function handleBuyNow() {
     setBusy(true);
     addItem(product, MIN_QUANTITY);
-    // Hard navigate so the checkout route mounts cleanly with the new item.
     window.location.href = "/checkout";
   }
 
@@ -44,17 +47,14 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
       aria-label="Purchase actions"
     >
       <div className="flex items-center gap-2">
-        {/* Price + wishlist */}
+        {/* Price — compact, truncates if needed */}
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-base font-extrabold leading-tight text-ink-900">
             {formatTaka(product.price)}
           </span>
-          {product.originalPrice > product.price && (
-            <span className="text-xs text-ink-400 line-through">
-              {formatTaka(product.originalPrice)}
-            </span>
-          )}
         </div>
+
+        {/* Wishlist (icon-only, compact) */}
         <button
           type="button"
           onClick={() => toggle(product)}
@@ -62,30 +62,32 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
           aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
           className="flex size-12 shrink-0 items-center justify-center rounded-full border border-gray-200 text-ink-500 transition hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
         >
-          <ShoppingBag
+          <Heart
             className={`size-5 ${wishlisted ? "fill-current text-accent-500" : ""}`}
             aria-hidden="true"
           />
         </button>
 
-        {/* Larger touch-target actions */}
+        {/* Add to Cart — flexes, never overflows */}
         <button
           type="button"
           disabled={!product.inStock || busy}
           onClick={handleAddToCart}
-          className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full border border-primary-600 px-4 text-sm font-bold text-primary-600 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
+          className="flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-primary-600 px-2 text-sm font-bold text-primary-600 transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
         >
-          <ShoppingCart className="size-5" aria-hidden="true" />
-          Cart
+          <ShoppingCart className="size-5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Cart</span>
         </button>
+
+        {/* Buy Now — flexes, never overflows */}
         <button
           type="button"
           disabled={!product.inStock || busy}
           onClick={handleBuyNow}
-          className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary-600 px-4 text-sm font-bold text-white transition-colors hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
+          className="flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary-600 px-2 text-sm font-bold text-white transition-colors hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-50"
         >
-          <ShoppingBag className="size-5" aria-hidden="true" />
-          Buy Now
+          <ShoppingBag className="size-5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Buy Now</span>
         </button>
       </div>
     </div>

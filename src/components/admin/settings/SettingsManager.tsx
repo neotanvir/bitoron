@@ -141,6 +141,81 @@ export default function SettingsManager() {
         />
       </Card>
 
+      <Card title="Delivery configuration">
+        <p className="mb-3 text-sm text-ink-500">
+          Set charges and estimated delivery times per zone. These show on every product page.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Inside Dhaka — charge (৳)"
+            type="number"
+            min={0}
+            value={String(draft.delivery.insideDhaka.charge)}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  insideDhaka: { ...draft.delivery.insideDhaka, charge: Math.max(0, Number(v) || 0) },
+                },
+              })
+            }
+          />
+          <TextField
+            label="Inside Dhaka — ETA"
+            value={draft.delivery.insideDhaka.eta}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  insideDhaka: { ...draft.delivery.insideDhaka, eta: v },
+                },
+              })
+            }
+          />
+          <TextField
+            label="Outside Dhaka — charge (৳)"
+            type="number"
+            min={0}
+            value={String(draft.delivery.outsideDhaka.charge)}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  outsideDhaka: { ...draft.delivery.outsideDhaka, charge: Math.max(0, Number(v) || 0) },
+                },
+              })
+            }
+          />
+          <TextField
+            label="Outside Dhaka — ETA"
+            value={draft.delivery.outsideDhaka.eta}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  outsideDhaka: { ...draft.delivery.outsideDhaka, eta: v },
+                },
+              })
+            }
+          />
+        </div>
+        <ToggleField
+          label="Same-day delivery (Dhaka)"
+          hint="Show same-day delivery for eligible Dhaka areas."
+          checked={draft.delivery.sameDayAvailable}
+          onChange={(sameDayAvailable) =>
+            patch({ delivery: { ...draft.delivery, sameDayAvailable } })
+          }
+        />
+        {draft.delivery.sameDayAvailable && (
+          <TextField
+            label="Same-day ETA"
+            value={draft.delivery.sameDayEta}
+            onChange={(v) => patch({ delivery: { ...draft.delivery, sameDayEta: v } })}
+          />
+        )}
+      </Card>
+
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
         <Button onClick={save}>Save Settings</Button>
       </div>

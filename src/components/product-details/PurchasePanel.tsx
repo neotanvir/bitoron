@@ -11,6 +11,7 @@ import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
+import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
 import { MIN_QUANTITY } from "@/lib/productDetail";
 import type { ProductDetail } from "@/lib/productDetail";
 
@@ -36,6 +37,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const { addItem, openCart } = useCart();
   const { isWishlisted, toggle: toggleWishlist } = useWishlist();
   const wishlisted = isWishlisted(product.id);
+  const canSeeResellerInfo = useCanSeeResellerInfo();
 
   // Derive a deterministic coupon code per product (presentational only).
   const couponCode = useMemo(
@@ -92,11 +94,13 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         description="Use this code at checkout for a special discount"
       />
 
-      <ResellerProfitCard
-        unitProfit={product.profit}
-        price={product.price}
-        quantity={quantity}
-      />
+      {canSeeResellerInfo && (
+        <ResellerProfitCard
+          unitProfit={product.profit}
+          price={product.price}
+          quantity={quantity}
+        />
+      )}
 
       <ProductActions
         inStock={product.inStock}
@@ -107,7 +111,8 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         share={{
           url: productUrl,
           name: product.name,
-          caption: product.content.reseller.facebookCaption,
+          // Only resellers/admins get the marketing caption pre-filled.
+          caption: canSeeResellerInfo ? product.content.reseller.facebookCaption : undefined,
         }}
       />
     </div>

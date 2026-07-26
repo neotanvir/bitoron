@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Banknote } from "lucide-react";
 import ProductImage from "@/components/ui/ProductImage";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import ProductPriceBlock from "@/components/home/product-card/ProductPriceBlock";
@@ -85,12 +84,6 @@ export default function ProductCard({
             {stock.label}
           </span>
         )}
-
-        {/* COD badge */}
-        <span className="card-badge-in pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-success-600 shadow-sm backdrop-blur">
-          <Banknote className="size-3" aria-hidden="true" />
-          COD
-        </span>
 
         {/* Wishlist stays interactive above the pass-through wrapper and the link. */}
         {showWishlist && (

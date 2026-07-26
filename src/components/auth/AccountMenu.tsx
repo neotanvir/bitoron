@@ -22,19 +22,22 @@ export default function AccountMenu() {
     const dashboardHref = getDashboardHref(user.role, user.email);
 
     return (
-      <div className="flex items-center gap-2">
+      // `min-w-` reserves the same horizontal footprint as the guest/Login
+      // state so the auth-driven reflow (Login → Dashboard+name+logout) does
+      // not push the adjacent search bar during hydration (CLS fix).
+      <div className="flex min-w-[112px] items-center justify-end gap-2">
         <Link
           href={dashboardHref}
           className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 transition-colors hover:bg-primary-100"
         >
           <LayoutDashboard className="size-3.5" aria-hidden="true" />
-          Dashboard
+          <span className="hidden lg:inline">Dashboard</span>
         </Link>
         <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left">
           <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">
             <User className="size-4" aria-hidden="true" />
           </span>
-          <span className="hidden leading-tight sm:block">
+          <span className="hidden leading-tight lg:block">
             <span className="block text-[11px] text-ink-400">Signed in</span>
             <span className="block text-xs font-semibold text-ink-800">Hi, {firstName}</span>
           </span>
@@ -43,7 +46,7 @@ export default function AccountMenu() {
           type="button"
           onClick={() => logout()}
           aria-label="Log out"
-          className="flex size-8 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
         >
           <LogOut className="size-4" aria-hidden="true" />
         </button>
@@ -52,17 +55,21 @@ export default function AccountMenu() {
   }
 
   return (
-    <Link
-      href="/login"
-      className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-gray-50"
-    >
-      <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">
-        <User className="size-4" aria-hidden="true" />
-      </span>
-      <span className="hidden leading-tight sm:block">
-        <span className="block text-[11px] text-ink-400">Login / Register</span>
-        <span className="block text-xs font-semibold text-ink-800">My Account</span>
-      </span>
-    </Link>
+    // Same `min-w-[112px]` as the authenticated branch keeps the header width
+    // stable across the guest → authenticated transition (CLS fix).
+    <div className="flex min-w-[112px] items-center justify-end">
+      <Link
+        href="/login"
+        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-gray-50"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-600">
+          <User className="size-4" aria-hidden="true" />
+        </span>
+        <span className="hidden leading-tight sm:block">
+          <span className="block text-[11px] text-ink-400">Login / Register</span>
+          <span className="block text-xs font-semibold text-ink-800">My Account</span>
+        </span>
+      </Link>
+    </div>
   );
 }

@@ -92,7 +92,7 @@ export default function HeroCarousel({ banners, slides = [], intervalMs = 6000 }
       aria-label="Promotional offers"
     >
       <div
-        className="relative aspect-[16/9] w-full sm:aspect-[21/9]"
+        className="relative aspect-[16/9] w-full min-h-[220px] sm:aspect-[21/9] sm:min-h-[300px]"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
