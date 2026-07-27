@@ -3,27 +3,28 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { getRoleDashboard } from "@/lib/auth";
 
 interface GuestOnlyProps {
   children: ReactNode;
-  /** Where to send already-authenticated users. Defaults to the home page. */
+  /** Where to send already-authenticated users. Defaults to the home page or role dashboard. */
   redirectTo?: string;
 }
 
 /**
  * Renders its children only for guests. Authenticated users are redirected to
- * `redirectTo` (e.g. the checkout they came from). Children render optimistically
- * while the session loads so guests never see a blank flash.
+ * `redirectTo` or their role-specific dashboard.
  */
 export default function GuestOnly({ children, redirectTo = "/" }: GuestOnlyProps) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (status === "authenticated") {
-      router.replace(redirectTo);
+      const destination = redirectTo && redirectTo !== "/" ? redirectTo : getRoleDashboard(user?.role);
+      router.replace(destination);
     }
-  }, [status, redirectTo, router]);
+  }, [status, redirectTo, user, router]);
 
   if (status === "authenticated") {
     return null;

@@ -1,25 +1,26 @@
-// Bitoron.bd — Prisma schema DRAFT.
+// Bitoron.bd — Prisma schema for Production Architecture.
 //
-// This mirrors the TypeScript domain models in `src/lib/database/`. It is a
-// design artifact only: no database is provisioned, no client is generated, and
-// no migrations have been run yet (see docs/database/decisions.md). Money is
-// stored as Decimal(12,2); ids are cuids; every model carries timestamps unless
-// it is an immutable ledger/join row.
+// Money is stored as Decimal(12,2); ids are cuids; models carry soft delete
+// (deletedAt) and audit fields (createdBy, updatedBy, approvedBy) where required.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  // Postgres is the target (see decisions doc). DATABASE_URL is intentionally
-  // not set yet — this schema is not connected to a live database.
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ---------------------------------------------------------------------------
 // Enums
 // ---------------------------------------------------------------------------
+
+enum UserRoleType {
+  CUSTOMER
+  RESELLER
+  ADMIN
+  STAFF
+}
 
 enum UserStatus {
   ACTIVE
@@ -47,13 +48,22 @@ enum CartStatus {
 
 enum OrderStatus {
   PENDING
-  CONFIRMED
+  HOLD_APPLIED
   PROCESSING
   SHIPPED
   DELIVERED
   CANCELLED
   RETURNED
   REFUNDED
+  CLOSED
+}
+
+enum OrderFinancialStatus {
+  PENDING
+  HELD
+  SETTLED
+  OUTSTANDING_DUE
+  CANCELLED
 }
 
 enum PaymentStatus {
@@ -86,23 +96,42 @@ enum ResellerStatus {
   REJECTED
 }
 
-enum CommissionStatus {
-  PENDING
-  APPROVED
-  PAID
-  CANCELLED
-}
-
 enum WalletTransactionType {
-  CREDIT
-  DEBIT
+  deposit
+  hold
+  release
+  refund
+  withdrawal
+  adjustment
+  delivery_deduction
+  deposit_refund
+  delivery_cost_deduction
 }
 
-enum WalletTransactionReason {
-  COMMISSION
-  WITHDRAWAL
-  ADJUSTMENT
-  REFUND
+enum LedgerTransactionType {
+  deposit
+  hold
+  release
+  refund
+  withdrawal
+  adjustment
+  delivery_deduction
+  deposit_refund
+  delivery_cost_deduction
+}
+
+enum DepositRequestStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+enum WithdrawalRequestStatus {
+  Pending
+  Processing
+  Approved
+  Rejected
+  Paid
 }
 
 enum WithdrawalStatus {
@@ -126,10 +155,15 @@ enum ReviewStatus {
 }
 
 enum NotificationType {
+  WALLET_CREDITED
+  DEPOSIT_APPROVED
+  ORDER_APPROVED
+  ORDER_SHIPPED
+  ORDER_DELIVERED
+  WITHDRAWAL_PAID
+  OUTSTANDING_DUE_CREATED
   ORDER_UPDATE
   PAYMENT
-  COMMISSION
-  PROMOTION
   SYSTEM
 }
 
@@ -139,9 +173,9 @@ enum NotificationType {
 
 model User {
   id              String     @id @default(cuid())
-  email           String     @unique
+  email           String?    @unique
   emailVerifiedAt DateTime?
-  phone           String?    @unique
+  phone           String     @unique
   name            String
   passwordHash    String?
   avatarUrl       String?
@@ -149,16 +183,55 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  roles         UserRole[]
-  addresses     Address[]
-  carts         Cart[]
-  orders        Order[]
-  reviews       Review[]
-  wishlist      Wishlist[]
-  notifications Notification[]
-  reseller      Reseller?
+  roles            UserRole[]
+  addresses        Address[]
+  carts            Cart[]
+  orders           Order[]
+  reviews          Review[]
+  wishlist         Wishlist[]
+  notifications    Notification[]
+  reseller         Reseller?
+  depositRequests  DepositRequest[]
+  accounts         Account[]
+  sessions         Session[]
 
   @@index([status])
+  @@index([phone])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
 }
 
 model Role {
@@ -210,27 +283,29 @@ model RolePermission {
 // ---------------------------------------------------------------------------
 
 model Brand {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   name        String
-  slug        String   @unique
+  slug        String    @unique
   logoUrl     String?
   description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   products Product[]
 }
 
 model Category {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   name        String
-  slug        String   @unique
+  slug        String    @unique
   parentId    String?
   description String?
   imageUrl    String?
-  position    Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  position    Int       @default(0)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
   children Category[] @relation("CategoryTree")
@@ -253,6 +328,9 @@ model Product {
   ratingAverage  Float         @default(0)
   ratingCount    Int           @default(0)
   publishedAt    DateTime?
+  deletedAt      DateTime?
+  createdBy      String?
+  updatedBy      String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -266,6 +344,7 @@ model Product {
   @@index([categoryId])
   @@index([brandId])
   @@index([status])
+  @@index([deletedAt])
 }
 
 model ProductImage {
@@ -294,9 +373,9 @@ model ProductVariant {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory Inventory?
-  cartItems CartItem[]
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  Inventory?
+  cartItems  CartItem[]
   orderItems OrderItem[]
 
   @@index([productId])
@@ -316,7 +395,7 @@ model Inventory {
 }
 
 // ---------------------------------------------------------------------------
-// Commerce
+// Commerce & Order Lifecycle
 // ---------------------------------------------------------------------------
 
 model Address {
@@ -335,9 +414,9 @@ model Address {
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
-  user                 User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  shippingForOrders    Order[] @relation("OrderShippingAddress")
-  billingForOrders     Order[] @relation("OrderBillingAddress")
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shippingForOrders Order[] @relation("OrderShippingAddress")
+  billingForOrders  Order[] @relation("OrderBillingAddress")
 
   @@index([userId])
 }
@@ -374,37 +453,48 @@ model CartItem {
 }
 
 model Order {
-  id                String      @id @default(cuid())
-  orderNumber       String      @unique
+  id                String               @id @default(cuid())
+  orderNumber       String               @unique
   userId            String
   resellerId        String?
-  status            OrderStatus @default(PENDING)
-  currency          String      @default("BDT")
-  subtotal          Decimal     @db.Decimal(12, 2)
-  discountTotal     Decimal     @db.Decimal(12, 2)
-  shippingTotal     Decimal     @db.Decimal(12, 2)
-  taxTotal          Decimal     @db.Decimal(12, 2)
-  grandTotal        Decimal     @db.Decimal(12, 2)
-  totalProfit       Decimal     @db.Decimal(12, 2)
+  status            OrderStatus          @default(PENDING)
+  financialStatus   OrderFinancialStatus @default(HELD)
+  currency          String               @default("BDT")
+  subtotal          Decimal              @db.Decimal(12, 2)
+  discountTotal     Decimal              @db.Decimal(12, 2)
+  shippingTotal     Decimal              @db.Decimal(12, 2)
+  taxTotal          Decimal              @db.Decimal(12, 2)
+  grandTotal        Decimal              @db.Decimal(12, 2)
   couponId          String?
   shippingAddressId String
   billingAddressId  String?
-  placedAt          DateTime    @default(now())
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  placedAt          DateTime             @default(now())
+  securityDeposit   Decimal              @default(0) @db.Decimal(12, 2)
+  deliveryCost      Decimal              @default(0) @db.Decimal(12, 2)
+  depositRefund     Decimal              @default(0) @db.Decimal(12, 2)
+  settledAt         DateTime?
+  settledBy         String?
+  createdBy         String?
+  updatedBy         String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
-  user            User         @relation(fields: [userId], references: [id])
-  reseller        Reseller?    @relation(fields: [resellerId], references: [id], onDelete: SetNull)
-  coupon          Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  shippingAddress Address      @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
-  billingAddress  Address?     @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
-  items           OrderItem[]
-  payments        Payment[]
-  commissions     Commission[]
+  user              User               @relation(fields: [userId], references: [id])
+  reseller          Reseller?          @relation(fields: [resellerId], references: [id], onDelete: SetNull)
+  coupon            Coupon?            @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  shippingAddress   Address            @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
+  billingAddress    Address?           @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
+  items             OrderItem[]
+  payments          Payment[]
+  timeline          OrderTimeline[]
+  notes             OrderNote[]
+  courierTrackings  CourierTracking[]
+  settlementRecord  SettlementRecord?
 
   @@index([userId])
   @@index([resellerId])
   @@index([status])
+  @@index([financialStatus])
 }
 
 model OrderItem {
@@ -418,7 +508,6 @@ model OrderItem {
   unitCost       Decimal  @db.Decimal(12, 2)
   quantity       Int
   lineTotal      Decimal  @db.Decimal(12, 2)
-  resellerProfit Decimal  @db.Decimal(12, 2)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -427,6 +516,66 @@ model OrderItem {
   reviews Review[]
 
   @@index([orderId])
+}
+
+model OrderTimeline {
+  id              String               @id @default(cuid())
+  orderId         String
+  status          OrderStatus
+  financialStatus OrderFinancialStatus
+  title           String
+  description     String?
+  createdBy       String?
+  createdAt       DateTime             @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model OrderNote {
+  id        String   @id @default(cuid())
+  orderId   String
+  note      String
+  isPrivate Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model CourierTracking {
+  id             String   @id @default(cuid())
+  orderId        String
+  courierName    String
+  trackingNumber String
+  status         String
+  location       String?
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([trackingNumber])
+}
+
+model SettlementRecord {
+  id                    String   @id @default(cuid())
+  orderId               String   @unique
+  resellerId            String
+  securityDeposit       Decimal  @db.Decimal(12, 2)
+  deliveryCost          Decimal  @db.Decimal(12, 2)
+  depositRefund         Decimal  @db.Decimal(12, 2)
+  outstandingDueIncurred Decimal @default(0) @db.Decimal(12, 2)
+  settledAt             DateTime @default(now())
+  settledBy             String
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([resellerId])
 }
 
 model Payment {
@@ -449,95 +598,138 @@ model Payment {
 }
 
 model Coupon {
-  id          String     @id @default(cuid())
-  code        String     @unique
-  type        CouponType
-  value       Decimal    @db.Decimal(12, 2)
-  minSubtotal Decimal?   @db.Decimal(12, 2)
-  maxDiscount Decimal?   @db.Decimal(12, 2)
-  usageLimit  Int?
-  usageCount  Int        @default(0)
+  id           String     @id @default(cuid())
+  code         String     @unique
+  type         CouponType
+  value        Decimal    @db.Decimal(12, 2)
+  minSubtotal  Decimal?   @db.Decimal(12, 2)
+  maxDiscount  Decimal?   @db.Decimal(12, 2)
+  usageLimit   Int?
+  usageCount   Int        @default(0)
   perUserLimit Int?
-  startsAt    DateTime?
-  expiresAt   DateTime?
-  isActive    Boolean    @default(true)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  startsAt     DateTime?
+  expiresAt    DateTime?
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   orders Order[]
 }
 
 // ---------------------------------------------------------------------------
-// Reseller, commission & wallet
+// Reseller, Manual Deposits, Wallet & Ledger
 // ---------------------------------------------------------------------------
 
 model Reseller {
-  id             String         @id @default(cuid())
-  userId         String         @unique
-  storeName      String?
-  storeSlug      String?        @unique
-  status         ResellerStatus @default(PENDING)
-  commissionRate Float          @default(0)
-  approvedAt     DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id              String         @id @default(cuid())
+  userId          String         @unique
+  storeName       String?
+  storeSlug       String?        @unique
+  status          ResellerStatus @default(PENDING)
+  referralNumber  String?        @unique
+  dateOfBirth     DateTime?
+  gender          String?
+  district        String?
+  address         String?
+  whatsappNumber  String?
+  facebookProfile String?
+  approvedAt      DateTime?
+  approvedBy      String?
+  deletedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   wallet      Wallet?
   orders      Order[]
-  commissions Commission[]
   withdrawals Withdrawal[]
 
   @@index([status])
+  @@index([referralNumber])
+  @@index([deletedAt])
 }
 
-model Commission {
-  id         String           @id @default(cuid())
-  resellerId String
-  orderId    String
-  amount     Decimal          @db.Decimal(12, 2)
-  rate       Float
-  status     CommissionStatus @default(PENDING)
-  approvedAt DateTime?
-  paidAt     DateTime?
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+model DepositRequest {
+  id            String               @id @default(cuid())
+  walletId      String
+  userId        String
+  amount        Decimal              @db.Decimal(12, 2)
+  paymentMethod String
+  transactionId String               @unique
+  status        DepositRequestStatus @default(Pending)
+  submittedAt   DateTime             @default(now())
+  processedAt   DateTime?
+  processedBy   String?
+  remarks       String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
-  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Cascade)
-  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
-  @@index([resellerId])
-  @@index([orderId])
+  @@index([walletId])
+  @@index([userId])
   @@index([status])
+  @@index([transactionId])
 }
 
 model Wallet {
-  id             String   @id @default(cuid())
-  resellerId     String   @unique
-  balance        Decimal  @default(0) @db.Decimal(12, 2)
-  pendingBalance Decimal  @default(0) @db.Decimal(12, 2)
-  currency       String   @default("BDT")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  resellerId       String?  @unique
+  totalBalance     Decimal  @default(0) @db.Decimal(12, 2)
+  heldBalance      Decimal  @default(0) @db.Decimal(12, 2)
+  availableBalance Decimal  @default(0) @db.Decimal(12, 2)
+  outstandingDue   Decimal  @default(0) @db.Decimal(12, 2)
+  currency         String   @default("BDT")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  reseller     Reseller            @relation(fields: [resellerId], references: [id], onDelete: Cascade)
-  transactions WalletTransaction[]
+  reseller           Reseller?           @relation(fields: [resellerId], references: [id], onDelete: Cascade)
+  transactions       WalletTransaction[]
+  depositRequests    DepositRequest[]
+  withdrawalRequests WithdrawalRequest[]
 }
 
 model WalletTransaction {
-  id           String                  @id @default(cuid())
-  walletId     String
-  type         WalletTransactionType
-  reason       WalletTransactionReason
-  amount       Decimal                 @db.Decimal(12, 2)
-  balanceAfter Decimal                 @db.Decimal(12, 2)
-  referenceId  String?
-  description  String?
-  createdAt    DateTime                @default(now())
+  id            String                @id @default(cuid())
+  walletId      String
+  orderId       String?
+  type          WalletTransactionType
+  amount        Decimal               @db.Decimal(12, 2)
+  balanceBefore Decimal               @default(0) @db.Decimal(12, 2)
+  balanceAfter  Decimal               @db.Decimal(12, 2)
+  reference     String?
+  referenceId   String?
+  remarks       String?
+  description   String?
+  createdBy     String?
+  createdAt     DateTime              @default(now())
 
   wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
   @@index([walletId])
+  @@index([orderId])
+}
+
+model WithdrawalRequest {
+  id            String                  @id @default(cuid())
+  walletId      String
+  amount        Decimal                 @db.Decimal(12, 2)
+  paymentMethod String
+  accountNumber String
+  status        WithdrawalRequestStatus @default(Pending)
+  requestedAt   DateTime                @default(now())
+  processedAt   DateTime?
+  processedBy   String?
+  remarks       String?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId])
+  @@index([status])
 }
 
 model Withdrawal {
@@ -550,6 +742,7 @@ model Withdrawal {
   destination Json
   requestedAt DateTime         @default(now())
   processedAt DateTime?
+  processedBy String?
   note        String?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
@@ -561,7 +754,7 @@ model Withdrawal {
 }
 
 // ---------------------------------------------------------------------------
-// Engagement
+// Engagement & Notifications
 // ---------------------------------------------------------------------------
 
 model Review {
@@ -612,4 +805,19 @@ model Notification {
 
   @@index([userId])
   @@index([userId, readAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  action      String
+  targetType  String
+  targetId    String
+  ipAddress   String?
+  remarks     String?
+  createdAt   DateTime @default(now())
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@index([action])
 }

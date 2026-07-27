@@ -119,20 +119,22 @@ export interface AdminReseller {
   email: string;
   phone: string;
   status: ResellerStatus;
-  /** Unique referral/share code the reseller promotes. */
-  referralCode: string;
-  commissionType: CommissionType;
-  /** Percentage (0–100) when type is PERCENTAGE, or a fixed BDT amount when FIXED. */
-  commissionValue: number;
-  /** Withdrawable earnings wallet balance, BDT. */
+  /** Unique permanent referral number assigned on approval (e.g. BTR-100001). */
+  referralNumber?: string | null;
+  referralCode?: string;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  district?: string | null;
+  address?: string | null;
+  whatsappNumber?: string | null;
+  facebookProfile?: string | null;
+  commissionType?: CommissionType;
+  commissionValue?: number;
   walletBalance: number;
-  /** Held pending order delivery, BDT. */
   pendingBalance?: number;
-  /** Lifetime sales total, BDT. */
+  outstandingDue?: number;
   totalSales: number;
-  /** Lifetime commission earned, BDT. */
-  totalEarnings: number;
-  /** Lifetime amount withdrawn, BDT. */
+  totalEarnings?: number;
   totalWithdrawn: number;
   createdAt: string;
   updatedAt: string;
@@ -143,13 +145,21 @@ export interface ResellerInput {
   email: string;
   phone: string;
   status: ResellerStatus;
-  referralCode: string;
-  commissionType: CommissionType;
-  commissionValue: number;
+  referralNumber?: string | null;
+  referralCode?: string;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  district?: string | null;
+  address?: string | null;
+  whatsappNumber?: string | null;
+  facebookProfile?: string | null;
+  commissionType?: CommissionType;
+  commissionValue?: number;
   walletBalance: number;
   pendingBalance?: number;
+  outstandingDue?: number;
   totalSales: number;
-  totalEarnings: number;
+  totalEarnings?: number;
   totalWithdrawn: number;
 }
 
@@ -179,13 +189,15 @@ export type OrderPaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED";
 export type AdminOrderStatus =
   | "PENDING"
   | "CONFIRMED"
+  | "HOLD_APPLIED"
   | "PROCESSING"
   | "PACKED"
   | "SHIPPED"
   | "DELIVERED"
   | "CANCELLED"
   | "RETURNED"
-  | "REFUNDED";
+  | "REFUNDED"
+  | "CLOSED";
 
 export interface AdminOrderItem {
   id: string;
@@ -224,6 +236,8 @@ export interface AdminOrder {
   resellerId?: string | null;
   /** Snapshot of the reseller's name at order time (survives reseller edits). */
   resellerName?: string | null;
+  /** Snapshot of the referral number used (survives reseller edits). */
+  referralNumber?: string | null;
   /** Snapshot of the referral code used (survives reseller edits). */
   referralCode?: string | null;
   createdAt: string;
@@ -245,6 +259,7 @@ export interface OrderInput {
   notes: string;
   resellerId?: string | null;
   resellerName?: string | null;
+  referralNumber?: string | null;
   referralCode?: string | null;
 }
 

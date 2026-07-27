@@ -99,10 +99,12 @@ export function createMockAuthClient(storage: SessionStorage): AuthClient {
       const email = credentials.email.toLowerCase().trim();
       const registry = loadRegistry();
       const registered = registry[email];
+      const role: User["role"] = (registered as unknown as { role?: User["role"] })?.role ?? (email.includes("admin") ? "ADMIN" : email.includes("reseller") ? "RESELLER" : "CUSTOMER");
       const user: User = {
         id: registered?.id ?? generateId("usr"),
         name: registered?.name ?? deriveName(email),
         email,
+        role,
         phone: registered?.phone,
         emailVerified: registered?.emailVerified ?? true,
       };

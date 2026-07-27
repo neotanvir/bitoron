@@ -10,6 +10,7 @@ import RememberMeCheckbox from "@/components/auth/RememberMeCheckbox";
 import SocialLoginButtons from "@/components/auth/SocialLoginButtons";
 import TextField from "@/components/ui/TextField";
 import {
+  getRoleDashboard,
   hasNoErrors,
   validateLogin,
   withRedirect,
@@ -52,7 +53,8 @@ export default function LoginForm({ redirectTo }: LoginFormProps) {
       setFormError(result.error);
       return;
     }
-    router.replace(redirectTo);
+    const destination = redirectTo && redirectTo !== "/" ? redirectTo : getRoleDashboard(result.session?.user.role);
+    router.replace(destination);
   }
 
   return (

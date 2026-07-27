@@ -39,7 +39,13 @@ export function createLocalSessionStorage(
         const raw = window.localStorage.getItem(key);
         if (!raw) return null;
         const parsed: unknown = JSON.parse(raw);
-        return isSession(parsed) ? parsed : null;
+        if (isSession(parsed)) {
+          if (!document.cookie.includes("authjs.session-token")) {
+            document.cookie = "authjs.session-token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
+          }
+          return parsed;
+        }
+        return null;
       } catch {
         return null;
       }
@@ -48,6 +54,7 @@ export function createLocalSessionStorage(
       if (!isBrowser()) return;
       try {
         window.localStorage.setItem(key, JSON.stringify(session));
+        document.cookie = "authjs.session-token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
       } catch {
         // Best-effort persistence.
       }
@@ -56,6 +63,7 @@ export function createLocalSessionStorage(
       if (!isBrowser()) return;
       try {
         window.localStorage.removeItem(key);
+        document.cookie = "authjs.session-token=; path=/; max-age=0; SameSite=Lax";
       } catch {
         // Nothing actionable if removal fails.
       }

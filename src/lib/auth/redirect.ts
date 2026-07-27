@@ -25,3 +25,10 @@ export function withRedirect(path: string, destination: string): string {
   const safe = sanitizeRedirect(destination);
   return safe === "/" ? path : `${path}?${REDIRECT_PARAM}=${encodeURIComponent(safe)}`;
 }
+
+/** Resolves default dashboard route based on user role when no explicit redirect is provided. */
+export function getRoleDashboard(role?: string | null): string {
+  if (role === "ADMIN") return "/admin";
+  if (role === "RESELLER") return "/reseller";
+  return "/";
+}

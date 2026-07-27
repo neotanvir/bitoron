@@ -22,6 +22,7 @@ import {
   type Session,
   type User,
 } from "@/lib/auth";
+import { setSessionCookieAction, clearSessionCookieAction } from "@/lib/actions/sessionActions";
 
 interface AuthContextValue {
   user: User | null;
@@ -57,7 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (credentials: LoginCredentials) => {
       const result = await client.login(credentials);
-      if (result.ok && result.session) setSession(result.session);
+      if (result.ok && result.session) {
+        await setSessionCookieAction();
+        setSession(result.session);
+      }
       return result;
     },
     [client],
@@ -66,7 +70,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (input: RegisterInput) => {
       const result = await client.register(input);
-      if (result.ok && result.session) setSession(result.session);
+      if (result.ok && result.session) {
+        await setSessionCookieAction();
+        setSession(result.session);
+      }
       return result;
     },
     [client],
@@ -74,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await client.logout();
+    await clearSessionCookieAction();
     setSession(null);
   }, [client]);
 

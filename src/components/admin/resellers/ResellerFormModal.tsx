@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Modal from "@/components/admin/Modal";
-import Button from "@/components/ui/Button";
 import { TextField, SelectField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
 import { useAdminService } from "@/lib/admin/store";
@@ -36,12 +35,13 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
       email: reseller.email,
       phone: reseller.phone,
       status: reseller.status,
-      referralCode: reseller.referralCode,
-      commissionType: reseller.commissionType,
-      commissionValue: reseller.commissionValue,
+      referralNumber: reseller.referralNumber ?? reseller.referralCode ?? "",
+      referralCode: reseller.referralCode ?? reseller.referralNumber ?? "",
+      commissionType: reseller.commissionType ?? "PERCENTAGE",
+      commissionValue: reseller.commissionValue ?? 0,
       walletBalance: reseller.walletBalance,
       totalSales: reseller.totalSales,
-      totalEarnings: reseller.totalEarnings,
+      totalEarnings: reseller.totalEarnings ?? 0,
       totalWithdrawn: reseller.totalWithdrawn,
     };
   }
@@ -50,9 +50,10 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
     email: "",
     phone: "",
     status: "PENDING",
+    referralNumber: "",
     referralCode: "",
     commissionType: "PERCENTAGE",
-    commissionValue: 10,
+    commissionValue: 0,
     walletBalance: 0,
     totalSales: 0,
     totalEarnings: 0,
@@ -84,23 +85,24 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
       setError("Phone number is required.");
       return;
     }
-    if (!draft.referralCode.trim()) {
-      setError("Referral code is required.");
-      return;
-    }
     setError(null);
 
     const input: ResellerInput = {
       ...draft,
-      commissionValue: Math.max(0, toNumber(String(draft.commissionValue))),
+      referralNumber: draft.referralNumber || draft.referralCode || "",
+      referralCode: draft.referralCode || draft.referralNumber || "",
+      commissionValue: Math.max(0, toNumber(String(draft.commissionValue ?? 0))),
       walletBalance: Math.max(0, toNumber(String(draft.walletBalance))),
       totalSales: Math.max(0, toNumber(String(draft.totalSales))),
-      totalEarnings: Math.max(0, toNumber(String(draft.totalEarnings))),
+      totalEarnings: Math.max(0, toNumber(String(draft.totalEarnings ?? 0))),
       totalWithdrawn: Math.max(0, toNumber(String(draft.totalWithdrawn))),
     };
 
-    if (reseller) service.resellers.update(reseller.id, input);
-    else service.resellers.create(input);
+    if (reseller) {
+      service.resellers.update(reseller.id, input);
+    } else {
+      service.resellers.create(input);
+    }
     onClose();
   }
 
@@ -110,22 +112,19 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
       onClose={onClose}
       size="lg"
       title={reseller ? `Edit ${reseller.fullName}` : "Create reseller"}
-      description="Set the reseller profile, commission, and wallet."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={save}>{reseller ? "Save reseller" : "Create reseller"}</Button>
-        </>
-      }
     >
-      <div className="flex flex-col gap-6">
-        {error && (
-          <p role="alert" className="rounded-lg bg-accent-500/10 px-3 py-2 text-sm font-medium text-accent-500">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="flex flex-col gap-5 p-6"
+      >
+        {error ? (
+          <div className="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-700" role="alert">
             {error}
-          </p>
-        )}
+          </div>
+        ) : null}
 
         <section className="grid gap-4 sm:grid-cols-2">
           <TextField
@@ -133,10 +132,9 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
             required
             value={draft.fullName}
             onChange={(fullName) => patch({ fullName })}
-            autoFocus
           />
           <TextField
-            label="Phone"
+            label="Phone number"
             required
             type="tel"
             value={draft.phone}
@@ -149,11 +147,10 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
             onChange={(email) => patch({ email })}
           />
           <TextField
-            label="Referral code"
-            required
+            label="Referral number"
             mono
-            value={draft.referralCode}
-            onChange={(referralCode) => patch({ referralCode })}
+            value={draft.referralNumber ?? draft.referralCode ?? ""}
+            onChange={(val) => patch({ referralNumber: val, referralCode: val })}
           />
           <SelectField
             label="Status"
@@ -166,7 +163,7 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
         <section className="grid gap-4 sm:grid-cols-2">
           <SelectField
             label="Commission type"
-            value={draft.commissionType}
+            value={draft.commissionType ?? "PERCENTAGE"}
             onChange={(value) => patch({ commissionType: value as CommissionType })}
             options={COMMISSION_TYPE_OPTIONS}
           />
@@ -217,7 +214,7 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
             {formatTaka(Math.max(0, draft.walletBalance))}
           </span>
         </section>
-      </div>
+      </form>
     </Modal>
   );
 }

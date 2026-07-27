@@ -8,6 +8,7 @@ export interface Brand extends Timestamps {
   slug: string;
   logoUrl: string | null;
   description: string | null;
+  deletedAt?: Date | null;
 }
 
 /** Hierarchical product category (self-referencing tree via `parentId`). */
@@ -21,6 +22,7 @@ export interface Category extends Timestamps {
   imageUrl: string | null;
   /** Manual ordering among siblings. */
   position: number;
+  deletedAt?: Date | null;
 }
 
 export interface Product extends Timestamps {
@@ -30,19 +32,22 @@ export interface Product extends Timestamps {
   slug: string;
   description: string | null;
   brandId: ID | null;
-  /** Primary category (see decisions doc for the single-primary-category choice). */
+  /** Primary category. */
   categoryId: ID;
   status: ProductStatus;
-  /** Default customer-facing price; a variant may override it. */
+  /** Default customer-facing price. */
   price: Money;
   /** Original / "was" price for showing a discount, if any. */
   compareAtPrice: Money | null;
-  /** Platform/supplier cost — the basis for reseller profit (price − cost). */
+  /** Base cost. */
   cost: Money;
   /** Denormalized rating summary (0–5), recomputed from reviews. */
   ratingAverage: number;
   ratingCount: number;
   publishedAt: Date | null;
+  deletedAt?: Date | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
 }
 
 export interface ProductImage {
