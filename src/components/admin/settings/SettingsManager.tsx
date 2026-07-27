@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
+import { saveDeliveryConfig } from "@/lib/delivery";
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -43,7 +44,18 @@ export default function SettingsManager() {
   }
 
   function save() {
-    if (draft) service.settings.update(draft);
+    if (draft) {
+      service.settings.update(draft);
+      saveDeliveryConfig({
+        insideDhaka: { name: "Inside Dhaka City", ...draft.delivery.insideDhaka },
+        dhakaPeripheral: draft.delivery.dhakaPeripheral
+          ? { name: "Dhaka Surrounding Area", ...draft.delivery.dhakaPeripheral }
+          : { name: "Dhaka Surrounding Area (Savar, Keraniganj, Narayanganj)", charge: 100, eta: "2–3 days" },
+        outsideDhaka: { name: "Outside Dhaka", ...draft.delivery.outsideDhaka },
+        sameDayAvailable: draft.delivery.sameDayAvailable,
+        sameDayEta: draft.delivery.sameDayEta,
+      });
+    }
   }
 
   return (
@@ -143,57 +155,97 @@ export default function SettingsManager() {
 
       <Card title="Delivery configuration">
         <p className="mb-3 text-sm text-ink-500">
-          Set charges and estimated delivery times per zone. These show on every product page.
+          Set charges and estimated delivery times per zone. Checkout calculates delivery dynamically based on customer location.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            label="Inside Dhaka — charge (৳)"
+            label="Inside Dhaka City — charge (৳)"
             type="number"
             min={0}
-            value={String(draft.delivery.insideDhaka.charge)}
+            value={String(draft.delivery.insideDhaka?.charge ?? 60)}
             onChange={(v) =>
               patch({
                 delivery: {
                   ...draft.delivery,
-                  insideDhaka: { ...draft.delivery.insideDhaka, charge: Math.max(0, Number(v) || 0) },
+                  insideDhaka: { ...(draft.delivery.insideDhaka || { name: "Inside Dhaka City", eta: "1–2 days" }), charge: Math.max(0, Number(v) || 0) },
                 },
               })
             }
           />
           <TextField
-            label="Inside Dhaka — ETA"
-            value={draft.delivery.insideDhaka.eta}
+            label="Inside Dhaka City — ETA"
+            value={draft.delivery.insideDhaka?.eta ?? "1–2 days"}
             onChange={(v) =>
               patch({
                 delivery: {
                   ...draft.delivery,
-                  insideDhaka: { ...draft.delivery.insideDhaka, eta: v },
+                  insideDhaka: { ...(draft.delivery.insideDhaka || { name: "Inside Dhaka City", charge: 60 }), eta: v },
                 },
               })
             }
           />
+
+          <div className="sm:col-span-2">
+            <p className="rounded-xl border border-primary-100 bg-primary-50/50 p-3 text-xs text-ink-600">
+              <span className="font-semibold text-primary-900">Dhaka Surrounding Area currently includes:</span>
+              <br />
+              • Savar
+              <br />
+              • Keraniganj
+              <br />
+              • Narayanganj
+            </p>
+          </div>
+
+          <TextField
+            label="Dhaka Surrounding Area — charge (৳)"
+            type="number"
+            min={0}
+            value={String(draft.delivery.dhakaPeripheral?.charge ?? 100)}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  dhakaPeripheral: { ...(draft.delivery.dhakaPeripheral || { name: "Dhaka Surrounding Area", eta: "2–3 days" }), charge: Math.max(0, Number(v) || 0) },
+                },
+              })
+            }
+          />
+          <TextField
+            label="Dhaka Surrounding Area — ETA"
+            value={draft.delivery.dhakaPeripheral?.eta ?? "2–3 days"}
+            onChange={(v) =>
+              patch({
+                delivery: {
+                  ...draft.delivery,
+                  dhakaPeripheral: { ...(draft.delivery.dhakaPeripheral || { name: "Dhaka Surrounding Area", charge: 100 }), eta: v },
+                },
+              })
+            }
+          />
+
           <TextField
             label="Outside Dhaka — charge (৳)"
             type="number"
             min={0}
-            value={String(draft.delivery.outsideDhaka.charge)}
+            value={String(draft.delivery.outsideDhaka?.charge ?? 130)}
             onChange={(v) =>
               patch({
                 delivery: {
                   ...draft.delivery,
-                  outsideDhaka: { ...draft.delivery.outsideDhaka, charge: Math.max(0, Number(v) || 0) },
+                  outsideDhaka: { ...(draft.delivery.outsideDhaka || { name: "Outside Dhaka", eta: "3–5 days" }), charge: Math.max(0, Number(v) || 0) },
                 },
               })
             }
           />
           <TextField
             label="Outside Dhaka — ETA"
-            value={draft.delivery.outsideDhaka.eta}
+            value={draft.delivery.outsideDhaka?.eta ?? "3–5 days"}
             onChange={(v) =>
               patch({
                 delivery: {
                   ...draft.delivery,
-                  outsideDhaka: { ...draft.delivery.outsideDhaka, eta: v },
+                  outsideDhaka: { ...(draft.delivery.outsideDhaka || { name: "Outside Dhaka", charge: 130 }), eta: v },
                 },
               })
             }

@@ -3,6 +3,7 @@ import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
 import type { CartItem } from "@/lib/cart";
 import type { OrderSummaryTotals } from "@/lib/checkout";
+import ResellerOnly from "@/components/product-details/ResellerOnly";
 
 interface OrderSummaryProps {
   items: CartItem[];
@@ -58,13 +59,15 @@ export default function OrderSummary({ items, totals, deliveryLabel }: OrderSumm
           </div>
         )}
 
-        <div className="flex items-center justify-between rounded-xl bg-primary-50 px-3 py-2">
-          <dt className="flex items-center gap-1.5 font-semibold text-ink-800">
-            <Wallet className="size-4 text-primary-600" aria-hidden="true" />
-            Reseller profit
-          </dt>
-          <dd className="font-bold text-primary-700">{formatTaka(totals.totalProfit)}</dd>
-        </div>
+        <ResellerOnly>
+          <div className="flex items-center justify-between rounded-xl bg-primary-50 px-3 py-2">
+            <dt className="flex items-center gap-1.5 font-semibold text-ink-800">
+              <Wallet className="size-4 text-primary-600" aria-hidden="true" />
+              Reseller profit
+            </dt>
+            <dd className="font-bold text-primary-700">{formatTaka(totals.totalProfit)}</dd>
+          </div>
+        </ResellerOnly>
       </dl>
 
       <div className="flex items-center justify-between border-t border-gray-100 pt-4">

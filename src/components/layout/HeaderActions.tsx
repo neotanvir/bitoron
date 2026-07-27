@@ -39,10 +39,12 @@ function IconLink({ href, label, count, icon: Icon }: IconLinkProps) {
 export default function HeaderActions() {
   const { count } = useWishlist();
   return (
-    <div className="flex shrink-0 items-center gap-5">
+    <div className="flex w-full items-center gap-5">
       <IconLink href="/wishlist" label="Wishlist" count={count} icon={Heart} />
       <CartHeaderButton />
-      <AccountMenu />
+      <div className="ml-auto flex items-center justify-end">
+        <AccountMenu />
+      </div>
     </div>
   );
 }

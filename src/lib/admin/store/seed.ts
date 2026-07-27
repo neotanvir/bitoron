@@ -423,7 +423,8 @@ function seedSettings(): StoreSettings {
     maintenanceMode: false,
     delivery: {
       insideDhaka: { charge: 60, eta: "1–2 days" },
-      outsideDhaka: { charge: 120, eta: "2–5 days" },
+      dhakaPeripheral: { charge: 100, eta: "2–3 days" },
+      outsideDhaka: { charge: 130, eta: "3–5 days" },
       sameDayAvailable: true,
       sameDayEta: "Today (order before 12 PM)",
     },

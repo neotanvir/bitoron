@@ -410,6 +410,7 @@ export interface StoreSettings {
 /** Admin-managed delivery configuration per zone. */
 export interface DeliveryConfig {
   insideDhaka: DeliveryZone;
+  dhakaPeripheral: DeliveryZone;
   outsideDhaka: DeliveryZone;
   /** Whether same-day delivery is offered for eligible Dhaka areas. */
   sameDayAvailable: boolean;

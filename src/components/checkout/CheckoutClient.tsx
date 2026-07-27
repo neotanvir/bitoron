@@ -22,13 +22,15 @@ import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { checkoutResellerOptions } from "@/lib/orders/checkoutResellers";
 import { fromPlacedOrder } from "@/lib/orders";
 import {
+  calculateDeliveryCharge,
+  getStoredDeliveryConfig,
+} from "@/lib/delivery";
+import {
   applyCoupon,
   computeOrderTotals,
   couponDiscountFor,
   createOrder,
   createSessionOrderStorage,
-  deliveryMethods,
-  getDeliveryMethod,
   getPaymentMethod,
   paymentMethods,
   validateInformationStep,
@@ -83,10 +85,15 @@ export default function CheckoutClient() {
 
   const subtotal = totals.subtotal;
   const totalProfit = totals.totalProfit;
-  const deliveryMethod = getDeliveryMethod(form.deliveryMethodId);
+  const deliveryInfo = calculateDeliveryCharge(
+    form.address.district,
+    form.address.district ? form.address.city : undefined,
+    getStoredDeliveryConfig(),
+  );
+  const deliveryFee = deliveryInfo.charge;
   const paymentMethod = getPaymentMethod(form.paymentMethodId);
   const discount = couponDiscountFor(form.coupon, subtotal);
-  const orderTotals = computeOrderTotals(subtotal, totalProfit, deliveryMethod.fee, discount);
+  const orderTotals = computeOrderTotals(subtotal, totalProfit, deliveryFee, discount);
 
   const isLastStep = stepIndex === STEPS.length - 1;
 
@@ -212,7 +219,15 @@ export default function CheckoutClient() {
 
           {stepIndex === 1 && (
             <DeliveryMethodSelector
-              methods={deliveryMethods}
+              methods={[
+                {
+                  id: "standard",
+                  label: deliveryInfo.label,
+                  description: "Doorstep delivery to your address",
+                  fee: deliveryInfo.charge,
+                  etaDays: deliveryInfo.eta,
+                },
+              ]}
               selectedId={form.deliveryMethodId}
               onSelect={setDelivery}
             />
@@ -271,7 +286,7 @@ export default function CheckoutClient() {
           <OrderSummary
             items={items}
             totals={orderTotals}
-            deliveryLabel={deliveryMethod.label}
+            deliveryLabel={deliveryInfo.label}
           />
         </div>
         <div className="rounded-2xl border border-gray-100 bg-white p-5">

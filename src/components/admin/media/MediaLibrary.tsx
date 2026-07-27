@@ -12,8 +12,9 @@ import {
   X,
 } from "lucide-react";
 import Modal from "@/components/admin/Modal";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import Button from "@/components/ui/Button";
-import { useAdminService, useMedia } from "@/lib/admin/store";
+import { useAdminService, useAdminToast, useMedia } from "@/lib/admin/store";
 import type { MediaAsset } from "@/lib/admin/store";
 
 interface MediaLibraryProps {
@@ -40,12 +41,20 @@ interface MediaLibraryProps {
 export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
   const media = useMedia();
   const service = useAdminService();
+  const notify = useAdminToast();
 
   const [search, setSearch] = useState("");
   const [activeFolder, setActiveFolder] = useState(folder ?? "All");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<MediaAsset | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deletePending, setDeletePending] = useState<{
+    ids: string[];
+    title: string;
+    confirmLabel: string;
+    usageCount?: number;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const folders = useMemo(() => {
@@ -100,13 +109,44 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
   }
 
   function handleBulkDelete() {
-    service.media.remove(Array.from(selected));
-    clearSelection();
+    const count = selected.size;
+    setDeletePending({
+      ids: Array.from(selected),
+      title: count === 1 ? "Delete Image?" : `Delete ${count} Images?`,
+      confirmLabel: count === 1 ? "Delete Image" : `Delete ${count} Images`,
+    });
   }
 
   function handleDeleteOne(asset: MediaAsset) {
-    service.media.remove([asset.id]);
-    if (preview?.id === asset.id) setPreview(null);
+    setDeletePending({
+      ids: [asset.id],
+      title: "Delete Image?",
+      confirmLabel: "Delete Image",
+    });
+  }
+
+  async function confirmDelete() {
+    if (!deletePending || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const idsToDelete = deletePending.ids;
+      service.media.remove(idsToDelete);
+      notify(
+        idsToDelete.length === 1
+          ? "Image deleted successfully"
+          : `${idsToDelete.length} images deleted successfully`,
+        "success"
+      );
+      if (preview && idsToDelete.includes(preview.id)) {
+        setPreview(null);
+      }
+      clearSelection();
+    } catch {
+      notify("Failed to delete image", "info");
+    } finally {
+      setIsDeleting(false);
+      setDeletePending(null);
+    }
   }
 
   return (
@@ -306,6 +346,22 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
             <Image src={preview.url} alt={preview.name} fill unoptimized sizes="100%" className="object-contain" />
           </div>
         </Modal>
+      )}
+
+      {/* Delete confirmation modal */}
+      {deletePending && (
+        <ConfirmDialog
+          open={!!deletePending}
+          title={deletePending.title}
+          description={`This action cannot be undone.\n\nIf this image is being used on products, categories, banners or other content, those references may break.`}
+          confirmLabel={deletePending.confirmLabel}
+          cancelLabel="Cancel"
+          danger
+          loading={isDeleting}
+          usageCount={deletePending.usageCount}
+          onConfirm={confirmDelete}
+          onCancel={() => !isDeleting && setDeletePending(null)}
+        />
       )}
     </div>
   );

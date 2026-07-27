@@ -7,17 +7,23 @@ import Container from "@/components/ui/Container";
 import SectionHeading from "@/components/ui/SectionHeading";
 import ProductCard from "@/components/home/ProductCard";
 import { trendingProducts } from "@/data/home";
+import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
 import type { ProductFilter } from "@/lib/types";
 
-const filters: { id: ProductFilter; label: string }[] = [
+const allFilters: { id: ProductFilter; label: string }[] = [
   { id: "popular", label: "Popular" },
   { id: "best-profit", label: "Best Profit" },
   { id: "new-arrival", label: "New Arrival" },
 ];
 
 export default function TrendingProducts() {
+  const canSeeResellerInfo = useCanSeeResellerInfo();
   const [activeFilter, setActiveFilter] = useState<ProductFilter>("popular");
   const scrollerRef = useRef<HTMLUListElement>(null);
+
+  const filters = useMemo(() => {
+    return allFilters.filter((f) => f.id !== "best-profit" || canSeeResellerInfo);
+  }, [canSeeResellerInfo]);
 
   const products = useMemo(() => {
     const list = [...trendingProducts];

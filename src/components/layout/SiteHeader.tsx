@@ -14,9 +14,9 @@ export default function SiteHeader() {
           </div>
         </div>
 
-        <SearchBar className="order-3 flex-1 md:order-none md:max-w-2xl lg:max-w-3xl" />
+        <SearchBar className="order-3 min-w-0 flex-1 md:order-none" />
 
-        <div className="hidden md:block">
+        <div className="hidden md:flex md:w-auto md:shrink-0 md:justify-end lg:w-[460px] lg:flex-none">
           <HeaderActions />
         </div>
       </Container>

@@ -6,6 +6,8 @@ import { formatTaka } from "@/lib/format";
 import { CART_MAX_QUANTITY, CART_MIN_QUANTITY } from "@/lib/cart";
 import type { CartItem } from "@/lib/cart";
 
+import ResellerProfitPill from "@/components/ui/ResellerProfitPill";
+
 interface CartLineItemProps {
   item: CartItem;
   onQuantityChange: (quantity: number) => void;
@@ -68,9 +70,7 @@ export default function CartLineItem({
           </button>
         </div>
 
-        <p className="text-xs font-semibold text-success-600">
-          Profit {formatTaka(product.profit * quantity)}
-        </p>
+        <ResellerProfitPill profit={product.profit * quantity} className="mt-1" />
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-1">
           <QuantitySelector

@@ -1,4 +1,5 @@
 import { formatTaka } from "@/lib/format";
+import ResellerProfitPill from "@/components/ui/ResellerProfitPill";
 
 interface ProductPriceBlockProps {
   price: number;
@@ -27,10 +28,12 @@ export default function ProductPriceBlock({
           <span className="text-xs text-ink-400 line-through">{formatTaka(originalPrice)}</span>
         )}
       </div>
-      {showProfit && (
+      {showProfit ? (
         <span className="inline-flex w-fit items-center rounded-full bg-success-500/10 px-2 py-0.5 text-[11px] font-semibold text-success-600">
           Profit {formatTaka(profit)}
         </span>
+      ) : (
+        <ResellerProfitPill profit={profit} />
       )}
     </div>
   );

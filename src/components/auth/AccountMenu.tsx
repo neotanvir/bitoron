@@ -17,15 +17,24 @@ function getDashboardHref(userRole?: string, email?: string): string {
 export default function AccountMenu() {
   const { user, status, logout } = useAuth();
 
+  if (status === "loading") {
+    return (
+      <div className="flex items-center justify-end gap-2" aria-hidden="true">
+        <div className="h-7 w-20 animate-pulse rounded-full bg-gray-100" />
+        <div className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2">
+          <div className="size-8 animate-pulse rounded-full bg-gray-100" />
+          <div className="hidden h-6 w-16 animate-pulse rounded bg-gray-100 lg:block" />
+        </div>
+      </div>
+    );
+  }
+
   if (status === "authenticated" && user) {
     const firstName = user.name.split(" ")[0] || user.name;
     const dashboardHref = getDashboardHref(user.role, user.email);
 
     return (
-      // `min-w-` reserves the same horizontal footprint as the guest/Login
-      // state so the auth-driven reflow (Login → Dashboard+name+logout) does
-      // not push the adjacent search bar during hydration (CLS fix).
-      <div className="flex min-w-[112px] items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         <Link
           href={dashboardHref}
           className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 transition-colors hover:bg-primary-100"
@@ -55,9 +64,7 @@ export default function AccountMenu() {
   }
 
   return (
-    // Same `min-w-[112px]` as the authenticated branch keeps the header width
-    // stable across the guest → authenticated transition (CLS fix).
-    <div className="flex min-w-[112px] items-center justify-end">
+    <div className="flex items-center justify-end">
       <Link
         href="/login"
         className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-gray-50"
