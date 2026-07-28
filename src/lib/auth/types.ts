@@ -35,6 +35,19 @@ export interface RegisterInput {
   acceptTerms: boolean;
 }
 
+export interface ResellerRegisterInput {
+  fullName: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+  dateOfBirth: string;
+  gender: string;
+  district: string;
+  address: string;
+  whatsappNumber?: string;
+  facebookProfile?: string;
+}
+
 export interface ForgotPasswordInput {
   email: string;
 }

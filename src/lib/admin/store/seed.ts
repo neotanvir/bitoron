@@ -103,7 +103,7 @@ function seedUsers(): AdminUser[] {
   return mockCustomers.map((user) => ({
     id: user.id,
     name: user.name,
-    email: user.email,
+    email: user.email ?? "",
     phone: user.phone ?? "",
     status: user.status,
     role: "CUSTOMER",
@@ -444,30 +444,28 @@ interface ResellerSeed {
   email: string;
   phone: string;
   status: AdminReseller["status"];
-  referralCode: string;
-  commissionType: AdminReseller["commissionType"];
-  commissionValue: number;
+  referralNumber?: string | null;
+  referralCode?: string;
   walletBalance: number;
   totalSales: number;
-  totalEarnings: number;
   totalWithdrawn: number;
   createdDaysAgo: number;
 }
 
-/** Twelve resellers spanning all statuses, commission types, and value ranges. */
+/** Twelve resellers spanning all statuses. */
 const RESELLER_SEEDS: ResellerSeed[] = [
-  { id: "res_001", fullName: "Nusrat Jahan", email: "nusrat@example.com", phone: "01711-223344", status: "ACTIVE", referralCode: "NUSRAT10", commissionType: "PERCENTAGE", commissionValue: 12, walletBalance: 8450, totalSales: 184000, totalEarnings: 22100, totalWithdrawn: 13650, createdDaysAgo: 120 },
-  { id: "res_002", fullName: "Rakib Hasan", email: "rakib@example.com", phone: "01812-556677", status: "ACTIVE", referralCode: "RAKIB15", commissionType: "PERCENTAGE", commissionValue: 15, walletBalance: 12300, totalSales: 142000, totalEarnings: 21300, totalWithdrawn: 9000, createdDaysAgo: 95 },
-  { id: "res_003", fullName: "Tania Akter", email: "tania@example.com", phone: "01933-889900", status: "PENDING", referralCode: "TANIA20", commissionType: "PERCENTAGE", commissionValue: 10, walletBalance: 0, totalSales: 0, totalEarnings: 0, totalWithdrawn: 0, createdDaysAgo: 4 },
-  { id: "res_004", fullName: "Mehedi Arefin", email: "mehedi@example.com", phone: "01677-112233", status: "ACTIVE", referralCode: "MEHEDI-FIXED", commissionType: "FIXED", commissionValue: 80, walletBalance: 4320, totalSales: 96000, totalEarnings: 19200, totalWithdrawn: 14880, createdDaysAgo: 150 },
-  { id: "res_005", fullName: "Sumaiya Islam", email: "sumaiya@example.com", phone: "01522-445566", status: "SUSPENDED", referralCode: "SUMAIYA12", commissionType: "PERCENTAGE", commissionValue: 12, walletBalance: 2100, totalSales: 54000, totalEarnings: 6480, totalWithdrawn: 4380, createdDaysAgo: 200 },
-  { id: "res_006", fullName: "Arif Chowdhury", email: "arif@example.com", phone: "01789-778899", status: "ACTIVE", referralCode: "ARIF18", commissionType: "PERCENTAGE", commissionValue: 18, walletBalance: 15600, totalSales: 210000, totalEarnings: 37800, totalWithdrawn: 22200, createdDaysAgo: 75 },
-  { id: "res_007", fullName: "Farzana Haque", email: "farzana@example.com", phone: "01866-332211", status: "PENDING", referralCode: "FARZANA-FIXED", commissionType: "FIXED", commissionValue: 100, walletBalance: 0, totalSales: 0, totalEarnings: 0, totalWithdrawn: 0, createdDaysAgo: 2 },
-  { id: "res_008", fullName: "Sabbir Rahman", email: "sabbir@example.com", phone: "01955-667788", status: "ACTIVE", referralCode: "SABBIR10", commissionType: "PERCENTAGE", commissionValue: 10, walletBalance: 6780, totalSales: 128000, totalEarnings: 12800, totalWithdrawn: 6020, createdDaysAgo: 110 },
-  { id: "res_009", fullName: "Lamia Khan", email: "lamia@example.com", phone: "01611-998877", status: "SUSPENDED", referralCode: "LAMIA15", commissionType: "PERCENTAGE", commissionValue: 15, walletBalance: 980, totalSales: 32000, totalEarnings: 4800, totalWithdrawn: 3820, createdDaysAgo: 180 },
-  { id: "res_010", fullName: "Tanvir Ahmed", email: "tanvir@example.com", phone: "01744-551122", status: "ACTIVE", referralCode: "TANVIR20", commissionType: "PERCENTAGE", commissionValue: 20, walletBalance: 18900, totalSales: 245000, totalEarnings: 49000, totalWithdrawn: 30100, createdDaysAgo: 60 },
-  { id: "res_011", fullName: "Nadia Sultana", email: "nadia@example.com", phone: "01588-224466", status: "PENDING", referralCode: "NADIA-FIXED", commissionType: "FIXED", commissionValue: 60, walletBalance: 0, totalSales: 0, totalEarnings: 0, totalWithdrawn: 0, createdDaysAgo: 7 },
-  { id: "res_012", fullName: "Hasan Mahmud", email: "hasan@example.com", phone: "01899-335577", status: "ACTIVE", referralCode: "HASAN12", commissionType: "PERCENTAGE", commissionValue: 12, walletBalance: 7240, totalSales: 162000, totalEarnings: 19440, totalWithdrawn: 12200, createdDaysAgo: 90 },
+  { id: "res_001", fullName: "Nusrat Jahan", email: "nusrat@example.com", phone: "01711-223344", status: "ACTIVE", referralNumber: "BTR-100001", walletBalance: 8450, totalSales: 184000, totalWithdrawn: 13650, createdDaysAgo: 120 },
+  { id: "res_002", fullName: "Rakib Hasan", email: "rakib@example.com", phone: "01812-556677", status: "ACTIVE", referralNumber: "BTR-100002", walletBalance: 12300, totalSales: 142000, totalWithdrawn: 9000, createdDaysAgo: 95 },
+  { id: "res_003", fullName: "Tania Akter", email: "tania@example.com", phone: "01933-889900", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 4 },
+  { id: "res_004", fullName: "Mehedi Arefin", email: "mehedi@example.com", phone: "01677-112233", status: "ACTIVE", referralNumber: "BTR-100004", walletBalance: 4320, totalSales: 96000, totalWithdrawn: 14880, createdDaysAgo: 150 },
+  { id: "res_005", fullName: "Sumaiya Islam", email: "sumaiya@example.com", phone: "01522-445566", status: "SUSPENDED", referralNumber: "BTR-100005", walletBalance: 2100, totalSales: 54000, totalWithdrawn: 4380, createdDaysAgo: 200 },
+  { id: "res_006", fullName: "Arif Chowdhury", email: "arif@example.com", phone: "01789-778899", status: "ACTIVE", referralNumber: "BTR-100006", walletBalance: 15600, totalSales: 210000, totalWithdrawn: 22200, createdDaysAgo: 75 },
+  { id: "res_007", fullName: "Farzana Haque", email: "farzana@example.com", phone: "01866-332211", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 2 },
+  { id: "res_008", fullName: "Sabbir Rahman", email: "sabbir@example.com", phone: "01955-667788", status: "ACTIVE", referralNumber: "BTR-100008", walletBalance: 6780, totalSales: 128000, totalWithdrawn: 6020, createdDaysAgo: 110 },
+  { id: "res_009", fullName: "Lamia Khan", email: "lamia@example.com", phone: "01611-998877", status: "SUSPENDED", referralNumber: "BTR-100009", walletBalance: 980, totalSales: 32000, totalWithdrawn: 3820, createdDaysAgo: 180 },
+  { id: "res_010", fullName: "Tanvir Ahmed", email: "tanvir@example.com", phone: "01744-551122", status: "ACTIVE", referralNumber: "BTR-100010", walletBalance: 18900, totalSales: 245000, totalWithdrawn: 30100, createdDaysAgo: 60 },
+  { id: "res_011", fullName: "Nadia Sultana", email: "nadia@example.com", phone: "01588-224466", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 7 },
+  { id: "res_012", fullName: "Hasan Mahmud", email: "hasan@example.com", phone: "01899-335577", status: "ACTIVE", referralNumber: "BTR-100012", walletBalance: 7240, totalSales: 162000, totalWithdrawn: 12200, createdDaysAgo: 90 },
 ];
 
 function seedResellers(): AdminReseller[] {
@@ -479,12 +477,11 @@ function seedResellers(): AdminReseller[] {
       email: seed.email,
       phone: seed.phone,
       status: seed.status,
-      referralCode: seed.referralCode,
-      commissionType: seed.commissionType,
-      commissionValue: seed.commissionValue,
+      referralNumber: seed.referralNumber ?? null,
+      referralCode: seed.referralCode ?? seed.referralNumber ?? undefined,
       walletBalance: seed.walletBalance,
+      outstandingDue: 0,
       totalSales: seed.totalSales,
-      totalEarnings: seed.totalEarnings,
       totalWithdrawn: seed.totalWithdrawn,
       createdAt,
       updatedAt: createdAt,

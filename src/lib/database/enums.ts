@@ -20,12 +20,15 @@ export type CartStatus = (typeof CART_STATUSES)[number];
 export const ORDER_STATUSES = [
   "PENDING",
   "CONFIRMED",
+  "HOLD_APPLIED",
   "PROCESSING",
+  "PACKED",
   "SHIPPED",
   "DELIVERED",
   "CANCELLED",
   "RETURNED",
   "REFUNDED",
+  "CLOSED",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -55,19 +58,67 @@ export type CouponType = (typeof COUPON_TYPES)[number];
 export const RESELLER_STATUSES = ["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"] as const;
 export type ResellerStatus = (typeof RESELLER_STATUSES)[number];
 
-export const COMMISSION_STATUSES = ["PENDING", "APPROVED", "PAID", "CANCELLED"] as const;
-export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
-
-export const WALLET_TRANSACTION_TYPES = ["CREDIT", "DEBIT"] as const;
+export const WALLET_TRANSACTION_TYPES = [
+  "deposit",
+  "hold",
+  "release",
+  "refund",
+  "withdrawal",
+  "adjustment",
+  "delivery_deduction",
+  "deposit_refund",
+  "delivery_cost_deduction",
+] as const;
 export type WalletTransactionType = (typeof WALLET_TRANSACTION_TYPES)[number];
 
-export const WALLET_TRANSACTION_REASONS = [
-  "COMMISSION",
-  "WITHDRAWAL",
-  "ADJUSTMENT",
-  "REFUND",
+export const LEDGER_TRANSACTION_TYPES = [
+  "deposit",
+  "hold",
+  "release",
+  "refund",
+  "withdrawal",
+  "adjustment",
+  "delivery_deduction",
+  "deposit_refund",
+  "delivery_cost_deduction",
 ] as const;
-export type WalletTransactionReason = (typeof WALLET_TRANSACTION_REASONS)[number];
+export type LedgerTransactionType = (typeof LEDGER_TRANSACTION_TYPES)[number];
+
+export const DEPOSIT_REQUEST_STATUSES = [
+  "Pending",
+  "Approved",
+  "Rejected",
+] as const;
+export type DepositRequestStatus = (typeof DEPOSIT_REQUEST_STATUSES)[number];
+
+export const WITHDRAWAL_REQUEST_STATUSES = [
+  "Pending",
+  "Approved",
+  "Rejected",
+  "Paid",
+] as const;
+export type WithdrawalRequestStatus = (typeof WITHDRAWAL_REQUEST_STATUSES)[number];
+
+export const ORDER_FINANCIAL_STATUSES = [
+  "Pending",
+  "Held",
+  "Settled",
+  "Outstanding Due",
+  "Cancelled",
+  "Hold", // back-compat alias
+  "HELD", // back-compat alias
+  "SETTLED", // back-compat alias
+  "PendingSettlement", // back-compat alias
+] as const;
+export type OrderFinancialStatus = (typeof ORDER_FINANCIAL_STATUSES)[number];
+
+export const SUPPORTED_WITHDRAWAL_METHODS = [
+  "bKash",
+  "Nagad",
+  "Rocket",
+  "Bank",
+] as const;
+export type SupportedWithdrawalMethod = (typeof SUPPORTED_WITHDRAWAL_METHODS)[number];
 
 export const WITHDRAWAL_STATUSES = [
   "REQUESTED",
@@ -85,6 +136,13 @@ export const REVIEW_STATUSES = ["PENDING", "PUBLISHED", "REJECTED"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 export const NOTIFICATION_TYPES = [
+  "WALLET_CREDITED",
+  "DEPOSIT_APPROVED",
+  "ORDER_APPROVED",
+  "ORDER_SHIPPED",
+  "ORDER_DELIVERED",
+  "WITHDRAWAL_PAID",
+  "OUTSTANDING_DUE_CREATED",
   "ORDER_UPDATE",
   "PAYMENT",
   "COMMISSION",

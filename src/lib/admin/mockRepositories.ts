@@ -1,4 +1,4 @@
-import type { WalletTransaction } from "@/lib/database";
+import type { Wallet, WalletTransaction } from "@/lib/database";
 import type {
   BrandRepository,
   CategoryRepository,
@@ -205,14 +205,52 @@ function createResellerRepository(): ResellerRepository {
 function createWalletRepository(): WalletRepository {
   return {
     ...base(mockWallets),
+    async findByUser(userId) {
+      return mockWallets.find((wallet) => wallet.userId === userId) ?? null;
+    },
     async findByReseller(resellerId) {
       return mockWallets.find((wallet) => wallet.resellerId === resellerId) ?? null;
+    },
+    async getOrCreateWallet(userId) {
+      const existing = mockWallets.find((wallet) => wallet.userId === userId);
+      if (existing) return existing;
+      const newW: Wallet = {
+        id: `wlt_${Date.now()}`,
+        userId,
+        resellerId: null,
+        totalBalance: 0,
+        heldBalance: 0,
+        availableBalance: 0,
+        outstandingDue: 0,
+        balance: 0,
+        pendingBalance: 0,
+        currency: "BDT",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      mockWallets.push(newW);
+      return newW;
     },
     async listTransactions(walletId, pagination) {
       const items = walletTransactions.filter((tx) => tx.walletId === walletId);
       return paginate(items, pagination);
     },
     async recordTransaction() {
+      throw new Error(READ_ONLY);
+    },
+    async depositWithTransaction() {
+      throw new Error(READ_ONLY);
+    },
+    async holdWithTransaction() {
+      throw new Error(READ_ONLY);
+    },
+    async settleWithTransaction() {
+      throw new Error(READ_ONLY);
+    },
+    async payoutWithTransaction() {
+      throw new Error(READ_ONLY);
+    },
+    async clearOutstandingDueWithTransaction() {
       throw new Error(READ_ONLY);
     },
   };

@@ -34,6 +34,7 @@ export interface OrderTimeline {
 const LABELS: Record<AdminOrderStatus, string> = {
   PENDING: "Pending",
   CONFIRMED: "Confirmed",
+  HOLD_APPLIED: "Hold Applied",
   PROCESSING: "Processing",
   PACKED: "Packed",
   SHIPPED: "Shipped",
@@ -41,6 +42,7 @@ const LABELS: Record<AdminOrderStatus, string> = {
   CANCELLED: "Cancelled",
   RETURNED: "Returned",
   REFUNDED: "Refunded",
+  CLOSED: "Closed",
 };
 
 /**

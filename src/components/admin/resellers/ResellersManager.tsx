@@ -29,6 +29,9 @@ const selectClass =
 
 /** Formats a commission value depending on its type. */
 function formatCommission(reseller: AdminReseller): string {
+  if (reseller.commissionValue === undefined || reseller.commissionValue === null) {
+    return "N/A";
+  }
   return reseller.commissionType === "PERCENTAGE"
     ? `${reseller.commissionValue}%`
     : formatTaka(reseller.commissionValue);

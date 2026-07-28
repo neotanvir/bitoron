@@ -1,8 +1,7 @@
 import type { ID, JsonObject, Money, Timestamps } from "../common";
 import type {
-  CommissionStatus,
+  DepositRequestStatus,
   ResellerStatus,
-  WalletTransactionReason,
   WalletTransactionType,
   WithdrawalMethod,
   WithdrawalStatus,
@@ -16,33 +15,56 @@ export interface Reseller extends Timestamps {
   storeName: string | null;
   /** Unique when present, URL-safe. */
   storeSlug: string | null;
+  storeLogoUrl?: string | null;
+  storeBannerUrl?: string | null;
+  storeDescription?: string | null;
   status: ResellerStatus;
-  /** Default commission percentage (0–100). */
-  commissionRate: number;
-  approvedAt: Date | null;
+  verificationStatus?: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED" | null;
+  walletId?: string | null;
+  referralCode?: string | null;
+  /** Unique permanent referral identifier (defaults to verified phone number). */
+  referralNumber: string | null;
+  tier?: string | null;
+  dateOfBirth?: Date | null;
+  gender?: string | null;
+  district?: string | null;
+  address?: string | null;
+  whatsappNumber?: string | null;
+  facebookProfile?: string | null;
+  verifiedAt?: Date | null;
+  approvedAt?: Date | null;
+  approvedBy?: string | null;
+  deletedAt?: Date | null;
 }
 
-/** Commission earned by a reseller on an order. */
-export interface Commission extends Timestamps {
+/** A reseller's manual deposit request (Phase 2). */
+export interface DepositRequest extends Timestamps {
   id: ID;
-  resellerId: ID;
-  orderId: ID;
+  walletId: ID;
+  userId: ID;
   amount: Money;
-  /** Rate applied at the time of accrual. */
-  rate: number;
-  status: CommissionStatus;
-  approvedAt: Date | null;
-  paidAt: Date | null;
+  paymentMethod: string;
+  transactionId: string;
+  status: DepositRequestStatus;
+  submittedAt: Date;
+  processedAt: Date | null;
+  processedBy: string | null;
+  remarks: string | null;
 }
 
-/** A reseller's earnings wallet (1:1 with Reseller). */
+/** A reseller's wallet. */
 export interface Wallet extends Timestamps {
   id: ID;
-  /** Unique — one wallet per reseller. */
-  resellerId: ID;
-  /** Cleared, withdrawable balance. */
+  userId: ID;
+  /** Unique when tied to a reseller profile. */
+  resellerId: ID | null;
+  totalBalance: Money;
+  heldBalance: Money;
+  availableBalance: Money;
+  outstandingDue: Money;
+  /** Cleared, withdrawable balance (back-compat alias for availableBalance). */
   balance: Money;
-  /** Accrued but not yet cleared (e.g. pending commissions). */
+  /** Accrued but not yet cleared (back-compat alias for heldBalance). */
   pendingBalance: Money;
   currency: string;
 }
@@ -51,14 +73,18 @@ export interface Wallet extends Timestamps {
 export interface WalletTransaction {
   id: ID;
   walletId: ID;
+  orderId: ID | null;
   type: WalletTransactionType;
-  reason: WalletTransactionReason;
   amount: Money;
+  balanceBefore: Money;
   /** Wallet balance immediately after this entry. */
   balanceAfter: Money;
+  reference?: string | null;
   /** Related order/withdrawal id, when applicable. */
   referenceId: ID | null;
+  remarks?: string | null;
   description: string | null;
+  createdBy?: string | null;
   createdAt: Date;
 }
 
@@ -74,5 +100,6 @@ export interface Withdrawal extends Timestamps {
   destination: JsonObject;
   requestedAt: Date;
   processedAt: Date | null;
+  processedBy?: string | null;
   note: string | null;
 }

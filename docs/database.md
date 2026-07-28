@@ -16,13 +16,13 @@ Next.js route handlers and Server Actions.
 
 ```
 users ──< addresses
-users ──< resellers (1:1, optional — a user becomes a reseller)
+users ──< resellers (1:1, optional — a user becomes a verified reseller)
 users ──< reviews
 users ──< notifications
 users ──< carts (1:1 active cart per user, optional for guest carts)
 users ──< orders (as customer)
-resellers ──< orders (as the reseller who sold it, optional)
-resellers ──< commission/wallet ledger entries (see `settings`/wallet notes below)
+resellers ──< orders (as the reseller who placed/sold it)
+resellers ──< wallet & ledger entries (security deposit holds, deposit refunds, delivery cost deductions)
 
 roles ──< users (many-to-many via a join table, or single role_id per user)
 

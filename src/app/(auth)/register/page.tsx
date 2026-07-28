@@ -12,12 +12,12 @@ export const metadata: Metadata = {
 };
 
 interface RegisterPageProps {
-  searchParams: Promise<{ redirect?: string | string[] }>;
+  searchParams: Promise<{ redirect?: string | string[]; callbackUrl?: string | string[] }>;
 }
 
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
   const params = await searchParams;
-  const redirectTo = sanitizeRedirect(params.redirect);
+  const redirectTo = sanitizeRedirect(params.callbackUrl || params.redirect);
 
   return (
     <GuestOnly redirectTo={redirectTo}>

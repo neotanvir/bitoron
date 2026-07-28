@@ -5,15 +5,18 @@ import type { UserStatus } from "../enums";
 export interface User extends Timestamps {
   id: ID;
   /** Unique login identifier. */
-  email: string;
+  email: string | null;
   emailVerifiedAt: Date | null;
   /** Unique when present. */
-  phone: string | null;
+  phone: string;
   name: string;
   /** Null for social-only / passwordless accounts. Never exposed to the client. */
   passwordHash: string | null;
   avatarUrl: string | null;
+  role: "CUSTOMER" | "RESELLER" | "ADMIN" | "STAFF";
   status: UserStatus;
+  createdBy?: string | null;
+  updatedBy?: string | null;
 }
 
 /** A named set of permissions (e.g. "customer", "reseller", "admin"). */
@@ -43,4 +46,16 @@ export interface UserRole {
 export interface RolePermission {
   roleId: ID;
   permissionId: ID;
+}
+
+/** Immutable administrative action log entry. */
+export interface AuditLog {
+  id: ID;
+  actorId: ID;
+  action: string;
+  targetType: string;
+  targetId: ID;
+  ipAddress: string | null;
+  remarks: string | null;
+  createdAt: Date;
 }

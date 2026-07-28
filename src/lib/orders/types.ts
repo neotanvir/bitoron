@@ -63,6 +63,7 @@ export interface CreateOrderFromCheckoutInput {
   reseller?: {
     id: string;
     fullName: string;
-    referralCode: string;
+    referralNumber?: string | null;
+    referralCode?: string;
   } | null;
 }

@@ -96,3 +96,26 @@ export function validateResetPassword(
   if (confirm) errors.confirmPassword = confirm;
   return errors;
 }
+
+export function validateResellerRegister(
+  values: import("./types").ResellerRegisterInput,
+): FieldErrors<import("./types").ResellerRegisterInput> {
+  const errors: FieldErrors<import("./types").ResellerRegisterInput> = {};
+  const fullName = requiredError(values.fullName, "Full name");
+  if (fullName) errors.fullName = fullName;
+  const phone = phoneError(values.phone);
+  if (phone) errors.phone = phone;
+  const password = passwordError(values.password);
+  if (password) errors.password = password;
+  const confirm = matchError(values.confirmPassword, values.password);
+  if (confirm) errors.confirmPassword = confirm;
+  const dob = requiredError(values.dateOfBirth, "Date of birth");
+  if (dob) errors.dateOfBirth = dob;
+  const gender = requiredError(values.gender, "Gender");
+  if (gender) errors.gender = gender;
+  const district = requiredError(values.district, "District");
+  if (district) errors.district = district;
+  const address = requiredError(values.address, "Address");
+  if (address) errors.address = address;
+  return errors;
+}

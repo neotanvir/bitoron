@@ -3,6 +3,7 @@ import type {
   AddressType,
   CartStatus,
   CouponType,
+  OrderFinancialStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -48,12 +49,13 @@ export interface CartItem extends Timestamps {
  */
 export interface Order extends Timestamps {
   id: ID;
-  /** Human-facing unique reference, e.g. "BIT-20260720-4821". */
+  /** Human-facing unique reference, e.g. "ORD-20260720-4821". */
   orderNumber: string;
   userId: ID;
-  /** The reseller who sold this order, if any. */
+  /** The reseller who placed this order, if any. */
   resellerId: ID | null;
   status: OrderStatus;
+  financialStatus: OrderFinancialStatus;
   /** ISO 4217, e.g. "BDT". */
   currency: string;
   subtotal: Money;
@@ -61,12 +63,64 @@ export interface Order extends Timestamps {
   shippingTotal: Money;
   taxTotal: Money;
   grandTotal: Money;
-  /** Sum of per-line reseller-profit snapshots. */
-  totalProfit: Money;
   couponId: ID | null;
   shippingAddressId: ID;
   billingAddressId: ID | null;
   placedAt: Date;
+  securityDeposit: Money;
+  deliveryCost: Money;
+  depositRefund: Money;
+  settledAt: Date | null;
+  settledBy: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+/** Audit record tracking order lifecycle and financial status progression. */
+export interface OrderTimeline {
+  id: ID;
+  orderId: ID;
+  status: OrderStatus;
+  financialStatus: OrderFinancialStatus;
+  title: string;
+  description: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+}
+
+/** Internal support and customer service notes on an order. */
+export interface OrderNote {
+  id: ID;
+  orderId: ID;
+  note: string;
+  isPrivate: boolean;
+  createdBy: string | null;
+  createdAt: Date;
+}
+
+/** Logistics courier tracking details for an order. */
+export interface CourierTracking {
+  id: ID;
+  orderId: ID;
+  courierName: string;
+  trackingNumber: string;
+  status: string;
+  location: string | null;
+  updatedAt: Date;
+  createdAt: Date;
+}
+
+/** Immutable financial settlement record created upon order completion/return. */
+export interface SettlementRecord {
+  id: ID;
+  orderId: ID;
+  resellerId: ID;
+  securityDeposit: Money;
+  deliveryCost: Money;
+  depositRefund: Money;
+  outstandingDueIncurred: Money;
+  settledAt: Date;
+  settledBy: string;
 }
 
 /** A line on an order. Product details are snapshotted for immutability. */
@@ -81,8 +135,6 @@ export interface OrderItem extends Timestamps {
   unitCost: Money;
   quantity: number;
   lineTotal: Money;
-  /** Reseller profit captured for this line: (unitPrice − unitCost) × quantity. */
-  resellerProfit: Money;
 }
 
 /** A payment attempt against an order (an order may have several). */

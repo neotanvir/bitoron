@@ -1,11 +1,11 @@
 import type {
-  Commission,
-  CommissionStatus,
   ID,
+  Order,
   Reseller,
   Wallet,
   WalletTransaction,
   Withdrawal,
+  WithdrawalRequest,
   WithdrawalStatus,
 } from "@/lib/database";
 import type { CreateInput, PaginatedResult, Pagination, Repository } from "./base";
@@ -15,25 +15,65 @@ export interface ResellerRepository extends Repository<Reseller> {
   findByStoreSlug(storeSlug: string): Promise<Reseller | null>;
 }
 
-export interface CommissionQuery {
-  resellerId?: ID;
-  status?: CommissionStatus;
-  pagination?: Pagination;
-}
-
-export interface CommissionRepository extends Repository<Commission> {
-  query(params: CommissionQuery): Promise<PaginatedResult<Commission>>;
-  updateStatus(commissionId: ID, status: CommissionStatus): Promise<Commission>;
-}
-
 export interface WalletRepository extends Repository<Wallet> {
+  findByUser(userId: ID): Promise<Wallet | null>;
   findByReseller(resellerId: ID): Promise<Wallet | null>;
+  getOrCreateWallet(userId: ID): Promise<Wallet>;
   listTransactions(walletId: ID, pagination?: Pagination): Promise<PaginatedResult<WalletTransaction>>;
-  /** Appends a ledger entry and updates the wallet balance atomically. */
   recordTransaction(
     walletId: ID,
     input: Omit<CreateInput<WalletTransaction>, "walletId" | "balanceAfter">,
   ): Promise<WalletTransaction>;
+
+  /** Transactional persistence — accepts pre-computed domain values from services */
+  depositWithTransaction(params: {
+    userId: string;
+    amount: number;
+    updatedWallet: Wallet;
+    reference?: string;
+    remarks?: string;
+    createdBy?: string;
+  }): Promise<{ wallet: Wallet; transaction: WalletTransaction }>;
+
+  holdWithTransaction(params: {
+    userId: string;
+    amount: number;
+    updatedWallet: Wallet;
+    orderId?: string;
+    reference?: string;
+    remarks?: string;
+    createdBy?: string;
+  }): Promise<{ wallet: Wallet; transaction: WalletTransaction }>;
+
+  settleWithTransaction(params: {
+    userId: string;
+    orderId: string;
+    securityDeposit: number;
+    deliveryCost: number;
+    updatedWallet: Wallet;
+    transactionType: "deposit_refund" | "delivery_cost_deduction";
+    transactionAmount: number;
+    depositRefund: number;
+    createdBy?: string;
+  }): Promise<{ wallet: Wallet; transaction: WalletTransaction; order?: Order }>;
+
+  payoutWithTransaction(params: {
+    requestId: string;
+    processedBy: string;
+    updatedWallet: Wallet;
+    remarks?: string;
+  }): Promise<{ request: WithdrawalRequest; wallet?: Wallet; transaction?: WalletTransaction }>;
+
+  clearOutstandingDueWithTransaction(params: {
+    userId: string;
+    amount: number;
+    updatedWallet: Wallet;
+    reference?: string;
+    remarks?: string;
+    createdBy?: string;
+  }): Promise<{ wallet: Wallet; transaction: WalletTransaction }>;
+
+  clearAll?(): void;
 }
 
 export interface WithdrawalQuery {

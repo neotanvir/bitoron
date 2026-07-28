@@ -84,7 +84,8 @@ export function fromPlacedOrder({
     notes: placed.coupon ? `Coupon: ${placed.coupon.code}` : "",
     resellerId: reseller?.id ?? null,
     resellerName: reseller?.fullName ?? null,
-    referralCode: reseller?.referralCode ?? null,
+    referralNumber: reseller?.referralNumber ?? reseller?.referralCode ?? null,
+    referralCode: reseller?.referralCode ?? reseller?.referralNumber ?? null,
     createdAt: placed.placedAt,
     updatedAt: placed.placedAt,
   };

@@ -131,6 +131,7 @@ export const mockCustomers: User[] = catalogReviewers.map((seed) => ({
   passwordHash: null,
   avatarUrl: null,
   status: seed.status ?? "ACTIVE",
+  role: "CUSTOMER",
   createdAt: daysAgo(seed.createdAgo),
   updatedAt: daysAgo(2),
 }));
@@ -144,7 +145,7 @@ interface ResellerSeed {
   storeName: string;
   storeSlug: string;
   status: Reseller["status"];
-  rate: number;
+  referralNum?: string;
   approvedAgo: number | null;
 }
 
@@ -155,7 +156,13 @@ function reseller(seed: ResellerSeed): Reseller {
     storeName: seed.storeName,
     storeSlug: seed.storeSlug,
     status: seed.status,
-    commissionRate: seed.rate,
+    referralNumber: seed.referralNum ?? (seed.status === "ACTIVE" ? `BTR-${seed.id.replace("res_", "")}` : null),
+    dateOfBirth: new Date("1995-05-15"),
+    gender: "Other",
+    district: "Dhaka",
+    address: "Dhaka, Bangladesh",
+    whatsappNumber: "01700000000",
+    facebookProfile: "https://facebook.com/profile",
     approvedAt: seed.approvedAgo === null ? null : daysAgo(seed.approvedAgo),
     createdAt: daysAgo(seed.approvedAgo ?? 5),
     updatedAt: daysAgo(3),
@@ -163,20 +170,25 @@ function reseller(seed: ResellerSeed): Reseller {
 }
 
 export const mockResellers: Reseller[] = [
-  reseller({ id: "res_tanvir", userId: "usr_tanvir", storeName: "Tanvir's Store", storeSlug: "tanvirs-store", status: "ACTIVE", rate: 12, approvedAgo: 55 }),
-  reseller({ id: "res_nusrat", userId: "usr_nusrat", storeName: "Glow by Nusrat", storeSlug: "glow-by-nusrat", status: "ACTIVE", rate: 15, approvedAgo: 48 }),
-  reseller({ id: "res_rafiq", userId: "usr_rafiq", storeName: "Rafiq Mart", storeSlug: "rafiq-mart", status: "ACTIVE", rate: 10, approvedAgo: 35 }),
-  reseller({ id: "res_farhana", userId: "usr_farhana", storeName: "Farhana Boutique", storeSlug: "farhana-boutique", status: "SUSPENDED", rate: 12, approvedAgo: 16 }),
-  reseller({ id: "res_imran", userId: "usr_imran", storeName: "Imran Deals", storeSlug: "imran-deals", status: "PENDING", rate: 10, approvedAgo: null }),
-  reseller({ id: "res_priya", userId: "usr_priya", storeName: "Priya Picks", storeSlug: "priya-picks", status: "PENDING", rate: 10, approvedAgo: null }),
+  reseller({ id: "res_tanvir", userId: "usr_tanvir", storeName: "Tanvir's Store", storeSlug: "tanvirs-store", status: "ACTIVE", referralNum: "BTR-100001", approvedAgo: 55 }),
+  reseller({ id: "res_nusrat", userId: "usr_nusrat", storeName: "Glow by Nusrat", storeSlug: "glow-by-nusrat", status: "ACTIVE", referralNum: "BTR-100002", approvedAgo: 48 }),
+  reseller({ id: "res_rafiq", userId: "usr_rafiq", storeName: "Rafiq Mart", storeSlug: "rafiq-mart", status: "ACTIVE", referralNum: "BTR-100003", approvedAgo: 35 }),
+  reseller({ id: "res_farhana", userId: "usr_farhana", storeName: "Farhana Boutique", storeSlug: "farhana-boutique", status: "SUSPENDED", referralNum: "BTR-100004", approvedAgo: 16 }),
+  reseller({ id: "res_imran", userId: "usr_imran", storeName: "Imran Deals", storeSlug: "imran-deals", status: "PENDING", approvedAgo: null }),
+  reseller({ id: "res_priya", userId: "usr_priya", storeName: "Priya Picks", storeSlug: "priya-picks", status: "PENDING", approvedAgo: null }),
 ];
 
 // --- Wallets ---------------------------------------------------------------
 
-function wallet(id: string, resellerId: string, balance: number, pending: number): Wallet {
+function wallet(id: string, resellerId: string, balance: number, pending: number, outstanding = 0): Wallet {
   return {
     id,
+    userId: `usr_${resellerId.replace("res_", "")}`,
     resellerId,
+    totalBalance: balance + pending,
+    heldBalance: pending,
+    availableBalance: balance,
+    outstandingDue: outstanding,
     balance,
     pendingBalance: pending,
     currency: "BDT",
@@ -300,11 +312,16 @@ function order(seed: OrderSeed): Order {
     shippingTotal: shipping,
     taxTotal: 0,
     grandTotal: seed.grandTotal,
-    totalProfit: seed.profit,
     couponId: null,
     shippingAddressId: `addr_${seed.userId}`,
     billingAddressId: null,
     placedAt: daysAgo(seed.placedAgo),
+    securityDeposit: 200,
+    deliveryCost: 60,
+    depositRefund: 140,
+    financialStatus: seed.status === "DELIVERED" ? "SETTLED" : "HELD",
+    settledAt: seed.status === "DELIVERED" ? daysAgo(seed.placedAgo) : null,
+    settledBy: seed.status === "DELIVERED" ? "admin" : null,
     createdAt: daysAgo(seed.placedAgo),
     updatedAt: daysAgo(Math.max(0, seed.placedAgo - 1)),
   };
