@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "@/lib/prisma";
 import type { AuditLog, ID, SystemSetting } from "@/lib/database";
 import type { AuditLogQuery, AuditLogRepository, SystemSettingRepository } from "../admin";
 import type { CreateInput, PaginatedResult, UpdateInput } from "../base";

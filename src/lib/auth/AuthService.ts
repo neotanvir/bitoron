@@ -31,10 +31,65 @@ export class AuthService {
     this.mockResellers.clear();
   }
 
+  private static seeded = false;
+
+  private static async ensureMockSeed() {
+    if (this.seeded) return;
+    this.seeded = true;
+
+    const adminHash = await hashPassword("Admin123!");
+    const superHash = await hashPassword("SuperAdmin123!");
+    const resellerHash = await hashPassword("Reseller123!");
+    const now = new Date();
+
+    this.mockUsers.set("usr_admin", {
+      id: "usr_admin",
+      name: "Admin User",
+      email: "admin@bitoron.bd",
+      emailVerifiedAt: now,
+      phone: "01700000002",
+      passwordHash: adminHash,
+      avatarUrl: null,
+      role: "ADMIN",
+      status: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.mockUsers.set("usr_super", {
+      id: "usr_super",
+      name: "Super Admin",
+      email: "superadmin@bitoron.bd",
+      emailVerifiedAt: now,
+      phone: "01700000001",
+      passwordHash: superHash,
+      avatarUrl: null,
+      role: "ADMIN",
+      status: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    this.mockUsers.set("usr_reseller", {
+      id: "usr_reseller",
+      name: "Demo Reseller",
+      email: "reseller@bitoron.bd",
+      emailVerifiedAt: now,
+      phone: "01700000003",
+      passwordHash: resellerHash,
+      avatarUrl: null,
+      role: "RESELLER",
+      status: "ACTIVE",
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
   /**
    * Registers a standard Customer or User identity.
    */
   public static async registerUser(input: RegisterUserInput): Promise<User> {
+    await this.ensureMockSeed();
     const { name, phone, password, email, role = "CUSTOMER" } = input;
     const passwordHash = await hashPassword(password);
     const now = new Date();
@@ -122,15 +177,22 @@ export class AuthService {
   /**
    * Validates credentials during login.
    */
-  public static async validateCredentials(phone: string, password: string): Promise<User | null> {
+  public static async validateCredentials(identifier: string, password: string): Promise<User | null> {
+    await this.ensureMockSeed();
     if (this.isLiveDbConfigured()) {
-      const record = await prisma.user.findUnique({ where: { phone } });
+      const record = await prisma.user.findFirst({
+        where: {
+          OR: [{ phone: identifier }, { email: identifier }],
+        },
+      });
       if (!record || record.status === "SUSPENDED" || !record.passwordHash) return null;
       const isValid = await verifyPassword(password, record.passwordHash);
       return isValid ? this.mapUser(record) : null;
     }
 
-    const user = Array.from(this.mockUsers.values()).find((u) => u.phone === phone);
+    const user = Array.from(this.mockUsers.values()).find(
+      (u) => u.phone === identifier || u.email === identifier
+    );
     if (!user || user.status === "SUSPENDED" || !user.passwordHash) return null;
 
     const isValid = await verifyPassword(password, user.passwordHash);

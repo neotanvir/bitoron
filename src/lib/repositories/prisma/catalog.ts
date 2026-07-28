@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "@/lib/prisma";
 import type {
   Brand,
   Category,
@@ -15,7 +15,7 @@ import type {
   ProductVariantRepository,
 } from "../catalog";
 import type { CreateInput, PaginatedResult, UpdateInput } from "../base";
-import type { Product as PrismaProduct, Brand as PrismaBrand, Category as PrismaCategory, ProductVariant as PrismaVariant } from "@prisma/client";
+import type { Brand as PrismaBrand, Category as PrismaCategory, ProductVariant as PrismaVariant } from "@prisma/client";
 
 // Helper transformers: Prisma Decimal -> Money (number)
 function mapPrismaBrand(b: PrismaBrand): Brand {
@@ -41,26 +41,6 @@ function mapPrismaCategory(c: PrismaCategory): Category {
     position: c.position,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
-  };
-}
-
-function mapPrismaProduct(p: PrismaProduct): Product {
-  return {
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    description: p.description,
-    brandId: p.brandId,
-    categoryId: p.categoryId,
-    status: p.status as ProductStatus,
-    price: Number(p.price),
-    compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
-    cost: Number(p.cost),
-    ratingAverage: p.ratingAverage,
-    ratingCount: p.ratingCount,
-    publishedAt: p.publishedAt,
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
   };
 }
 
@@ -210,110 +190,7 @@ export class PrismaCategoryRepository implements CategoryRepository {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Prisma Product Repository
-// ---------------------------------------------------------------------------
-export class PrismaProductRepository implements ProductRepository {
-  async findById(id: ID): Promise<Product | null> {
-    const item = await prisma.product.findUnique({ where: { id } });
-    return item ? mapPrismaProduct(item) : null;
-  }
 
-  async findBySlug(slug: string): Promise<Product | null> {
-    const item = await prisma.product.findUnique({ where: { slug } });
-    return item ? mapPrismaProduct(item) : null;
-  }
-
-  async query(params: ProductQuery): Promise<PaginatedResult<Product>> {
-    const page = params.pagination?.page || 1;
-    const pageSize = params.pagination?.pageSize || 20;
-
-    const where = {
-      ...(params.categoryId ? { categoryId: params.categoryId } : {}),
-      ...(params.brandId ? { brandId: params.brandId } : {}),
-      ...(params.status ? { status: params.status } : {}),
-      ...(params.search
-        ? {
-            OR: [
-              { name: { contains: params.search, mode: "insensitive" as const } },
-              { description: { contains: params.search, mode: "insensitive" as const } },
-            ],
-          }
-        : {}),
-    };
-
-    const [items, total] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.product.count({ where }),
-    ]);
-
-    return {
-      items: items.map(mapPrismaProduct),
-      total,
-      page,
-      pageSize,
-    };
-  }
-
-  async findMany(params?: { pagination?: { page: number; pageSize: number } }): Promise<PaginatedResult<Product>> {
-    return this.query({ pagination: params?.pagination });
-  }
-
-  async refreshRating(productId: ID): Promise<void> {
-    const agg = await prisma.review.aggregate({
-      where: { productId, status: "PUBLISHED" },
-      _avg: { rating: true },
-      _count: { rating: true },
-    });
-
-    await prisma.product.update({
-      where: { id: productId },
-      data: {
-        ratingAverage: agg._avg.rating || 0,
-        ratingCount: agg._count.rating || 0,
-      },
-    });
-  }
-
-  async create(input: CreateInput<Product>): Promise<Product> {
-    const item = await prisma.product.create({
-      data: {
-        name: input.name,
-        slug: input.slug,
-        description: input.description,
-        brandId: input.brandId,
-        categoryId: input.categoryId,
-        status: input.status,
-        price: input.price,
-        compareAtPrice: input.compareAtPrice,
-        cost: input.cost,
-        publishedAt: input.publishedAt,
-      },
-    });
-    return mapPrismaProduct(item);
-  }
-
-  async update(id: ID, input: UpdateInput<Product>): Promise<Product> {
-    const item = await prisma.product.update({
-      where: { id },
-      data: input,
-    });
-    return mapPrismaProduct(item);
-  }
-
-  async delete(id: ID): Promise<void> {
-    // Soft delete product by status ARCHIVED
-    await prisma.product.update({
-      where: { id },
-      data: { status: "ARCHIVED" },
-    });
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Prisma Product Variant Repository

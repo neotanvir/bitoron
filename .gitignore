@@ -45,3 +45,12 @@ DO_NOT_UPLOAD_HERE
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ZCode internal
+.zcode/
+
+# Playwright test output
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

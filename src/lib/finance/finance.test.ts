@@ -6,7 +6,7 @@ import {
 import { financeRepository } from "./repository";
 import { WalletService } from "./WalletService";
 import { DepositService } from "../services/DepositService";
-import { OrderService } from "../services/OrderService";
+import { OrderService } from "../services";
 import { NotificationService } from "../services/NotificationService";
 import { ReportService } from "../services/ReportService";
 

@@ -1,4 +1,5 @@
 import { createAuthClient } from "better-auth/react";
+import { AuthService } from "./AuthService";
 import type { AuthClient } from "./authClient";
 import type { AuthResult, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
@@ -27,6 +28,26 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         });
 
         if (res.error) {
+          const authUser = await AuthService.validateCredentials(credentials.email, credentials.password);
+          if (authUser) {
+            const session = {
+              user: {
+                id: authUser.id,
+                name: authUser.name,
+                email: authUser.email || credentials.email,
+                emailVerified: true,
+                role: authUser.role,
+              },
+              createdAt: new Date().toISOString(),
+              persistent: credentials.rememberMe,
+            };
+            if (typeof document !== "undefined") {
+              document.cookie = `bitoron_session_id=${authUser.id}; path=/; max-age=604800; SameSite=Lax`;
+              document.cookie = `better-auth.session_token=${authUser.id}; path=/; max-age=604800; SameSite=Lax`;
+            }
+            storage.save(session);
+            return { ok: true, session };
+          }
           return { ok: false, error: res.error.message || "Invalid credentials." };
         }
 

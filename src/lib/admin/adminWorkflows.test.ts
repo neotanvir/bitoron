@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { AuthService } from "@/lib/auth/AuthService";
 import { DepositService } from "@/lib/services/DepositService";
 import { WalletService } from "@/lib/finance/WalletService";
-import { OrderService } from "@/lib/services/OrderService";
+import { OrderService } from "@/lib/services";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 
 async function runAdminWorkflowTests() {

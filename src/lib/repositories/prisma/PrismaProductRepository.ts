@@ -1,6 +1,6 @@
 import type { Product } from "@/lib/database";
 import type { ProductQuery, ProductRepository } from "../catalog";
-import type { PaginatedResult, Pagination } from "../base";
+import type { CreateInput, PaginatedResult, Pagination } from "../base";
 import { prisma } from "@/lib/prisma";
 
 export class PrismaProductRepository implements ProductRepository {
@@ -76,30 +76,50 @@ export class PrismaProductRepository implements ProductRepository {
     return this.query({ pagination: params?.pagination });
   }
 
-  public async create(input: Product): Promise<Product> {
+  public async create(input: CreateInput<Product>): Promise<Product> {
+    const id = (input as Partial<Product>).id ?? `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date();
+    const fullProduct: Product = {
+      id,
+      name: input.name,
+      slug: input.slug,
+      description: input.description ?? null,
+      brandId: input.brandId ?? null,
+      categoryId: input.categoryId,
+      status: input.status ?? "ACTIVE",
+      price: input.price,
+      compareAtPrice: input.compareAtPrice ?? null,
+      cost: input.cost,
+      ratingAverage: input.ratingAverage ?? 0,
+      ratingCount: input.ratingCount ?? 0,
+      publishedAt: input.publishedAt ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
     if (this.isLiveDbConfigured()) {
       const record = await prisma.product.create({
         data: {
-          id: input.id,
-          name: input.name,
-          slug: input.slug,
-          description: input.description,
-          brandId: input.brandId,
-          categoryId: input.categoryId,
-          status: input.status as unknown as import("@prisma/client").$Enums.ProductStatus,
-          price: input.price,
-          compareAtPrice: input.compareAtPrice,
-          cost: input.cost,
-          ratingAverage: input.ratingAverage,
-          ratingCount: input.ratingCount,
-          publishedAt: input.publishedAt,
-          createdBy: input.createdBy,
+          id: fullProduct.id,
+          name: fullProduct.name,
+          slug: fullProduct.slug,
+          description: fullProduct.description,
+          brandId: fullProduct.brandId,
+          categoryId: fullProduct.categoryId,
+          status: fullProduct.status as unknown as import("@prisma/client").$Enums.ProductStatus,
+          price: fullProduct.price,
+          compareAtPrice: fullProduct.compareAtPrice,
+          cost: fullProduct.cost,
+          ratingAverage: fullProduct.ratingAverage,
+          ratingCount: fullProduct.ratingCount,
+          publishedAt: fullProduct.publishedAt,
+          createdBy: fullProduct.createdBy,
         },
       });
       return this.mapProduct(record);
     }
-    this.mockProducts.set(input.id, input);
-    return input;
+    this.mockProducts.set(fullProduct.id, fullProduct);
+    return fullProduct;
   }
 
   public async update(id: string, input: Partial<Product>): Promise<Product> {

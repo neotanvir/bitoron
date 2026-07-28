@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "@/lib/prisma";
 import type { ID, Inventory } from "@/lib/database";
 import type { InventoryRepository } from "../catalog";
 import type { CreateInput, PaginatedResult, UpdateInput } from "../base";
