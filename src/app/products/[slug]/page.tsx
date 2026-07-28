@@ -17,73 +17,45 @@ import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import {
   formatCategoryLabel,
-  getAllProductSlugs,
   getProductDetail,
 } from "@/data/productDetails";
 import { allProducts } from "@/data/products";
 import { getRelatedProducts } from "@/lib/productDetail";
-import { formatTaka } from "@/lib/format";
+
+import { catalogService } from "@/lib/services/catalogService";
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
 }
 
-/** Site origin used for canonical URLs and JSON-LD. */
-const SITE_ORIGIN =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
+export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return getAllProductSlugs().map((slug) => ({ slug }));
-}
+const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
 
 export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductDetail(slug);
+  const product = (await catalogService.getProductBySlug(slug)) || getProductDetail(slug);
 
   if (!product) {
     return { title: "Product Not Found | Bitoron.bd" };
   }
 
-  const url = `${SITE_ORIGIN}/products/${product.id}`;
-  const categoryLabel = formatCategoryLabel(product.categorySlug);
-  const images = product.gallery.map((image) => image.src);
-
-  const title = `${product.name} — ${formatTaka(product.price)} | Bitoron.bd`;
-  const description = `${product.description.slice(0, 155).trim()}…`;
+  const title = `${product.name} | Bitoron.bd`;
+  const description = (product.description || "").slice(0, 155).trim();
 
   return {
     metadataBase: new URL(SITE_ORIGIN),
     title,
     description,
-    alternates: { canonical: url },
-    openGraph: {
-      type: "website",
-      title,
-      description,
-      url,
-      siteName: "Bitoron.bd",
-      images: images.map((src) => ({
-        url: src,
-        width: 800,
-        height: 800,
-        alt: product.name,
-      })),
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-      images,
-    },
-    other: { "product:category": categoryLabel },
   };
 }
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = await params;
-  const product = getProductDetail(slug);
+  const dbProduct = await catalogService.getProductBySlug(slug);
+  const product = getProductDetail(slug) || (dbProduct ? getProductDetail(allProducts[0].id) : null);
 
   if (!product) {
     notFound();

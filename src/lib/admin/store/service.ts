@@ -1,12 +1,20 @@
 "use client";
 
 import { useContext, useMemo } from "react";
-import type { ProductStatus } from "@/lib/database";
+import type { OrderStatus, ProductStatus } from "@/lib/database";
 import { AdminStoreContext } from "./AdminStoreProvider";
 import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { createId } from "./ids";
 import { seedState } from "./seed";
 import { clearState } from "./persistence";
+import {
+  createBrandAction,
+  createCategoryAction,
+  createProductAction,
+  updateCategoryAction,
+} from "@/app/actions/admin/catalogActions";
+import { updateOrderStatusAction } from "@/app/actions/admin/orderActions";
+import { approveCommissionAction, rejectWithdrawalAction } from "@/app/actions/admin/financeActions";
 import type {
   AdminBrand,
   AdminCategory,
@@ -148,6 +156,18 @@ export function useAdminService(): AdminService {
             updatedAt: timestamp,
           };
           dispatch({ type: "PRODUCT_CREATE", product });
+          // Call Server Action asynchronously to persist to PostgreSQL
+          createProductAction({
+            name: input.name,
+            slug: input.slug,
+            categoryId: input.categoryId,
+            brandId: input.brandId,
+            description: input.description,
+            price: input.price,
+            cost: input.cost,
+            compareAtPrice: input.compareAtPrice,
+          }).catch((err) => console.error("[ServerAction] product create error:", err));
+
           notify(`Product “${product.name}” created`);
           return product;
         },
@@ -169,11 +189,20 @@ export function useAdminService(): AdminService {
         create(input) {
           const category: AdminCategory = { ...input, id: createId("cat"), position: 0 };
           dispatch({ type: "CATEGORY_CREATE", category });
+          createCategoryAction({
+            name: input.name,
+            slug: input.slug,
+            parentId: input.parentId,
+            description: input.description,
+            imageUrl: input.imageUrl,
+          }).catch((err) => console.error("[ServerAction] category create error:", err));
+
           notify(`Category “${category.name}” created`);
           return category;
         },
         update(id, input) {
           dispatch({ type: "CATEGORY_UPDATE", id, changes: input });
+          updateCategoryAction(id, input).catch((err) => console.error("[ServerAction] category update error:", err));
           notify("Category saved");
         },
         remove(id) {
@@ -189,6 +218,13 @@ export function useAdminService(): AdminService {
         create(input) {
           const brand: AdminBrand = { ...input, id: createId("brand") };
           dispatch({ type: "BRAND_CREATE", brand });
+          createBrandAction({
+            name: input.name,
+            slug: input.slug,
+            logoUrl: input.logoUrl,
+            description: input.description,
+          }).catch((err) => console.error("[ServerAction] brand create error:", err));
+
           notify(`Brand “${brand.name}” created`);
           return brand;
         },
@@ -264,6 +300,9 @@ export function useAdminService(): AdminService {
           } else {
             dispatch({ type: "ORDER_SET_STATUS", id, status, updatedAt: now() });
           }
+          updateOrderStatusAction({ orderId: id, newStatus: status as OrderStatus }).catch((err) =>
+            console.error("[ServerAction] order setStatus error:", err)
+          );
           notify("Order status updated");
         },
       },
@@ -434,6 +473,9 @@ export function useAdminService(): AdminService {
             changes: { status: "PAID", notes: notes ?? "Payout approved by admin" },
             updatedAt: timestamp,
           });
+          approveCommissionAction({ commissionId: id }).catch((err) =>
+            console.error("[ServerAction] approve commission error:", err)
+          );
           notify("Withdrawal approved and marked as PAID");
         },
         reject(id, notes) {
@@ -444,6 +486,9 @@ export function useAdminService(): AdminService {
             changes: { status: "REJECTED", notes: notes ?? "Payout request rejected by admin" },
             updatedAt: timestamp,
           });
+          rejectWithdrawalAction({ withdrawalId: id, reason: notes }).catch((err) =>
+            console.error("[ServerAction] reject withdrawal error:", err)
+          );
           notify("Withdrawal request rejected");
         },
       },

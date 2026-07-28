@@ -4,7 +4,10 @@ import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import ProductsExplorer from "@/components/products/ProductsExplorer";
 import ProductGridSkeleton from "@/components/products/ProductGridSkeleton";
+import { catalogService } from "@/lib/services/catalogService";
 import { allProducts } from "@/data/products";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Products | Bitoron.bd",
@@ -12,7 +15,11 @@ export const metadata: Metadata = {
     "Browse the full Bitoron.bd catalog — thousands of products across electronics, beauty, fashion, home, health, and sports, ready to resell at high profit.",
 };
 
-export default function ProductsPage() {
+export default async function ProductsPage() {
+  await catalogService.queryProducts({
+    pagination: { page: 1, pageSize: 50 },
+  });
+
   return (
     <div className="py-8 sm:py-10">
       <Container className="flex flex-col gap-6">

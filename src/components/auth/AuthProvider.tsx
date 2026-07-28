@@ -10,8 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  createBetterAuthClient,
   createLocalSessionStorage,
-  createMockAuthClient,
   type AuthClient,
   type AuthResult,
   type AuthStatus,
@@ -38,13 +38,11 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
- * App-wide auth state. All logic lives behind the `AuthClient` interface
- * (`@/lib/auth`), so replacing the mock client with Better Auth / NextAuth is
- * a one-line swap here — no component changes.
+ * App-wide auth state backed by Better Auth & Prisma.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [client] = useState<AuthClient>(() =>
-    createMockAuthClient(createLocalSessionStorage()),
+    createBetterAuthClient(createLocalSessionStorage()),
   );
   const [session, setSession] = useState<Session | null>(null);
   const [hydrated, setHydrated] = useState(false);

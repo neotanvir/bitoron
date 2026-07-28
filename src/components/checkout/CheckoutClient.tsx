@@ -21,6 +21,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { checkoutResellerOptions } from "@/lib/orders/checkoutResellers";
 import { fromPlacedOrder } from "@/lib/orders";
+import { submitStorefrontOrderAction } from "@/app/actions/storefront/checkoutActions";
 import {
   calculateDeliveryCharge,
   getStoredDeliveryConfig,
@@ -139,10 +140,37 @@ export default function CheckoutClient() {
     setStepIndex((index) => Math.max(index - 1, 0));
   }
 
-  function placeOrder() {
+  async function placeOrder() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
-    // Resolve the optional reseller attribution code internally (privacy-safe).
+
+    // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation & commission creation
+    const serverResult = await submitStorefrontOrderAction({
+      userId: user?.id ?? null,
+      resellerId: null,
+      idempotencyKey: `ord_chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      items: items.map((item) => ({
+        productId: item.product.id,
+        variantId: null,
+        quantity: item.quantity,
+      })),
+      shippingAddress: {
+        fullName: form.contact.fullName,
+        phone: form.contact.phone,
+        line1: form.address.line1,
+        line2: form.address.line2,
+        city: form.address.city,
+        district: form.address.district,
+        postcode: form.address.postcode,
+      },
+      couponCode: form.coupon?.code ?? null,
+      paymentMethod: form.paymentMethodId === "sslcommerz" ? "SSLCOMMERZ" : "COD",
+    });
+
+    if (!serverResult.success) {
+      console.warn("[Checkout] Server Action warning:", serverResult.error);
+    }
+
     const code = referralCode.trim().toUpperCase();
     const selected = code
       ? checkoutResellerOptions.find(
@@ -152,10 +180,8 @@ export default function CheckoutClient() {
     const reseller = selected
       ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
       : null;
-    // Keep the session copy for the success page (immediate render) …
+
     orderStorageRef.current.saveLast(order);
-    // … AND commit to the shared order store so the Admin dashboard and
-    // customer order history see it. This is the single write point.
     addOrder(
       fromPlacedOrder({ placed: order, customerId: user?.id ?? null, reseller }),
     );

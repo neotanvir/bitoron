@@ -4,8 +4,9 @@ import { ArrowRight } from "lucide-react";
 import Container from "@/components/ui/Container";
 import PageHeader from "@/components/layout/PageHeader";
 import ProductImage from "@/components/ui/ProductImage";
-import { catalogCategories } from "@/data/catalog";
-import { categoryOptions } from "@/data/products";
+import { catalogService } from "@/lib/services/catalogService";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Categories | Bitoron.bd",
@@ -13,27 +14,27 @@ export const metadata: Metadata = {
     "Browse Bitoron.bd product categories — electronics, beauty, fashion, home, health, sports, baby, books, and automotive.",
 };
 
-const countBySlug = new Map(categoryOptions.map((option) => [option.id, option.count]));
+export default async function CategoriesPage() {
+  const categories = await catalogService.getAllCategories();
 
-export default function CategoriesPage() {
   return (
     <div className="pb-12">
       <PageHeader
         title="Shop by Category"
-        description="Find your next best-seller across nine curated categories."
+        description="Find your next best-seller across curated categories."
         breadcrumb={[{ label: "Home", href: "/" }, { label: "Categories" }]}
       />
 
       <Container className="mt-8">
         <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {catalogCategories.map((category) => (
+          {categories.map((category) => (
             <li key={category.id}>
               <Link
                 href={`/categories/${category.slug}`}
                 className="group flex h-full items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 transition-shadow hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
               >
                 <ProductImage
-                  src={`/categories/${category.slug}.svg`}
+                  src={category.imageUrl || `/categories/${category.slug}.svg`}
                   alt=""
                   className="size-16 shrink-0 rounded-xl bg-gray-50"
                   sizes="64px"
@@ -46,10 +47,7 @@ export default function CategoriesPage() {
                       aria-hidden="true"
                     />
                   </div>
-                  <p className="mt-1 line-clamp-2 text-sm text-ink-500">{category.description}</p>
-                  <p className="mt-2 text-xs font-semibold text-primary-600">
-                    {countBySlug.get(category.slug) ?? 0} products
-                  </p>
+                  <p className="mt-1 line-clamp-2 text-sm text-ink-500">{category.description || "Browse product catalog"}</p>
                 </div>
               </Link>
             </li>
