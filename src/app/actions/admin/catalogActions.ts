@@ -1,7 +1,7 @@
 "use server";
 
 import { catalogService } from "@/lib/services/catalogService";
-import { auditService } from "@/lib/services/auditService";
+import { AuditLogService } from "@/lib/services/AuditLogService";
 import type { ProductStatus } from "@/lib/database";
 import { revalidatePath } from "next/cache";
 
@@ -22,11 +22,12 @@ export async function createCategoryAction(input: {
     position: input.position ?? 0,
   });
 
-  await auditService.logEvent({
+  await AuditLogService.logAction({
+    actorId: "ADMIN",
     action: "CATEGORY_CREATED",
-    entityType: "Category",
-    entityId: category.id,
-    details: { name: category.name, slug: category.slug },
+    targetType: "Category",
+    targetId: category.id,
+    remarks: category.name,
   });
 
   revalidatePath("/admin/categories");
@@ -45,11 +46,11 @@ export async function updateCategoryAction(
   }
 ) {
   const category = await catalogService.updateCategory(id, input);
-  await auditService.logEvent({
+  await AuditLogService.logAction({
+    actorId: "ADMIN",
     action: "CATEGORY_UPDATED",
-    entityType: "Category",
-    entityId: id,
-    details: input,
+    targetType: "Category",
+    targetId: id,
   });
   revalidatePath("/admin/categories");
   return category;
@@ -68,11 +69,12 @@ export async function createBrandAction(input: {
     description: input.description ?? null,
   });
 
-  await auditService.logEvent({
+  await AuditLogService.logAction({
+    actorId: "ADMIN",
     action: "BRAND_CREATED",
-    entityType: "Brand",
-    entityId: brand.id,
-    details: { name: brand.name, slug: brand.slug },
+    targetType: "Brand",
+    targetId: brand.id,
+    remarks: brand.name,
   });
 
   revalidatePath("/admin/brands");
@@ -105,11 +107,12 @@ export async function createProductAction(input: {
     publishedAt: new Date(),
   });
 
-  await auditService.logEvent({
+  await AuditLogService.logAction({
+    actorId: "ADMIN",
     action: "PRODUCT_CREATED",
-    entityType: "Product",
-    entityId: product.id,
-    details: { name: product.name, price: product.price, cost: product.cost },
+    targetType: "Product",
+    targetId: product.id,
+    remarks: product.name,
   });
 
   revalidatePath("/admin/products");

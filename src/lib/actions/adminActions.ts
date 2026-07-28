@@ -1,15 +1,20 @@
 "use server";
 
+import { headers } from "next/headers";
 import { AuthService } from "@/lib/auth/AuthService";
 import { DepositService } from "@/lib/services/DepositService";
 import { WalletService } from "@/lib/finance/WalletService";
-import { OrderService } from "@/lib/services/OrderService";
-import { auth } from "@/lib/auth/auth";
+import { OrderService } from "@/lib/services";
+import { auth } from "@/lib/auth/betterAuth";
 import { canApproveDeposits, canApproveWithdrawals, canManageProducts, canManageUsers } from "@/lib/auth/permissions";
 import type { OrderStatus } from "@/lib/database";
 
+/**
+ * Resolves the current admin session via Better Auth. Throws if there is no
+ * session or the user is not an active admin.
+ */
 async function getAdminSession() {
-  const session = await auth();
+  const session = await auth.api.getSession({ headers: await headers() });
   const user = session?.user as unknown as { id: string; role: "ADMIN" | "RESELLER" | "CUSTOMER"; status: "ACTIVE" | "SUSPENDED" } | undefined;
   if (!user || user.role !== "ADMIN" || user.status !== "ACTIVE") {
     throw new Error("Unauthorized: Admin access required");

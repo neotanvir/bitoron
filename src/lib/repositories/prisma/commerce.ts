@@ -6,9 +6,6 @@ import type {
   Coupon,
   CouponType,
   ID,
-  Order,
-  OrderItem,
-  OrderStatus,
   Payment,
   PaymentMethod,
   PaymentStatus,
@@ -17,8 +14,6 @@ import type {
   AddressRepository,
   CartRepository,
   CouponRepository,
-  OrderQuery,
-  OrderRepository,
   PaymentRepository,
 } from "../commerce";
 import type { CreateInput, PaginatedResult, UpdateInput } from "../base";
@@ -26,10 +21,8 @@ import type {
   Address as PrismaAddress,
   Cart as PrismaCart,
   CartItem as PrismaCartItem,
-  Order as PrismaOrder,
-  OrderItem as PrismaOrderItem,
-  Payment as PrismaPayment,
   Coupon as PrismaCoupon,
+  Payment as PrismaPayment,
 } from "@prisma/client";
 
 // Helper Transformers
@@ -72,47 +65,6 @@ function mapPrismaCartItem(ci: PrismaCartItem): CartItem {
     quantity: ci.quantity,
     createdAt: ci.createdAt,
     updatedAt: ci.updatedAt,
-  };
-}
-
-function mapPrismaOrder(o: PrismaOrder): Order {
-  return {
-    id: o.id,
-    orderNumber: o.orderNumber,
-    userId: o.userId,
-    resellerId: o.resellerId,
-    status: o.status as OrderStatus,
-    currency: o.currency,
-    subtotal: Number(o.subtotal),
-    discountTotal: Number(o.discountTotal),
-    shippingTotal: Number(o.shippingTotal),
-    taxTotal: Number(o.taxTotal),
-    grandTotal: Number(o.grandTotal),
-    totalProfit: Number(o.totalProfit),
-    couponId: o.couponId,
-    shippingAddressId: o.shippingAddressId,
-    billingAddressId: o.billingAddressId,
-    placedAt: o.placedAt,
-    createdAt: o.createdAt,
-    updatedAt: o.updatedAt,
-  };
-}
-
-function mapPrismaOrderItem(oi: PrismaOrderItem): OrderItem {
-  return {
-    id: oi.id,
-    orderId: oi.orderId,
-    productId: oi.productId,
-    variantId: oi.variantId,
-    productName: oi.productName,
-    sku: oi.sku,
-    unitPrice: Number(oi.unitPrice),
-    unitCost: Number(oi.unitCost),
-    quantity: oi.quantity,
-    lineTotal: Number(oi.lineTotal),
-    resellerProfit: Number(oi.resellerProfit),
-    createdAt: oi.createdAt,
-    updatedAt: oi.updatedAt,
   };
 }
 
@@ -323,97 +275,6 @@ export class PrismaCartRepository implements CartRepository {
 
   async delete(id: ID): Promise<void> {
     await prisma.cart.delete({ where: { id } });
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Prisma Order Repository
-// ---------------------------------------------------------------------------
-export class PrismaOrderRepository implements OrderRepository {
-  async findById(id: ID): Promise<Order | null> {
-    const item = await prisma.order.findUnique({ where: { id } });
-    return item ? mapPrismaOrder(item) : null;
-  }
-
-  async findByOrderNumber(orderNumber: string): Promise<Order | null> {
-    const item = await prisma.order.findUnique({ where: { orderNumber } });
-    return item ? mapPrismaOrder(item) : null;
-  }
-
-  async query(params: OrderQuery): Promise<PaginatedResult<Order>> {
-    const page = params.pagination?.page || 1;
-    const pageSize = params.pagination?.pageSize || 20;
-
-    const where = {
-      ...(params.userId ? { userId: params.userId } : {}),
-      ...(params.resellerId ? { resellerId: params.resellerId } : {}),
-      ...(params.status ? { status: params.status } : {}),
-    };
-
-    const [items, total] = await Promise.all([
-      prisma.order.findMany({
-        where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.order.count({ where }),
-    ]);
-
-    return { items: items.map(mapPrismaOrder), total, page, pageSize };
-  }
-
-  async listItems(orderId: ID): Promise<OrderItem[]> {
-    const items = await prisma.orderItem.findMany({ where: { orderId } });
-    return items.map(mapPrismaOrderItem);
-  }
-
-  async updateStatus(orderId: ID, status: OrderStatus): Promise<Order> {
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: { status },
-    });
-    return mapPrismaOrder(updated);
-  }
-
-  async findMany(params?: { pagination?: { page: number; pageSize: number } }): Promise<PaginatedResult<Order>> {
-    return this.query({ pagination: params?.pagination });
-  }
-
-  async create(input: CreateInput<Order>): Promise<Order> {
-    const created = await prisma.order.create({
-      data: {
-        orderNumber: input.orderNumber,
-        userId: input.userId,
-        resellerId: input.resellerId,
-        status: input.status,
-        currency: input.currency ?? "BDT",
-        subtotal: input.subtotal,
-        discountTotal: input.discountTotal ?? 0,
-        shippingTotal: input.shippingTotal ?? 0,
-        taxTotal: input.taxTotal ?? 0,
-        grandTotal: input.grandTotal,
-        totalProfit: input.totalProfit ?? 0,
-        couponId: input.couponId,
-        shippingAddressId: input.shippingAddressId,
-        billingAddressId: input.billingAddressId,
-        placedAt: input.placedAt ?? new Date(),
-      },
-    });
-    return mapPrismaOrder(created);
-  }
-
-  async update(id: ID, input: UpdateInput<Order>): Promise<Order> {
-    const updated = await prisma.order.update({ where: { id }, data: input });
-    return mapPrismaOrder(updated);
-  }
-
-  async delete(id: ID): Promise<void> {
-    // Orders can only be marked CANCELLED, never hard deleted
-    await prisma.order.update({
-      where: { id },
-      data: { status: "CANCELLED" },
-    });
   }
 }
 

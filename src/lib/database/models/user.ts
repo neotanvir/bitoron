@@ -51,11 +51,16 @@ export interface RolePermission {
 /** Immutable administrative action log entry. */
 export interface AuditLog {
   id: ID;
-  actorId: ID;
+  actorId?: ID | null;
+  userId?: ID | null;
   action: string;
-  targetType: string;
-  targetId: ID;
-  ipAddress: string | null;
-  remarks: string | null;
+  targetType?: string;
+  entityType?: string;
+  targetId?: ID | null;
+  entityId?: ID | null;
+  ipAddress?: string | null;
+  remarks?: string | null;
+  details?: Record<string, unknown>;
+  userAgent?: string | null;
   createdAt: Date;
 }

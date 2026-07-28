@@ -81,7 +81,6 @@ async function main() {
       storeName: "Bitoron Express Store",
       storeSlug: "bitoron-express",
       status: ResellerStatus.ACTIVE,
-      commissionRate: 15.0,
       approvedAt: new Date(),
     },
   });
@@ -90,9 +89,11 @@ async function main() {
     where: { resellerId: reseller.id },
     update: {},
     create: {
+      userId: resellerUser.id,
       resellerId: reseller.id,
-      balance: 2500.0,
-      pendingBalance: 1200.0,
+      totalBalance: 2500.0,
+      heldBalance: 1200.0,
+      availableBalance: 1300.0,
       currency: "BDT",
     },
   });
@@ -246,7 +247,6 @@ async function main() {
       discountTotal: 100.0,
       taxTotal: 0.0,
       grandTotal: 1210.0,
-      totalProfit: 350.0,
       couponId: welcomeCoupon.id,
       shippingAddressId: address.id,
       placedAt: new Date("2026-07-20T10:00:00Z"),
@@ -260,7 +260,6 @@ async function main() {
             unitCost: 900.0,
             quantity: 1,
             lineTotal: 1250.0,
-            resellerProfit: 350.0,
           },
         ],
       },
@@ -291,7 +290,6 @@ async function main() {
       discountTotal: 0.0,
       taxTotal: 0.0,
       grandTotal: 1510.0,
-      totalProfit: 400.0,
       shippingAddressId: address.id,
       placedAt: new Date("2026-07-25T11:30:00Z"),
       items: {
@@ -304,23 +302,9 @@ async function main() {
             unitCost: 1050.0,
             quantity: 1,
             lineTotal: 1450.0,
-            resellerProfit: 400.0,
           },
         ],
       },
-    },
-  });
-
-  // Commission Record
-  await prisma.commission.create({
-    data: {
-      resellerId: reseller.id,
-      orderId: deliveredOrder.id,
-      amount: 350.0,
-      rate: 15.0,
-      status: "APPROVED" as const,
-      approvedAt: new Date("2026-07-22T14:05:00Z"),
-      paidAt: new Date("2026-07-22T14:05:00Z"),
     },
   });
 
@@ -330,9 +314,9 @@ async function main() {
   await prisma.walletTransaction.create({
     data: {
       walletId: wallet.id,
-      type: "CREDIT" as const,
-      reason: "COMMISSION" as const,
+      type: "deposit",
       amount: 350.0,
+      balanceBefore: 2500.0,
       balanceAfter: 2850.0,
       referenceId: deliveredOrder.id,
       description: "Commission earned for Order BIT-20260720-0001",
@@ -345,8 +329,8 @@ async function main() {
       resellerId: reseller.id,
       walletId: wallet.id,
       amount: 350.0,
-      status: "COMPLETED" as const,
-      method: "BKASH" as const,
+      status: "COMPLETED",
+      method: "BKASH",
       destination: { phone: "01700000003" },
       requestedAt: new Date("2026-07-24T09:00:00Z"),
       processedAt: new Date("2026-07-24T16:00:00Z"),
@@ -357,9 +341,9 @@ async function main() {
   await prisma.walletTransaction.create({
     data: {
       walletId: wallet.id,
-      type: "DEBIT" as const,
-      reason: "WITHDRAWAL" as const,
+      type: "withdrawal",
       amount: 350.0,
+      balanceBefore: 2850.0,
       balanceAfter: 2500.0,
       referenceId: approvedWithdrawal.id,
       description: "Payout withdrawal SF-BKASH-350",

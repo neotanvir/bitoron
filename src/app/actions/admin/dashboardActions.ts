@@ -30,7 +30,7 @@ export async function getAdminDashboardMetricsAction(): Promise<DashboardMetrics
     recentDbOrders,
   ] = await Promise.all([
     prisma.order.aggregate({
-      where: { status: { in: ["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"] } },
+      where: { status: { in: ["HOLD_APPLIED", "PROCESSING", "SHIPPED", "DELIVERED"] } },
       _sum: { grandTotal: true },
     }),
     prisma.order.count(),

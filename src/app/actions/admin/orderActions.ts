@@ -1,7 +1,7 @@
 "use server";
 
-import { orderService } from "@/lib/services/orderService";
-import { auditService } from "@/lib/services/auditService";
+import { OrderService } from "@/lib/services";
+import { AuditLogService } from "@/lib/services/AuditLogService";
 import { eventBus } from "@/lib/events/eventBus";
 import type { OrderStatus } from "@/lib/database";
 import { revalidatePath } from "next/cache";
@@ -11,15 +11,17 @@ export async function updateOrderStatusAction(input: {
   newStatus: OrderStatus;
   actorId?: string | null;
 }) {
-  const updatedOrder = await orderService.updateOrderStatus(input.orderId, input.newStatus);
+  const result = OrderService.updateOrderStatus(input.orderId, input.newStatus, input.actorId ?? "ADMIN");
 
-  await auditService.logEvent({
-    userId: input.actorId ?? null,
-    action: "ORDER_STATUS_CHANGED",
-    entityType: "Order",
-    entityId: input.orderId,
-    details: { newStatus: input.newStatus, orderNumber: updatedOrder.orderNumber },
-  });
+  if (input.actorId) {
+    await AuditLogService.logAction({
+      actorId: input.actorId,
+      action: "ORDER_STATUS_CHANGED",
+      targetType: "Order",
+      targetId: input.orderId,
+      remarks: `Status changed to ${input.newStatus}`,
+    });
+  }
 
   if (input.newStatus === "DELIVERED") {
     await eventBus.publish("ORDER_DELIVERED", { orderId: input.orderId }, input.actorId);
@@ -28,5 +30,5 @@ export async function updateOrderStatusAction(input: {
   }
 
   revalidatePath("/admin/orders");
-  return updatedOrder;
+  return result.order;
 }

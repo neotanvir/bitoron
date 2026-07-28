@@ -6,6 +6,3 @@ export * from "./reseller";
 export * from "./engagement";
 export * from "./admin";
 export * from "./prisma";
-export * from "./prisma/PrismaWalletRepository";
-export * from "./prisma/PrismaOrderRepository";
-export * from "./prisma/PrismaProductRepository";

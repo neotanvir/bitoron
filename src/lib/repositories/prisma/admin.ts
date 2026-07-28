@@ -68,7 +68,7 @@ export class PrismaAuditLogRepository implements AuditLogRepository {
       data: {
         userId: input.userId ?? null,
         action: input.action,
-        entityType: input.entityType,
+        entityType: input.entityType ?? "System",
         entityId: input.entityId ?? null,
         details: JSON.parse(JSON.stringify(input.details || {})),
         ipAddress: input.ipAddress ?? null,

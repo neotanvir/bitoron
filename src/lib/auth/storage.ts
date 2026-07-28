@@ -28,6 +28,10 @@ function isSession(value: unknown): value is Session {
 /**
  * localStorage-backed session storage. Safe during SSR (methods no-op without
  * `window`) and resilient to corrupt data.
+ *
+ * Also mirrors the session into the Better Auth cookie name so the edge
+ * middleware (which reads `better-auth.session_token`) admits the user during
+ * the mock/legacy login path.
  */
 export function createLocalSessionStorage(
   key: string = DEFAULT_STORAGE_KEY,
@@ -40,8 +44,9 @@ export function createLocalSessionStorage(
         if (!raw) return null;
         const parsed: unknown = JSON.parse(raw);
         if (isSession(parsed)) {
-          if (!document.cookie.includes("authjs.session-token")) {
-            document.cookie = "authjs.session-token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
+          if (!document.cookie.includes("better-auth.session_token")) {
+            document.cookie =
+              "better-auth.session_token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
           }
           return parsed;
         }
@@ -54,7 +59,8 @@ export function createLocalSessionStorage(
       if (!isBrowser()) return;
       try {
         window.localStorage.setItem(key, JSON.stringify(session));
-        document.cookie = "authjs.session-token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
+        document.cookie =
+          "better-auth.session_token=mock_session_token; path=/; max-age=2592000; SameSite=Lax";
       } catch {
         // Best-effort persistence.
       }
@@ -63,7 +69,7 @@ export function createLocalSessionStorage(
       if (!isBrowser()) return;
       try {
         window.localStorage.removeItem(key);
-        document.cookie = "authjs.session-token=; path=/; max-age=0; SameSite=Lax";
+        document.cookie = "better-auth.session_token=; path=/; max-age=0; SameSite=Lax";
       } catch {
         // Nothing actionable if removal fails.
       }

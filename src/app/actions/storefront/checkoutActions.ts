@@ -1,6 +1,6 @@
 "use server";
 
-import { orderService, type PlaceOrderInput } from "@/lib/services/orderService";
+import { orderService, type PlaceOrderInput } from "@/lib/services";
 import { eventBus } from "@/lib/events/eventBus";
 import type { PaymentMethod } from "@/lib/database";
 
@@ -32,12 +32,16 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     const orderInput: PlaceOrderInput = {
       userId: effectiveUserId,
-      resellerId: input.resellerId ?? null,
-      idempotencyKey: input.idempotencyKey ?? `checkout_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      items: input.items,
-      shippingAddress: input.shippingAddress,
-      couponCode: input.couponCode ?? null,
-      paymentMethod: input.paymentMethod,
+      resellerId: input.resellerId ?? undefined,
+      items: input.items.map((i) => ({
+        productId: i.productId,
+        productName: `Product ${i.productId}`,
+        unitPrice: 0,
+        unitCost: 0,
+        quantity: i.quantity,
+      })),
+      shippingAddressId: input.shippingAddress.line1,
+      couponId: input.couponCode ?? undefined,
     };
 
     const result = await orderService.placeOrder(orderInput);
@@ -46,8 +50,8 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       "ORDER_PLACED",
       {
         orderId: result.order.id,
-        orderNumber: result.orderNumber,
-        grandTotal: result.order.grandTotal,
+        orderNumber: result.order.orderNumber,
+        grandTotal: Number(result.order.grandTotal),
         paymentMethod: input.paymentMethod,
       },
       effectiveUserId
@@ -56,7 +60,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     return {
       success: true as const,
       order: result.order,
-      orderNumber: result.orderNumber,
+      orderNumber: result.order.orderNumber,
     };
   } catch (error: unknown) {
     const errMessage = error instanceof Error ? error.message : "Failed to place order. Please try again.";

@@ -106,8 +106,11 @@ export const ORDER_FINANCIAL_STATUSES = [
   "Outstanding Due",
   "Cancelled",
   "Hold", // back-compat alias
+  "PENDING", // back-compat alias
   "HELD", // back-compat alias
   "SETTLED", // back-compat alias
+  "CANCELLED", // back-compat alias
+  "OUTSTANDING_DUE", // back-compat alias
   "PendingSettlement", // back-compat alias
 ] as const;
 export type OrderFinancialStatus = (typeof ORDER_FINANCIAL_STATUSES)[number];

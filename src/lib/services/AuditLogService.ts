@@ -31,22 +31,22 @@ export class AuditLogService {
     if (this.isLiveDbConfigured()) {
       const record = await prisma.auditLog.create({
         data: {
-          actorId,
+          userId: actorId,
           action,
-          targetType,
-          targetId,
+          entityType: targetType,
+          entityId: targetId,
           ipAddress: ipAddress ?? null,
-          remarks: remarks ?? null,
+          details: remarks ? { remarks } : undefined,
         },
       });
       return {
         id: record.id,
-        actorId: record.actorId,
+        actorId: record.userId ?? actorId,
         action: record.action,
-        targetType: record.targetType,
-        targetId: record.targetId,
+        targetType: record.entityType,
+        targetId: record.entityId ?? targetId,
         ipAddress: record.ipAddress,
-        remarks: record.remarks,
+        remarks: (record.details as { remarks?: string } | null)?.remarks ?? null,
         createdAt: record.createdAt,
       };
     }
@@ -87,12 +87,12 @@ export class AuditLogService {
 
       return records.map((r) => ({
         id: r.id,
-        actorId: r.actorId,
+        actorId: r.userId ?? "",
         action: r.action,
-        targetType: r.targetType,
-        targetId: r.targetId,
+        targetType: r.entityType,
+        targetId: r.entityId ?? "",
         ipAddress: r.ipAddress,
-        remarks: r.remarks,
+        remarks: (r.details as { remarks?: string } | null)?.remarks ?? null,
         createdAt: r.createdAt,
       }));
     }

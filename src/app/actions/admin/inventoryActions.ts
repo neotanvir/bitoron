@@ -1,7 +1,7 @@
 "use server";
 
 import { inventoryService } from "@/lib/services/inventoryService";
-import { auditService } from "@/lib/services/auditService";
+import { AuditLogService } from "@/lib/services/AuditLogService";
 import { revalidatePath } from "next/cache";
 
 export async function adjustInventoryAction(input: {
@@ -17,12 +17,12 @@ export async function adjustInventoryAction(input: {
     input.actorId ?? undefined
   );
 
-  await auditService.logEvent({
-    userId: input.actorId ?? null,
+  await AuditLogService.logAction({
+    actorId: input.actorId ?? "ADMIN",
     action: "INVENTORY_ADJUSTED",
-    entityType: "Inventory",
-    entityId: result.id,
-    details: { delta: input.delta, reason: input.reason, quantityAfter: result.quantity },
+    targetType: "Inventory",
+    targetId: result.id,
+    remarks: `Delta: ${input.delta}, Reason: ${input.reason}`,
   });
 
   revalidatePath("/admin/products");
