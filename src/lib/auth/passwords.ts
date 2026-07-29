@@ -1,3 +1,6 @@
+if (typeof window !== "undefined") {
+  throw new Error("This module is server-only and cannot be executed in the browser.");
+}
 import * as bcrypt from "bcryptjs";
 
 let argon2Module: typeof import("argon2") | null = null;

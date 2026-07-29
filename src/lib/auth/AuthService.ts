@@ -1,3 +1,6 @@
+if (typeof window !== "undefined") {
+  throw new Error("This module is server-only and cannot be executed in the browser.");
+}
 import type { Reseller, User, Wallet } from "@/lib/database";
 import { hashPassword, verifyPassword } from "./passwords";
 import { WalletService } from "@/lib/finance/WalletService";

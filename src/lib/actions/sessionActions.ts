@@ -30,3 +30,19 @@ export async function clearSessionCookieAction() {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE);
 }
+
+/**
+ * Server Action for validating credentials server-side without bundling
+ * server-only packages (argon2, fs) into Client Components.
+ */
+export async function validateCredentialsAction(email: string, password: string) {
+  const { AuthService } = await import("@/lib/auth/AuthService");
+  const authUser = await AuthService.validateCredentials(email, password);
+  if (!authUser) return null;
+  return {
+    id: authUser.id,
+    name: authUser.name,
+    email: authUser.email || email,
+    role: authUser.role,
+  };
+}

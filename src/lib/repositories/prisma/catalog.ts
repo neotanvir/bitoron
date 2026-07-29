@@ -3,15 +3,11 @@ import type {
   Brand,
   Category,
   ID,
-  Product,
-  ProductStatus,
   ProductVariant,
 } from "@/lib/database";
 import type {
   BrandRepository,
   CategoryRepository,
-  ProductQuery,
-  ProductRepository,
   ProductVariantRepository,
 } from "../catalog";
 import type { CreateInput, PaginatedResult, UpdateInput } from "../base";

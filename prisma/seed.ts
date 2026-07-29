@@ -1,5 +1,5 @@
 import { PrismaClient, UserStatus, ProductStatus, CouponType, ResellerStatus } from "@prisma/client";
-import { auth } from "../src/lib/auth/betterAuth";
+import { hashPassword } from "../src/lib/auth/passwords";
 
 const prisma = new PrismaClient();
 
@@ -36,34 +36,27 @@ async function main() {
   console.log("2. Seeding default accounts via Better Auth...");
 
   async function seedUser(email: string, pass: string, name: string, phone: string, roleRecord: typeof adminRole) {
-    let user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      try {
-        await auth.api.signUpEmail({
-          body: { email, password: pass, name },
-        });
-        user = await prisma.user.findUnique({ where: { email } });
-      } catch (e) {
-        console.warn(`Note on seeding ${email}:`, e);
-        user = await prisma.user.upsert({
-          where: { email },
-          update: { phone, status: UserStatus.ACTIVE },
-          create: { email, phone, name, status: UserStatus.ACTIVE },
-        });
-      }
-    }
-    if (user) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { phone, status: UserStatus.ACTIVE },
-      });
-      await prisma.userRole.upsert({
-        where: { userId_roleId: { userId: user.id, roleId: roleRecord.id } },
-        update: {},
-        create: { userId: user.id, roleId: roleRecord.id },
-      });
-    }
-    return user!;
+    const passwordHash = await hashPassword(pass);
+
+    const user = await prisma.user.upsert({
+      where: { email },
+      update: { phone, name, passwordHash, status: UserStatus.ACTIVE },
+      create: { email, phone, name, passwordHash, status: UserStatus.ACTIVE },
+    });
+
+    await prisma.account.upsert({
+      where: { id: `acc_${user.id}` },
+      update: { password: passwordHash, accountId: user.id, providerId: "credential", userId: user.id },
+      create: { id: `acc_${user.id}`, accountId: user.id, providerId: "credential", userId: user.id, password: passwordHash },
+    });
+
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: user.id, roleId: roleRecord.id } },
+      update: {},
+      create: { userId: user.id, roleId: roleRecord.id },
+    });
+
+    return user;
   }
 
   await seedUser("superadmin@bitoron.bd", "SuperAdmin123!", "Super Admin", "01700000001", superAdminRole);
@@ -217,6 +210,10 @@ async function main() {
 
   // 8. Seed Realistic Business Data (Orders, Commissions, Wallet Ledger, Withdrawals)
   console.log("8. Seeding sample orders, financial transactions, and ledger entries...");
+
+  await prisma.order.deleteMany({
+    where: { orderNumber: { in: ["BIT-20260720-0001", "BIT-20260725-0002"] } },
+  });
 
   // Sample Shipping Address
   const address = await prisma.address.create({

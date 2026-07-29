@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react";
-import { AuthService } from "./AuthService";
+import { validateCredentialsAction } from "@/lib/actions/sessionActions";
 import type { AuthClient } from "./authClient";
 import type { AuthResult, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
@@ -28,7 +28,7 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         });
 
         if (res.error) {
-          const authUser = await AuthService.validateCredentials(credentials.email, credentials.password);
+          const authUser = await validateCredentialsAction(credentials.email, credentials.password);
           if (authUser) {
             const session = {
               user: {
