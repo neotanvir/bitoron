@@ -29,6 +29,6 @@ export function withRedirect(path: string, destination: string): string {
 /** Resolves default dashboard route based on user role when no explicit redirect is provided. */
 export function getRoleDashboard(role?: string | null): string {
   if (role === "ADMIN") return "/admin";
-  if (role === "RESELLER") return "/reseller";
+  if (role === "RESELLER") return "/reseller/dashboard";
   return "/";
 }

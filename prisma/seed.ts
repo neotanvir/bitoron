@@ -91,30 +91,72 @@ async function main() {
     },
   });
 
-  // 4. Seed Categories
+  // 4. Seed Categories (all 11 storefront categories so /categories/[slug] resolves)
   console.log("4. Seeding product categories...");
   const foodsCat = await prisma.category.upsert({
     where: { slug: "foods" },
     update: {},
-    create: { name: "Foods & Organic", slug: "foods", description: "Organic foods, honey, and snacks" },
+    create: { name: "Foods & Organic", slug: "foods", imageUrl: "/categories/foods.svg", description: "Organic foods, honey, and snacks" },
   });
 
   const honeyCat = await prisma.category.upsert({
     where: { slug: "honey" },
     update: {},
-    create: { name: "Raw Honey", slug: "honey", parentId: foodsCat.id, description: "Pure Sundarban honey" },
+    create: { name: "Raw Honey", slug: "honey", parentId: foodsCat.id, imageUrl: "/categories/honey.svg", description: "Pure Sundarban honey" },
   });
 
   const electronicsCat = await prisma.category.upsert({
     where: { slug: "electronics" },
     update: {},
-    create: { name: "Electronics & Gadgets", slug: "electronics", description: "Smartwatches, earbuds, and accessories" },
+    create: { name: "Electronics", slug: "electronics", imageUrl: "/categories/electronics.svg", description: "Smartwatches, earbuds, and accessories" },
   });
 
   await prisma.category.upsert({
     where: { slug: "beauty-personal-care" },
     update: {},
-    create: { name: "Beauty & Care", slug: "beauty-personal-care", description: "Skincare and grooming" },
+    create: { name: "Beauty & Personal Care", slug: "beauty-personal-care", imageUrl: "/categories/beauty-personal-care.svg", description: "Skincare and grooming" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "fashion-accessories" },
+    update: {},
+    create: { name: "Fashion & Accessories", slug: "fashion-accessories", imageUrl: "/categories/fashion-accessories.svg", description: "Clothing, bags, and accessories" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "home-kitchen" },
+    update: {},
+    create: { name: "Home & Kitchen", slug: "home-kitchen", imageUrl: "/categories/home-kitchen.svg", description: "Home goods and kitchen essentials" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "health-wellness" },
+    update: {},
+    create: { name: "Health & Wellness", slug: "health-wellness", imageUrl: "/categories/health-wellness.svg", description: "Health and wellness products" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "sports-outdoors" },
+    update: {},
+    create: { name: "Sports & Outdoors", slug: "sports-outdoors", imageUrl: "/categories/sports-outdoors.svg", description: "Sports gear and outdoor equipment" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "baby-kids" },
+    update: {},
+    create: { name: "Baby & Kids", slug: "baby-kids", imageUrl: "/categories/baby-kids.svg", description: "Baby products and kids essentials" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "books-stationery" },
+    update: {},
+    create: { name: "Books & Stationery", slug: "books-stationery", imageUrl: "/categories/books-stationery.svg", description: "Books, pens, and office supplies" },
+  });
+
+  await prisma.category.upsert({
+    where: { slug: "automotive" },
+    update: {},
+    create: { name: "Automotive", slug: "automotive", imageUrl: "/categories/automotive.svg", description: "Car accessories and auto care" },
   });
 
   // 5. Seed Brands

@@ -56,6 +56,7 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           name: res.data.user.name,
           email: res.data.user.email,
           emailVerified: res.data.user.emailVerified,
+          role: ((res.data.user as { role?: string }).role ?? "CUSTOMER") as import("./types").UserRole,
         };
 
         const session = {
@@ -94,6 +95,7 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           name: res.data.user.name,
           email: res.data.user.email,
           emailVerified: res.data.user.emailVerified,
+          role: ((res.data.user as { role?: string }).role ?? "CUSTOMER") as import("./types").UserRole,
         };
 
         const session = {
