@@ -18,9 +18,7 @@ import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { checkoutResellerOptions } from "@/lib/orders/checkoutResellers";
-import { fromPlacedOrder } from "@/lib/orders";
 import { submitStorefrontOrderAction } from "@/app/actions/storefront/checkoutActions";
 import {
   calculateDeliveryCharge,
@@ -66,7 +64,6 @@ export default function CheckoutClient() {
   const router = useRouter();
   const { items, totals, isEmpty, hydrated, clear } = useCart();
   const { user } = useAuth();
-  const { add: addOrder } = useOrderStore();
   const orderStorageRef = useRef(createSessionOrderStorage());
 
   const [form, setForm] = useState<CheckoutFormState>(createInitialForm);
@@ -144,14 +141,28 @@ export default function CheckoutClient() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
 
+    const code = referralCode.trim().toUpperCase();
+    const selected = code
+      ? checkoutResellerOptions.find(
+          (reseller) => reseller.referralCode.toUpperCase() === code,
+        )
+      : undefined;
+    const reseller = selected
+      ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
+      : null;
+
     // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation & commission creation
     const serverResult = await submitStorefrontOrderAction({
       userId: user?.id ?? null,
-      resellerId: null,
+      resellerId: reseller?.id ?? null,
       idempotencyKey: `ord_chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       items: items.map((item) => ({
         productId: item.product.id,
         variantId: null,
+        productName: item.product.name,
+        sku: item.product.slug || item.product.id,
+        unitPrice: item.product.price,
+        unitCost: Math.max(0, item.product.price - (item.product.profit || 0)),
         quantity: item.quantity,
       })),
       shippingAddress: {
@@ -171,20 +182,7 @@ export default function CheckoutClient() {
       console.warn("[Checkout] Server Action warning:", serverResult.error);
     }
 
-    const code = referralCode.trim().toUpperCase();
-    const selected = code
-      ? checkoutResellerOptions.find(
-          (reseller) => reseller.referralCode.toUpperCase() === code,
-        )
-      : undefined;
-    const reseller = selected
-      ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
-      : null;
-
     orderStorageRef.current.saveLast(order);
-    addOrder(
-      fromPlacedOrder({ placed: order, customerId: user?.id ?? null, reseller }),
-    );
     clear();
     router.push("/checkout/success");
   }

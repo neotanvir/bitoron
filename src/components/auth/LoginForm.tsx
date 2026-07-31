@@ -17,6 +17,7 @@ import {
   type FieldErrors,
   type LoginCredentials,
 } from "@/lib/auth";
+import { getSessionUserAction } from "@/lib/actions/sessionActions";
 
 interface LoginFormProps {
   redirectTo: string;
@@ -53,7 +54,14 @@ export default function LoginForm({ redirectTo }: LoginFormProps) {
       setFormError(result.error);
       return;
     }
-    const destination = redirectTo && redirectTo !== "/" ? redirectTo : getRoleDashboard(result.session?.user.role);
+    // Better Auth's client-side session object does not carry custom roles
+    // (they live in the UserRole join table). Call the server action to get
+    // the verified AuthenticatedUser (with roles[]) for an accurate redirect.
+    const serverUser = await getSessionUserAction();
+    const destination =
+      redirectTo && redirectTo !== "/"
+        ? redirectTo
+        : getRoleDashboard(serverUser?.roles);
     router.replace(destination);
   }
 

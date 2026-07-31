@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import ProductFilters from "@/components/products/ProductFilters";
 import ProductsToolbar from "@/components/products/ProductsToolbar";
@@ -46,7 +46,6 @@ const PAGE_SIZE = 12;
  * filtering and sorting reuse the existing `productFilters` pipeline.
  */
 export default function ProductsExplorer({ products }: ProductsExplorerProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -63,11 +62,10 @@ export default function ProductsExplorer({ products }: ProductsExplorerProps) {
   const applyState = useCallback(
     (next: ProductListFilterState) => {
       const queryString = filterStateToSearchParams(next).toString();
-      router.replace(queryString ? `${pathname}?${queryString}` : pathname, {
-        scroll: false,
-      });
+      const url = queryString ? `${pathname}?${queryString}` : pathname;
+      window.history.replaceState(null, "", url);
     },
-    [router, pathname],
+    [pathname],
   );
 
   function resetFilters() {
@@ -101,9 +99,10 @@ export default function ProductsExplorer({ products }: ProductsExplorerProps) {
       const params = filterStateToSearchParams(filters);
       if (next > 1) params.set("page", String(next));
       const queryString = params.toString();
-      router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
+      const url = queryString ? `${pathname}?${queryString}` : pathname;
+      window.history.replaceState(null, "", url);
     },
-    [filters, router, pathname],
+    [filters, pathname],
   );
 
   const toolbarSortOptions = hasQuery ? [RELEVANCE_OPTION, ...sortOptions] : sortOptions;

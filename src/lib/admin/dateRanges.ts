@@ -36,7 +36,7 @@ export const DATE_RANGE_PRESETS: { value: DateRangePreset; label: string }[] = [
 ];
 
 /** Fixed reference date so demo presets line up with the seeded order dates. */
-export const DEMO_NOW = new Date("2026-07-20T12:00:00Z");
+export const DEMO_NOW = new Date("2026-07-31T12:00:00Z");
 
 function startOfDay(date: Date): Date {
   const d = new Date(date);

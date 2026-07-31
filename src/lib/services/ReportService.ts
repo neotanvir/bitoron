@@ -55,8 +55,8 @@ export class ReportService {
   /**
    * Compiles financial and operational metrics for a specific Reseller.
    */
-  public static getResellerReport(userId: string): ResellerReportSummary {
-    const summary = WalletService.getWalletSummary(userId);
+  public static async getResellerReport(userId: string): Promise<ResellerReportSummary> {
+    const summary = await WalletService.getWalletSummary(userId);
 
     return {
       walletSummary: summary,

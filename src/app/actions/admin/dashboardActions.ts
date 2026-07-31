@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/auth/serverAuth";
 
 export interface DashboardMetrics {
   totalRevenue: number;
@@ -20,6 +21,8 @@ export interface DashboardMetrics {
 }
 
 export async function getAdminDashboardMetricsAction(): Promise<DashboardMetrics> {
+  await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   const [
     revenueAgg,
     totalOrders,

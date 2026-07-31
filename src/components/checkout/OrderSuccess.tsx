@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Skeleton from "@/components/ui/Skeleton";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { createSessionOrderStorage, type PlacedOrder } from "@/lib/checkout";
+import { getLatestCustomerOrderAction } from "@/app/actions/storefront/checkoutActions";
 
 function formatOrderDate(iso: string): string {
   const date = new Date(iso);
@@ -23,9 +24,28 @@ export default function OrderSuccess() {
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    const storage = createSessionOrderStorage();
-    setOrder(storage.loadLast());
-    setChecked(true);
+    let active = true;
+    getLatestCustomerOrderAction()
+      .then((dbOrder) => {
+        if (!active) return;
+        if (dbOrder) {
+          setOrder(dbOrder);
+        } else {
+          const storage = createSessionOrderStorage();
+          setOrder(storage.loadLast());
+        }
+        setChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        const storage = createSessionOrderStorage();
+        setOrder(storage.loadLast());
+        setChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (!checked) {

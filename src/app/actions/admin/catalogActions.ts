@@ -2,6 +2,7 @@
 
 import { catalogService } from "@/lib/services/catalogService";
 import { AuditLogService } from "@/lib/services/AuditLogService";
+import { requireRole } from "@/lib/auth/serverAuth";
 import type { ProductStatus } from "@/lib/database";
 import { revalidatePath } from "next/cache";
 
@@ -13,6 +14,8 @@ export async function createCategoryAction(input: {
   imageUrl?: string | null;
   position?: number;
 }) {
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   const category = await catalogService.createCategory({
     name: input.name,
     slug: input.slug,
@@ -23,7 +26,7 @@ export async function createCategoryAction(input: {
   });
 
   await AuditLogService.logAction({
-    actorId: "ADMIN",
+    actorId: admin.id,
     action: "CATEGORY_CREATED",
     targetType: "Category",
     targetId: category.id,
@@ -45,9 +48,11 @@ export async function updateCategoryAction(
     position?: number;
   }
 ) {
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   const category = await catalogService.updateCategory(id, input);
   await AuditLogService.logAction({
-    actorId: "ADMIN",
+    actorId: admin.id,
     action: "CATEGORY_UPDATED",
     targetType: "Category",
     targetId: id,
@@ -62,6 +67,8 @@ export async function createBrandAction(input: {
   logoUrl?: string | null;
   description?: string | null;
 }) {
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   const brand = await catalogService.createBrand({
     name: input.name,
     slug: input.slug,
@@ -70,7 +77,7 @@ export async function createBrandAction(input: {
   });
 
   await AuditLogService.logAction({
-    actorId: "ADMIN",
+    actorId: admin.id,
     action: "BRAND_CREATED",
     targetType: "Brand",
     targetId: brand.id,
@@ -92,6 +99,8 @@ export async function createProductAction(input: {
   compareAtPrice?: number | null;
   status?: ProductStatus;
 }) {
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   const product = await catalogService.createProduct({
     name: input.name,
     slug: input.slug,
@@ -108,7 +117,7 @@ export async function createProductAction(input: {
   });
 
   await AuditLogService.logAction({
-    actorId: "ADMIN",
+    actorId: admin.id,
     action: "PRODUCT_CREATED",
     targetType: "Product",
     targetId: product.id,

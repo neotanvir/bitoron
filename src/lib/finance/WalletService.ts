@@ -7,9 +7,14 @@ import type {
 } from "@/lib/database";
 import { getFinanceSettings } from "./config";
 import { financeRepository } from "./repository";
-import { PrismaWalletRepository } from "@/lib/repositories/prisma/PrismaWalletRepository";
+import { PrismaWalletRepository } from "./PrismaWalletRepository";
+import { walletProjectionService } from "./WalletProjectionService";
 
-const walletRepo = new PrismaWalletRepository();
+const appendOnlyRepo = new PrismaWalletRepository();
+
+function isLiveDbConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL);
+}
 
 export class WalletService {
   /**
@@ -37,14 +42,16 @@ export class WalletService {
       updatedAt: now,
     };
 
-    walletRepo.create(newWallet);
     return financeRepository.saveWallet(newWallet);
   }
 
   /**
    * Returns a financial summary for a user's wallet.
    */
-  public static getWalletSummary(userId: string): WalletSummary {
+  public static async getWalletSummary(userId: string): Promise<WalletSummary> {
+    if (isLiveDbConfigured()) {
+      return walletProjectionService.getProjectedBalance(userId);
+    }
     const wallet = this.getOrCreateWallet(userId);
     return {
       totalBalance: wallet.totalBalance,
@@ -63,8 +70,23 @@ export class WalletService {
   }
 
   /**
-   * Deposits funds into a wallet inside transactional boundaries.
-   * Business domain math performed exclusively in WalletService.
+   * Gets outstanding due balance for a user.
+   */
+  public static getOutstandingDue(userId: string): number {
+    const wallet = this.getOrCreateWallet(userId);
+    return wallet.outstandingDue;
+  }
+
+  /**
+   * Gets held balance for a user.
+   */
+  public static getHeldBalance(userId: string): number {
+    const wallet = this.getOrCreateWallet(userId);
+    return wallet.heldBalance;
+  }
+
+  /**
+   * Deposits funds into a wallet via append-only ledger entry.
    */
   public static deposit(
     userId: string,
@@ -86,14 +108,18 @@ export class WalletService {
       balance: balanceAfter,
     });
 
-    walletRepo.depositWithTransaction({
-      userId,
-      amount,
-      updatedWallet,
-      reference: options?.reference,
-      remarks: options?.remarks,
-      createdBy: options?.createdBy,
-    });
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId,
+        type: "deposit",
+        amount,
+        reference: options?.reference,
+        referenceId: options?.reference,
+        remarks: options?.remarks ?? "Wallet deposit",
+        description: options?.remarks ?? "Wallet deposit",
+        createdBy: options?.createdBy ?? "system",
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -112,13 +138,11 @@ export class WalletService {
     };
 
     const savedTx = financeRepository.addTransaction(transaction);
-
     return { wallet: updatedWallet, transaction: savedTx };
   }
 
   /**
-   * Holds security deposit amount inside transactional boundaries.
-   * Business domain math performed exclusively in WalletService.
+   * Holds security deposit amount via append-only ledger entry.
    */
   public static holdAmount(
     userId: string,
@@ -147,15 +171,19 @@ export class WalletService {
       pendingBalance: wallet.heldBalance + amount,
     });
 
-    walletRepo.holdWithTransaction({
-      userId,
-      amount,
-      updatedWallet,
-      orderId: options?.orderId,
-      reference: options?.reference,
-      remarks: options?.remarks,
-      createdBy: options?.createdBy,
-    });
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId,
+        orderId: options?.orderId,
+        type: "hold",
+        amount,
+        reference: options?.reference,
+        referenceId: options?.orderId ?? options?.reference,
+        remarks: options?.remarks ?? "Security deposit hold",
+        description: options?.remarks ?? "Security deposit hold",
+        createdBy: options?.createdBy ?? "system",
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -174,7 +202,6 @@ export class WalletService {
     };
 
     const savedTx = financeRepository.addTransaction(transaction);
-
     return { wallet: updatedWallet, transaction: savedTx };
   }
 
@@ -208,13 +235,25 @@ export class WalletService {
       pendingBalance: wallet.heldBalance - amount,
     });
 
-    walletRepo.update(wallet.id, updatedWallet);
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId,
+        orderId: options?.orderId,
+        type: "release",
+        amount,
+        reference: options?.reference,
+        referenceId: options?.orderId ?? options?.reference,
+        remarks: options?.remarks ?? "Release held balance",
+        description: options?.remarks ?? "Release held balance",
+        createdBy: options?.createdBy ?? "system",
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       walletId: wallet.id,
       orderId: options?.orderId ?? null,
-      type: "adjustment",
+      type: "release",
       amount,
       balanceBefore,
       balanceAfter,
@@ -227,13 +266,11 @@ export class WalletService {
     };
 
     const savedTx = financeRepository.addTransaction(transaction);
-
     return { wallet: updatedWallet, transaction: savedTx };
   }
 
   /**
-   * Order Settlement executing inside prisma.$transaction.
-   * Business rule calculations performed exclusively in WalletService.
+   * Order Settlement executing inside transactional boundary.
    */
   public static settlement(params: {
     userId: string;
@@ -278,17 +315,18 @@ export class WalletService {
       pendingBalance: Math.max(0, wallet.heldBalance - heldToRelease),
     });
 
-    walletRepo.settleWithTransaction({
-      userId,
-      orderId,
-      securityDeposit,
-      deliveryCost,
-      updatedWallet,
-      transactionType,
-      transactionAmount,
-      depositRefund,
-      createdBy,
-    });
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId,
+        orderId,
+        type: transactionType,
+        amount: transactionAmount,
+        reference: orderId,
+        referenceId: orderId,
+        remarks: `Settlement: ${transactionType}`,
+        createdBy,
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -352,14 +390,16 @@ export class WalletService {
       outstandingDue: newOutstanding,
     });
 
-    walletRepo.clearOutstandingDueWithTransaction({
-      userId,
-      amount,
-      updatedWallet,
-      reference: options?.reference,
-      remarks: options?.remarks,
-      createdBy: options?.createdBy,
-    });
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId,
+        type: "adjustment",
+        amount,
+        reference: options?.reference,
+        remarks: options?.remarks ?? `Cleared BDT ${amount} of Outstanding Due`,
+        createdBy: options?.createdBy ?? "admin",
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -378,7 +418,6 @@ export class WalletService {
     };
 
     const savedTx = financeRepository.addTransaction(transaction);
-
     return { wallet: updatedWallet, transaction: savedTx };
   }
 
@@ -431,7 +470,6 @@ export class WalletService {
       updatedAt: now,
     };
 
-    walletRepo.saveWithdrawalRequest(request);
     return financeRepository.saveWithdrawalRequest(request);
   }
 
@@ -484,12 +522,17 @@ export class WalletService {
       balance: balanceAfter,
     });
 
-    walletRepo.payoutWithTransaction({
-      requestId,
-      processedBy: options.processedBy,
-      updatedWallet,
-      remarks: options.remarks,
-    });
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.appendLedgerEntry({
+        userId: wallet.userId,
+        type: "withdrawal",
+        amount: request.amount,
+        reference: request.id,
+        referenceId: request.id,
+        remarks: options.remarks ?? `Withdrawal payout via ${request.paymentMethod}`,
+        createdBy: options.processedBy,
+      });
+    }
 
     const transaction: WalletTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -578,5 +621,9 @@ export class WalletService {
     });
 
     return { success: true, securityDeposit, wallet: updatedWallet, transaction };
+  }
+
+  public static clearAll(): void {
+    financeRepository.clearAll();
   }
 }

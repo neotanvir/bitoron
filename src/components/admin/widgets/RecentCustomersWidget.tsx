@@ -1,8 +1,12 @@
 import WidgetCard from "@/components/admin/WidgetCard";
-import type { User } from "@/lib/database";
+
 
 interface RecentCustomersWidgetProps {
-  customers: User[];
+  customers: {
+    id: string;
+    name: string;
+    email: string;
+  }[];
 }
 
 function initials(name: string): string {

@@ -31,6 +31,8 @@ export const sidebarCategories: Category[] = [
   { name: "Sports & Outdoors", href: "/categories/sports-outdoors", icon: Dumbbell, image: "/categories/sports-outdoors.svg" },
   { name: "Books & Stationery", href: "/categories/books-stationery", icon: BookOpen, image: "/categories/books-stationery.svg" },
   { name: "Automotive", href: "/categories/automotive", icon: Car, image: "/categories/automotive.svg" },
+  { name: "Foods & Organic", href: "/categories/foods", icon: UtensilsCrossed, image: "/categories/foods.svg" },
+  { name: "Raw Honey", href: "/categories/honey", icon: Sparkles, image: "/categories/honey.svg" },
   { name: "More Categories", href: "/categories", icon: LayoutGrid },
 ];
 
@@ -44,5 +46,7 @@ export const topCategories: Category[] = [
   { name: "Baby & Kids", href: "/categories/baby-kids", icon: Baby, image: "/categories/baby-kids.svg" },
   { name: "Sports", href: "/categories/sports-outdoors", icon: Dumbbell, image: "/categories/sports-outdoors.svg" },
   { name: "Automotive", href: "/categories/automotive", icon: Car, image: "/categories/automotive.svg" },
+  { name: "Foods & Organic", href: "/categories/foods", icon: UtensilsCrossed, image: "/categories/foods.svg" },
+  { name: "Raw Honey", href: "/categories/honey", icon: Sparkles, image: "/categories/honey.svg" },
   { name: "More", href: "/categories", icon: LayoutGrid },
 ];

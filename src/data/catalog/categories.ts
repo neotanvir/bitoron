@@ -69,6 +69,20 @@ export const catalogCategories: CatalogCategorySeed[] = [
     description: "Car care, accessories, and roadside essentials.",
     position: 9,
   },
+  {
+    id: "cat_foods",
+    name: "Foods & Organic",
+    slug: "foods",
+    description: "Organic foods, honey, and snacks.",
+    position: 10,
+  },
+  {
+    id: "cat_honey",
+    name: "Raw Honey",
+    slug: "honey",
+    description: "Pure Sundarban honey.",
+    position: 11,
+  },
 ];
 
 const slugById = new Map(catalogCategories.map((category) => [category.id, category.slug]));

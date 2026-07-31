@@ -23,12 +23,22 @@ import { allProducts } from "@/data/products";
 import { getRelatedProducts } from "@/lib/productDetail";
 
 import { catalogService } from "@/lib/services/catalogService";
+import { cache } from "react";
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export const dynamic = "force-dynamic";
+// Catalog data is stable enough for a 60-second ISR window.
+export const revalidate = 60;
+
+/**
+ * React-cached wrapper so generateMetadata and ProductDetailPage both resolve
+ * from the same Prisma query within a single request — zero duplicate fetches.
+ */
+const getCachedProductBySlug = cache((slug: string) =>
+  catalogService.getProductBySlug(slug),
+);
 
 const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
 
@@ -36,7 +46,7 @@ export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = (await catalogService.getProductBySlug(slug)) || getProductDetail(slug);
+  const product = (await getCachedProductBySlug(slug)) || getProductDetail(slug);
 
   if (!product) {
     return { title: "Product Not Found | Bitoron.bd" };
@@ -54,7 +64,7 @@ export async function generateMetadata({
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = await params;
-  const dbProduct = await catalogService.getProductBySlug(slug);
+  const dbProduct = await getCachedProductBySlug(slug);
   const product = getProductDetail(slug) || (dbProduct ? getProductDetail(allProducts[0].id) : null);
 
   if (!product) {
@@ -94,7 +104,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   return (
     <div className="py-6 pb-20 sm:py-8 sm:pb-8">
-      {/* Structured data for search engines. */}
       {/* Structured data for search engines. */}
       <script
         type="application/ld+json"

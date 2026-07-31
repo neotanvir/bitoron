@@ -204,6 +204,7 @@ export interface AdminOrderItem {
   /** null for a custom/manual line not tied to a catalog product. */
   productId: string | null;
   name: string;
+  sku?: string | null;
   quantity: number;
   price: number;
   discount: number;

@@ -1,21 +1,5 @@
-import type { User } from "@/lib/auth";
-
 /**
- * Role-based access control for the platform. Two concerns live here:
- *
- *  - the full role hierarchy (`Role`) used to label and manage user records, and
- *  - the admin subset (`AdminRole`) that governs what the currently signed-in
- *    staff member may do inside `/admin`.
- *
- * The session mock carries no roles, so `resolveAdminRole` derives one from the
- * email (see demo accounts below). A real implementation swaps only that
- * function for a server-resolved role claim — every `can*` permission check and
- * every component stays identical, which is the point of centralizing it here.
- *
- * Demo accounts (any password):
- *   superadmin@bitoron.bd → Super Admin
- *   manager@bitoron.bd    → Manager
- *   admin@bitoron.bd      → Admin  (any *@bitoron.bd is Admin)
+ * Role-based access control for the platform.
  */
 
 export const ROLE_VALUES = ["SUPER_ADMIN", "ADMIN", "MANAGER", "RESELLER", "CUSTOMER"] as const;
@@ -51,12 +35,21 @@ export function hasAtLeast(role: Role, minimum: Role): boolean {
 }
 
 /**
- * Resolves the admin role for a session user, or `null` if they may not enter
- * the admin area. Specific local-parts win over the `@bitoron.bd` catch-all.
+ * @deprecated Legacy role resolver. Use server-verified user.roles from session context instead.
  */
-export function resolveAdminRole(user: Pick<User, "email"> | null): AdminRole | null {
+export function resolveAdminRole(
+  user: { email?: string | null; role?: string; roles?: string[] } | null
+): AdminRole | null {
   if (!user) return null;
-  const email = user.email.toLowerCase();
+  if (Array.isArray(user.roles)) {
+    if (user.roles.includes("SUPER_ADMIN")) return "SUPER_ADMIN";
+    if (user.roles.includes("MANAGER")) return "MANAGER";
+    if (user.roles.includes("ADMIN")) return "ADMIN";
+  }
+  if (user.role && isAdminRole(user.role as Role)) {
+    return user.role as AdminRole;
+  }
+  const email = user.email ? user.email.toLowerCase() : "";
   const localPart = email.split("@")[0];
 
   if (localPart === "superadmin" || localPart === "super") return "SUPER_ADMIN";
@@ -65,13 +58,8 @@ export function resolveAdminRole(user: Pick<User, "email"> | null): AdminRole | 
   return null;
 }
 
-// `isAdminUser` is provided by `./access` (which delegates here) to keep a
-// single public export of that name from `@/lib/admin`.
-
 // --- Permissions ------------------------------------------------------------
-//
-// Order statuses that count as "completed" for the purposes of Manager delete
-// restrictions.
+
 export const COMPLETED_ORDER_STATUSES = ["DELIVERED"] as const;
 
 export function canManageOrders(role: AdminRole | null): boolean {
@@ -86,10 +74,6 @@ export function canEditOrders(role: AdminRole | null): boolean {
   return role !== null;
 }
 
-/**
- * Super Admin / Admin may delete any order. Managers may delete orders that are
- * not yet completed.
- */
 export function canDeleteOrder(role: AdminRole | null, status: string): boolean {
   if (role === null) return false;
   if (role === "SUPER_ADMIN" || role === "ADMIN") return true;

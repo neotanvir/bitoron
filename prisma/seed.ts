@@ -1,5 +1,8 @@
 import { PrismaClient, UserStatus, ProductStatus, CouponType, ResellerStatus } from "@prisma/client";
-import { hashPassword } from "../src/lib/auth/passwords";
+// Use Better Auth's own scrypt hasher so seeded passwords match what the auth
+// API verifies at sign-in time. Using any other algorithm (bcrypt, argon2)
+// produces an incompatible hash format and causes "Invalid credentials".
+import { hashPassword } from "@better-auth/utils/password";
 
 const prisma = new PrismaClient();
 

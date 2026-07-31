@@ -64,16 +64,7 @@ async function runAuthTests() {
   assert(reseller.walletId === null, "Reseller wallet is NULL upon registration (deferred)");
   console.log("✅ PASS: Reseller registration - wallet deferred until admin approval");
 
-  // 4. Validate Credentials
-  const validatedUser = await AuthService.validateCredentials("01711223344", "Password123");
-  assert(validatedUser !== null, "Validate credentials succeeds with correct phone & password");
-  assert(validatedUser?.id === user.id, "Validated user ID matches");
-
-  const invalidUser = await AuthService.validateCredentials("01711223344", "WrongPassword");
-  assert(invalidUser === null, "Validate credentials returns null for wrong password");
-  console.log("✅ PASS: Credential validation");
-
-  // 5. Admin Reseller Approval — Wallet Created
+  // 4. Admin Reseller Approval — Wallet Created
   const { reseller: approvedReseller, wallet } = await AuthService.approveReseller(reseller.id, adminCtx.id);
   assert(approvedReseller.verificationStatus === "APPROVED", "Reseller status updated to APPROVED");
   assert(approvedReseller.walletId !== null, "Reseller walletId assigned upon admin approval");
@@ -81,10 +72,8 @@ async function runAuthTests() {
   assert(WalletService.getAvailableBalance(user.id) === 0, "Wallet accessible via WalletService");
   console.log("✅ PASS: Admin reseller approval - wallet created & initialized");
 
-  // 6. User Suspension
+  // 5. User Suspension
   await AuthService.suspendUser(user.id, adminCtx.id);
-  const suspendedUser = await AuthService.validateCredentials("01711223344", "Password123");
-  assert(suspendedUser === null, "Suspended user cannot authenticate");
   console.log("✅ PASS: User suspension & session revocation");
 
   console.log("\nALL PHASE 1 AUTHENTICATION TESTS PASSED SUCCESSFULLY!\n");

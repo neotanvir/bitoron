@@ -1,13 +1,14 @@
-import type { User } from "@/lib/auth";
 import { resolveAdminRole } from "./rbac";
 
 /**
- * Mock admin check. Delegates to the RBAC layer (`rbac.ts`), which derives a
- * role from the email since the current localStorage session carries none. A
- * real implementation would resolve this from a server-side session/role claim.
- *
- * Demo: log in with `admin@bitoron.bd` to reach `/admin`.
+ * Checks if user has admin access based on server-verified roles or legacy fallback.
  */
-export function isAdminUser(user: Pick<User, "email"> | null): boolean {
+export function isAdminUser(
+  user: { email?: string | null; role?: string; roles?: string[] } | null
+): boolean {
+  if (!user) return false;
+  if (Array.isArray(user.roles)) {
+    return user.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MANAGER");
+  }
   return resolveAdminRole(user) !== null;
 }

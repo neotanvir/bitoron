@@ -4,8 +4,8 @@ import "./globals.css";
 import StorefrontFrame from "@/components/layout/StorefrontFrame";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
-import { OrderStoreProvider } from "@/components/orders/OrderStoreProvider";
 import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,23 +23,23 @@ export const metadata: Metadata = {
     "Start your online reselling business with Bitoron.bd. Thousands of products, fast delivery, high profit, and 100% trusted support across Bangladesh.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialUser = await tryGetAuthenticatedUser();
+
   return (
     <html lang="en">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <AuthProvider>
+        <AuthProvider initialUser={initialUser}>
           <CartProvider>
-            <OrderStoreProvider>
-              <WishlistProvider>
-                <StorefrontFrame>{children}</StorefrontFrame>
-              </WishlistProvider>
-            </OrderStoreProvider>
+            <WishlistProvider>
+              <StorefrontFrame>{children}</StorefrontFrame>
+            </WishlistProvider>
           </CartProvider>
         </AuthProvider>
       </body>

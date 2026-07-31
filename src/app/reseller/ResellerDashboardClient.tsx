@@ -13,11 +13,17 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useOrders, useResellers, useWithdrawals } from "@/lib/admin/store/hooks";
 import { useAdminService } from "@/lib/admin/store/service";
 import { Check, Copy, DollarSign, Share2, Wallet } from "lucide-react";
+import type { AdminOrder } from "@/lib/admin/store";
 
-export default function ResellerDashboardClient() {
+export default function ResellerDashboardClient({
+  initialOrders,
+}: {
+  initialOrders?: AdminOrder[];
+} = {}) {
   const { user } = useAuth();
   const resellers = useResellers();
-  const orders = useOrders();
+  const hookOrders = useOrders();
+  const orders = initialOrders ?? hookOrders;
   const withdrawals = useWithdrawals();
   const service = useAdminService();
 
@@ -87,9 +93,9 @@ export default function ResellerDashboardClient() {
     <div className="py-8 sm:py-10">
       <Container className="flex flex-col gap-8">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-r from-primary-900 via-ink-900 to-primary-950 p-6 text-white shadow-xl sm:flex-row sm:items-center sm:p-8">
+        <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-r from-primary-600 to-violet-600 p-6 text-white shadow-xl sm:flex-row sm:items-center sm:p-8">
           <div>
-            <span className="inline-block rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-primary-200">
+            <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
               Reseller Partner Portal
             </span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">

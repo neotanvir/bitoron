@@ -3,7 +3,6 @@
 import { useContext, useMemo } from "react";
 import type { OrderStatus, ProductStatus } from "@/lib/database";
 import { AdminStoreContext } from "./AdminStoreProvider";
-import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import { createId } from "./ids";
 import { seedState } from "./seed";
 import { clearState } from "./persistence";
@@ -138,7 +137,6 @@ export function useAdminService(): AdminService {
     throw new Error("useAdminService must be used within <AdminStoreProvider>.");
   }
   const { dispatch, notify } = context;
-  const orderStore = useOrderStore();
 
   return useMemo<AdminService>(() => {
     const now = () => new Date().toISOString();
@@ -284,22 +282,11 @@ export function useAdminService(): AdminService {
           dispatch({ type: "ORDER_UPDATE", id, changes: { ...input }, updatedAt: now() });
           notify("Order saved");
         },
-        remove(id) {
-          // Real (checkout-placed) orders live in the shared store; seeded demo
-          // orders live in the admin reducer. Remove from whichever owns it.
-          if (orderStore.getById(id)) {
-            orderStore.remove(id);
-          } else {
-            dispatch({ type: "ORDER_DELETE", id });
-          }
-          notify("Order deleted");
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        remove(_id) {
+          notify("Order deletion disabled in Prisma production mode");
         },
         setStatus(id, status) {
-          if (orderStore.getById(id)) {
-            orderStore.updateStatus(id, status);
-          } else {
-            dispatch({ type: "ORDER_SET_STATUS", id, status, updatedAt: now() });
-          }
           updateOrderStatusAction({ orderId: id, newStatus: status as OrderStatus }).catch((err) =>
             console.error("[ServerAction] order setStatus error:", err)
           );
@@ -499,5 +486,5 @@ export function useAdminService(): AdminService {
         notify("Reset to demo data", "info");
       },
     };
-  }, [dispatch, notify, orderStore]);
+  }, [dispatch, notify]);
 }

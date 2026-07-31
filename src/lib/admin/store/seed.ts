@@ -3,7 +3,6 @@ import {
   mockCategories,
   mockCustomers,
   mockInventory,
-  mockOrders,
   mockProductVariants,
   mockProducts,
 } from "@/lib/admin/mockData";
@@ -14,15 +13,12 @@ import type {
   AdminCategory,
   AdminCoupon,
   AdminImage,
-  AdminOrder,
   AdminProduct,
   AdminReseller,
   AdminState,
   AdminUser,
   HomepageSection,
   MediaAsset,
-  OrderPaymentStatus,
-  OrderSource,
   StoreSettings,
 } from "./types";
 
@@ -364,45 +360,6 @@ function seedHomepage(products: AdminProduct[]): HomepageSection[] {
   return sections.map((section, index) => ({ ...section, position: index }));
 }
 
-function seedOrders(): AdminOrder[] {
-  const customerById = new Map(mockCustomers.map((customer) => [customer.id, customer]));
-
-  return mockOrders.map((order) => {
-    const customer = customerById.get(order.userId);
-    const subtotal = order.grandTotal - order.shippingTotal;
-    const source: OrderSource = order.resellerId ? "RESELLER" : "WEBSITE";
-    const paymentStatus: OrderPaymentStatus = order.status === "DELIVERED" ? "PAID" : "PENDING";
-
-    return {
-      id: order.id,
-      orderNumber: order.orderNumber,
-      source,
-      customerId: order.userId,
-      customerName: customer?.name ?? "Unknown",
-      phone: customer?.phone ?? "",
-      address: "",
-      items: [
-        {
-          id: `${order.id}-item`,
-          productId: null,
-          name: "Order items",
-          quantity: 1,
-          price: subtotal,
-          discount: 0,
-        },
-      ],
-      shippingCharge: order.shippingTotal,
-      courier: "",
-      paymentMethod: "COD",
-      paymentStatus,
-      status: order.status,
-      notes: "",
-      createdAt: order.placedAt.toISOString(),
-      updatedAt: order.updatedAt.toISOString(),
-    };
-  });
-}
-
 function seedSettings(): StoreSettings {
   return {
     storeName: "Bitoron.bd",
@@ -432,7 +389,7 @@ function seedSettings(): StoreSettings {
 }
 
 /** Fixed reference date so seed timestamps are deterministic (no wall-clock). */
-const SEED_NOW = new Date("2026-07-20T10:00:00Z").getTime();
+const SEED_NOW = new Date("2026-07-31T10:00:00Z").getTime();
 const SEED_DAY = 86_400_000;
 function seedDaysAgo(n: number): string {
   return new Date(SEED_NOW - n * SEED_DAY).toISOString();
@@ -569,7 +526,7 @@ export function seedState(): AdminState {
     categories: seedCategories(),
     brands: seedBrands(),
     users: seedUsers(),
-    orders: seedOrders(),
+    orders: [],
     resellers,
     coupons: seedCoupons(),
     media: seedMedia(),

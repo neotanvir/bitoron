@@ -21,7 +21,8 @@ export default function GuestOnly({ children, redirectTo = "/" }: GuestOnlyProps
 
   useEffect(() => {
     if (status === "authenticated") {
-      const destination = redirectTo && redirectTo !== "/" ? redirectTo : getRoleDashboard(user?.role);
+      const roles = user && "roles" in user ? user.roles : user && "role" in user && user.role ? [user.role] : [];
+      const destination = redirectTo && redirectTo !== "/" ? redirectTo : getRoleDashboard(roles);
       router.replace(destination);
     }
   }, [status, redirectTo, user, router]);

@@ -26,9 +26,10 @@ export function withRedirect(path: string, destination: string): string {
   return safe === "/" ? path : `${path}?${REDIRECT_PARAM}=${encodeURIComponent(safe)}`;
 }
 
-/** Resolves default dashboard route based on user role when no explicit redirect is provided. */
-export function getRoleDashboard(role?: string | null): string {
-  if (role === "ADMIN") return "/admin";
-  if (role === "RESELLER") return "/reseller/dashboard";
+/** Resolves default dashboard route based on user roles when no explicit redirect is provided. */
+export function getRoleDashboard(roles?: string[] | string | null): string {
+  const roleList = Array.isArray(roles) ? roles : roles ? [roles] : [];
+  if (roleList.includes("ADMIN") || roleList.includes("SUPER_ADMIN")) return "/admin";
+  if (roleList.includes("RESELLER")) return "/reseller";
   return "/";
 }

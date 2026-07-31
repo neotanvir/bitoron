@@ -6,7 +6,9 @@ import PageHeader from "@/components/layout/PageHeader";
 import ProductImage from "@/components/ui/ProductImage";
 import { catalogService } from "@/lib/services/catalogService";
 
-export const dynamic = "force-dynamic";
+// Categories change infrequently — a 60-second ISR window avoids a full
+// server render on every request while staying close to up-to-date.
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Categories | Bitoron.bd",

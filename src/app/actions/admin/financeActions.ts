@@ -2,20 +2,20 @@
 
 import { WalletService } from "@/lib/finance/WalletService";
 import { AuditLogService } from "@/lib/services/AuditLogService";
+import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 
 export async function approveCommissionAction(input: {
   commissionId: string;
-  actorId?: string | null;
 }) {
-  if (input.actorId) {
-    await AuditLogService.logAction({
-      actorId: input.actorId,
-      action: "COMMISSION_APPROVED",
-      targetType: "Commission",
-      targetId: input.commissionId,
-    });
-  }
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+  await AuditLogService.logAction({
+    actorId: admin.id,
+    action: "COMMISSION_APPROVED",
+    targetType: "Commission",
+    targetId: input.commissionId,
+  });
 
   revalidatePath("/admin/wallets");
   revalidatePath("/admin/resellers");
@@ -24,17 +24,18 @@ export async function approveCommissionAction(input: {
 export async function rejectWithdrawalAction(input: {
   withdrawalId: string;
   reason?: string;
-  actorId?: string | null;
 }) {
+  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
   if (input.withdrawalId) {
     await WalletService.processWithdrawalRequest(input.withdrawalId, "Rejected", {
-      processedBy: input.actorId ?? "ADMIN",
+      processedBy: admin.id,
       remarks: input.reason,
     });
   }
 
   await AuditLogService.logAction({
-    actorId: input.actorId ?? "ADMIN",
+    actorId: admin.id,
     action: "WITHDRAWAL_REJECTED",
     targetType: "WithdrawalRequest",
     targetId: input.withdrawalId,

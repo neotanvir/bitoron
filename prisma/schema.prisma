@@ -156,6 +156,13 @@ enum ReviewStatus {
   REJECTED
 }
 
+enum CommissionStatus {
+  CREATED
+  HELD_SETTLEMENT
+  RELEASED
+  REVERSED
+}
+
 enum NotificationType {
   WALLET_CREDITED
   DEPOSIT_APPROVED
@@ -535,6 +542,7 @@ model Order {
   notes             OrderNote[]
   courierTrackings  CourierTracking[]
   settlementRecord  SettlementRecord?
+  commissions       CommissionRecord[]
 
   @@index([userId])
   @@index([resellerId])
@@ -688,6 +696,7 @@ model Reseller {
   wallet      Wallet?
   orders      Order[]
   withdrawals Withdrawal[]
+  commissions CommissionRecord[]
 
   @@index([status])
   @@index([referralNumber])
@@ -881,4 +890,27 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 
   @@index([key])
+}
+
+model CommissionRecord {
+  id            String           @id @default(cuid())
+  orderId       String
+  orderItemId   String?
+  resellerId    String
+  grossProfit   Decimal          @db.Decimal(12, 2)
+  platformFee   Decimal          @db.Decimal(12, 2)
+  netCommission Decimal          @db.Decimal(12, 2)
+  status        CommissionStatus @default(CREATED)
+  holdUntil     DateTime?
+  releasedAt    DateTime?
+  reversedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([resellerId])
+  @@index([status])
 }

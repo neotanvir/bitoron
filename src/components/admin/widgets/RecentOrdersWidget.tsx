@@ -1,10 +1,16 @@
 import { formatTaka } from "@/lib/format";
 import WidgetCard from "@/components/admin/WidgetCard";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
-import type { Order } from "@/lib/database";
+
 
 interface RecentOrdersWidgetProps {
-  orders: Order[];
+  orders: {
+    id: string;
+    orderNumber: string;
+    userId: string;
+    status: string;
+    grandTotal: number;
+  }[];
   customerName: Record<string, string>;
 }
 

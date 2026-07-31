@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { catalogService } from "@/lib/services/catalogService";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;

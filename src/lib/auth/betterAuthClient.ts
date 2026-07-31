@@ -1,5 +1,4 @@
 import { createAuthClient } from "better-auth/react";
-import { validateCredentialsAction } from "@/lib/actions/sessionActions";
 import type { AuthClient } from "./authClient";
 import type { AuthResult, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
@@ -28,26 +27,6 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         });
 
         if (res.error) {
-          const authUser = await validateCredentialsAction(credentials.email, credentials.password);
-          if (authUser) {
-            const session = {
-              user: {
-                id: authUser.id,
-                name: authUser.name,
-                email: authUser.email || credentials.email,
-                emailVerified: true,
-                role: authUser.role,
-              },
-              createdAt: new Date().toISOString(),
-              persistent: credentials.rememberMe,
-            };
-            if (typeof document !== "undefined") {
-              document.cookie = `bitoron_session_id=${authUser.id}; path=/; max-age=604800; SameSite=Lax`;
-              document.cookie = `better-auth.session_token=${authUser.id}; path=/; max-age=604800; SameSite=Lax`;
-            }
-            storage.save(session);
-            return { ok: true, session };
-          }
           return { ok: false, error: res.error.message || "Invalid credentials." };
         }
 
@@ -64,11 +43,6 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           createdAt: new Date().toISOString(),
           persistent: credentials.rememberMe,
         };
-
-        if (typeof document !== "undefined") {
-          document.cookie = `bitoron_session_id=${user.id}; path=/; max-age=604800; SameSite=Lax`;
-          document.cookie = `better-auth.session_token=${user.id}; path=/; max-age=604800; SameSite=Lax`;
-        }
 
         storage.save(session);
         return { ok: true, session };
@@ -104,11 +78,6 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           persistent: true,
         };
 
-        if (typeof document !== "undefined") {
-          document.cookie = `bitoron_session_id=${user.id}; path=/; max-age=604800; SameSite=Lax`;
-          document.cookie = `better-auth.session_token=${user.id}; path=/; max-age=604800; SameSite=Lax`;
-        }
-
         storage.save(session);
         return { ok: true, session };
       } catch (err: unknown) {
@@ -123,10 +92,6 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
       } catch {
         // Ignore logout errors
       } finally {
-        if (typeof document !== "undefined") {
-          document.cookie = "bitoron_session_id=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-          document.cookie = "better-auth.session_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-        }
         storage.clear();
       }
     },

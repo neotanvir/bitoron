@@ -33,8 +33,13 @@ const STATUS_FILTERS = [
 const selectClass =
   "h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
 
-export default function OrdersManager() {
-  const orders = useOrders();
+export default function OrdersManager({
+  initialOrders,
+}: {
+  initialOrders?: AdminOrder[];
+} = {}) {
+  const hookOrders = useOrders();
+  const orders = initialOrders ?? hookOrders;
   const service = useAdminService();
   const role = useAdminRole();
 

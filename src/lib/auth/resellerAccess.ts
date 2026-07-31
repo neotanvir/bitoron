@@ -2,19 +2,20 @@ import { useAuth } from "@/components/auth/AuthProvider";
 
 /**
  * Resolves whether the current viewer may see reseller-facing information
- * (profit, commission, the Reseller Kit). True only for ADMIN and RESELLER
- * roles. Guests and retail (CUSTOMER) users never see reseller content.
- *
- * Mirrors the email-domain heuristic used by `AccountMenu` so the mock auth
- * (which may not set `role` explicitly) still resolves consistently. When real
- * auth lands, only the `user.role` check is needed.
+ * (profit, commission, the Reseller Kit). True for ADMIN, SUPER_ADMIN, and RESELLER roles.
+ * Guests and retail (CUSTOMER) users never see reseller content.
+ * Reads server-verified roles from `useAuth()`.
  */
 export function useCanSeeResellerInfo(): boolean {
   const { user, status } = useAuth();
   if (status !== "authenticated" || !user) return false;
-  if (user.role === "ADMIN" || user.role === "RESELLER") return true;
-  // Mock-auth fallback: staff/admin/reseller email domains.
-  const email = user.email?.toLowerCase() ?? "";
-  if (email.includes("admin") || email.includes("reseller")) return true;
-  return false;
+
+  const roles =
+    "roles" in user && Array.isArray(user.roles)
+      ? user.roles
+      : "role" in user && user.role
+        ? [user.role]
+        : [];
+
+  return roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "RESELLER");
 }

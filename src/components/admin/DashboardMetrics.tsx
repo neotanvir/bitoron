@@ -44,8 +44,13 @@ function delta(current: number, previous: number): { label: string; trend: StatT
   };
 }
 
-export default function DashboardMetrics() {
-  const orders = useOrders();
+export default function DashboardMetrics({
+  initialOrders,
+}: {
+  initialOrders?: AdminOrder[];
+} = {}) {
+  const hookOrders = useOrders();
+  const orders = initialOrders ?? hookOrders;
   const [range, setRange] = useState<DateRange>(() => computeRange("today"));
 
   const stats = useMemo<DashboardStat[]>(() => {

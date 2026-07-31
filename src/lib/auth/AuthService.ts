@@ -2,7 +2,7 @@ if (typeof window !== "undefined") {
   throw new Error("This module is server-only and cannot be executed in the browser.");
 }
 import type { Reseller, User, Wallet } from "@/lib/database";
-import { hashPassword, verifyPassword } from "./passwords";
+import { hashPassword } from "./passwords";
 import { WalletService } from "@/lib/finance/WalletService";
 import { prisma } from "@/lib/prisma";
 import { AuditLogService } from "@/lib/services/AuditLogService";
@@ -34,65 +34,10 @@ export class AuthService {
     this.mockResellers.clear();
   }
 
-  private static seeded = false;
-
-  private static async ensureMockSeed() {
-    if (this.seeded) return;
-    this.seeded = true;
-
-    const adminHash = await hashPassword("Admin123!");
-    const superHash = await hashPassword("SuperAdmin123!");
-    const resellerHash = await hashPassword("Reseller123!");
-    const now = new Date();
-
-    this.mockUsers.set("usr_admin", {
-      id: "usr_admin",
-      name: "Admin User",
-      email: "admin@bitoron.bd",
-      emailVerifiedAt: now,
-      phone: "01700000002",
-      passwordHash: adminHash,
-      avatarUrl: null,
-      role: "ADMIN",
-      status: "ACTIVE",
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    this.mockUsers.set("usr_super", {
-      id: "usr_super",
-      name: "Super Admin",
-      email: "superadmin@bitoron.bd",
-      emailVerifiedAt: now,
-      phone: "01700000001",
-      passwordHash: superHash,
-      avatarUrl: null,
-      role: "ADMIN",
-      status: "ACTIVE",
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    this.mockUsers.set("usr_reseller", {
-      id: "usr_reseller",
-      name: "Demo Reseller",
-      email: "reseller@bitoron.bd",
-      emailVerifiedAt: now,
-      phone: "01700000003",
-      passwordHash: resellerHash,
-      avatarUrl: null,
-      role: "RESELLER",
-      status: "ACTIVE",
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
   /**
    * Registers a standard Customer or User identity.
    */
   public static async registerUser(input: RegisterUserInput): Promise<User> {
-    await this.ensureMockSeed();
     const { name, phone, password, email, role = "CUSTOMER" } = input;
     const passwordHash = await hashPassword(password);
     const now = new Date();
@@ -131,7 +76,6 @@ export class AuthService {
 
   /**
    * Registers a Reseller application.
-   * CRITICAL RULE: Wallets are NOT created upon registration.
    * Account starts in PENDING verification status awaiting Admin approval.
    */
   public static async registerReseller(input: RegisterResellerInput): Promise<{ user: User; reseller: Reseller }> {
@@ -178,33 +122,8 @@ export class AuthService {
   }
 
   /**
-   * Validates credentials during login.
-   */
-  public static async validateCredentials(identifier: string, password: string): Promise<User | null> {
-    await this.ensureMockSeed();
-    if (this.isLiveDbConfigured()) {
-      const record = await prisma.user.findFirst({
-        where: {
-          OR: [{ phone: identifier }, { email: identifier }],
-        },
-      });
-      if (!record || record.status === "SUSPENDED" || !record.passwordHash) return null;
-      const isValid = await verifyPassword(password, record.passwordHash);
-      return isValid ? this.mapUser(record) : null;
-    }
-
-    const user = Array.from(this.mockUsers.values()).find(
-      (u) => u.phone === identifier || u.email === identifier
-    );
-    if (!user || user.status === "SUSPENDED" || !user.passwordHash) return null;
-
-    const isValid = await verifyPassword(password, user.passwordHash);
-    return isValid ? user : null;
-  }
-
-  /**
    * Admin approves reseller application.
-   * CRITICAL RULE: Initializes reseller wallet inside transaction upon approval.
+   * Initializes reseller wallet inside transaction upon approval.
    */
   public static async approveReseller(
     resellerId: string,

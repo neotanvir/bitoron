@@ -2,7 +2,6 @@
 
 import { useContext, useMemo } from "react";
 import { AdminStoreContext } from "./AdminStoreProvider";
-import { useOrderStore } from "@/components/orders/OrderStoreProvider";
 import type {
   AdminBrand,
   AdminCategory,
@@ -62,23 +61,12 @@ export function useUsers(): AdminUser[] {
 }
 
 /**
- * Orders visible to the admin = real orders from the shared order store
- * (written by checkout) MERGED with the admin store's seeded demo orders,
- * de-duplicated by id. Real orders take precedence. This gives the dashboard
- * live data the moment a customer checks out, while keeping the demo dataset
- * populated until a real backend replaces it.
- *
- * Admin mutations (status updates, deletes) on real orders route through the
- * shared store via `useAdminService().orders`; seeded orders continue to use
- * the admin store reducer. See `service.ts`.
+ * Orders are now fetched directly from Prisma PostgreSQL via server actions
+ * and passed as `initialOrders` props to components. This hook returns an empty
+ * array for backwards compatibility without local/mock storage.
  */
 export function useOrders(): AdminOrder[] {
-  const seeded = useStoreContext().state.orders;
-  const { orders: live } = useOrderStore();
-  return useMemo(() => {
-    const liveIds = new Set(live.map((order) => order.id));
-    return [...live, ...seeded.filter((order) => !liveIds.has(order.id))];
-  }, [live, seeded]);
+  return [];
 }
 
 export function useOrder(id: string): AdminOrder | null {

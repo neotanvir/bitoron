@@ -33,7 +33,7 @@ import { catalogReviewers } from "@/data/catalog/reviewers";
  * and the shop can never disagree about what is in the catalog.
  */
 
-const NOW = new Date("2026-07-20T10:00:00Z").getTime();
+const NOW = new Date("2026-07-31T10:00:00Z").getTime();
 const DAY = 86_400_000;
 function daysAgo(n: number): Date {
   return new Date(NOW - n * DAY);
