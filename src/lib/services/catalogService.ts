@@ -36,7 +36,17 @@ export class CatalogService {
     return this.brandRepo.update(id, input);
   }
 
-  // Categories
+  // Categories — the public storefront list is cached briefly because
+  // categories change rarely (admin CMS edits) and the list is rendered on the
+  // heavily-visited /categories page. Mutations below invalidate the cache so
+  // admin edits appear without waiting for the TTL.
+  private categoryCache: { data: Category[]; expiresAt: number } | null = null;
+  private static readonly CATEGORY_TTL_MS = 60_000; // 60s
+
+  private invalidateCategoryCache() {
+    this.categoryCache = null;
+  }
+
   async getCategoryById(id: ID): Promise<Category | null> {
     return this.categoryRepo.findById(id);
   }
@@ -46,7 +56,12 @@ export class CatalogService {
   }
 
   async getAllCategories(): Promise<Category[]> {
+    const now = Date.now();
+    if (this.categoryCache && this.categoryCache.expiresAt > now) {
+      return this.categoryCache.data;
+    }
     const res = await this.categoryRepo.findMany({ pagination: { page: 1, pageSize: 100 } });
+    this.categoryCache = { data: res.items, expiresAt: now + CatalogService.CATEGORY_TTL_MS };
     return res.items;
   }
 
@@ -55,11 +70,15 @@ export class CatalogService {
   }
 
   async createCategory(input: CreateInput<Category>): Promise<Category> {
-    return this.categoryRepo.create(input);
+    const created = await this.categoryRepo.create(input);
+    this.invalidateCategoryCache();
+    return created;
   }
 
   async updateCategory(id: ID, input: UpdateInput<Category>): Promise<Category> {
-    return this.categoryRepo.update(id, input);
+    const updated = await this.categoryRepo.update(id, input);
+    this.invalidateCategoryCache();
+    return updated;
   }
 
   // Products

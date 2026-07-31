@@ -11,20 +11,16 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  const [metrics, dbAdminOrders] = await Promise.all([
+  // Run all independent DB reads concurrently. The metrics action and orders
+  // action each run their own queries; notifications + recent customers are
+  // independent reads that previously ran serially after the batch. Running
+  // them together cuts 2 serial Supabase round-trips from the render time.
+  const [metrics, dbAdminOrders, dbNotifications, recentDbCustomers] = await Promise.all([
     getAdminDashboardMetricsAction(),
     getAdminOrdersAction(),
+    prisma.notification.findMany({ take: 6, orderBy: { createdAt: "desc" } }),
+    prisma.user.findMany({ take: 5, orderBy: { createdAt: "desc" } }),
   ]);
-
-  const dbNotifications = await prisma.notification.findMany({
-    take: 6,
-    orderBy: { createdAt: "desc" }
-  });
-
-  const recentDbCustomers = await prisma.user.findMany({
-    take: 5,
-    orderBy: { createdAt: "desc" }
-  });
 
   // Map real metrics to the shape expected by the widgets
   const revenueSummary = {
