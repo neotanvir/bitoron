@@ -70,7 +70,9 @@ export default function DataTable<T>({
           {rows.map((row) => (
             <tr
               key={getRowId(row)}
-              onClick={(event) => handleRowClick(event, row)}
+              {...(onRowClick
+                ? { onClick: (event: React.MouseEvent) => handleRowClick(event, row) }
+                : {})}
               className={`transition-colors hover:bg-gray-50/60 ${
                 onRowClick ? "cursor-pointer" : ""
               }`}
