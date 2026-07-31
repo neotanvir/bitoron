@@ -3,9 +3,15 @@ import type { AuthClient } from "./authClient";
 import type { AuthResult, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
 
-export const betterAuthReactClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-});
+// When NEXT_PUBLIC_APP_URL is set, use it; otherwise let Better Auth resolve
+// the origin from `window.location` in the browser. This avoids baking
+// "http://localhost:3000" into the client bundle when the env var is absent
+// at build time (which caused "Failed to fetch" in production).
+export const betterAuthReactClient = createAuthClient(
+  process.env.NEXT_PUBLIC_APP_URL
+    ? { baseURL: process.env.NEXT_PUBLIC_APP_URL }
+    : {},
+);
 
 /**
  * Production `AuthClient` adapter using Better Auth.
