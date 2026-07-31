@@ -11,11 +11,10 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  // Run sequentially: production Supabase pooler uses connection_limit=1, so
-  // concurrent server actions (each with DB queries) time out the pool and
-  // crash the Server Component render. See dashboardActions.ts note.
-  const metrics = await getAdminDashboardMetricsAction();
-  const dbAdminOrders = await getAdminOrdersAction();
+  const [metrics, dbAdminOrders] = await Promise.all([
+    getAdminDashboardMetricsAction(),
+    getAdminOrdersAction(),
+  ]);
 
   const dbNotifications = await prisma.notification.findMany({
     take: 6,
