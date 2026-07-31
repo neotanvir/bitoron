@@ -8,8 +8,8 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "X-Bitoron-Version", value: "v0.3.0" },
-          { key: "X-Bitoron-Commit", value: "6f784a8" },
+          { key: "X-Bitoron-Version", value: "v0.4.0" },
+          { key: "X-Bitoron-Commit", value: "bc5cb72" },
         ],
       },
     ];
