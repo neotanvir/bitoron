@@ -105,7 +105,7 @@ export default function ResellerDashboardClient({
               Referral Code: <span className="font-mono font-bold text-white">{currentReseller.referralCode}</span>
             </p>
           </div>
-          <Button onClick={() => setWithdrawModalOpen(true)} size="lg" className="w-fit shrink-0 bg-white text-ink-900 hover:bg-gray-100">
+          <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" className="w-fit shrink-0">
             <Wallet className="size-4 text-primary-600" aria-hidden="true" />
             Request Withdrawal
           </Button>
