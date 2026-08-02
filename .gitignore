@@ -54,3 +54,5 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+migration_seoul_*.dump
