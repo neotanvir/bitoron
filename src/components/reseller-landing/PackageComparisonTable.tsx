@@ -11,7 +11,7 @@ interface FeatureRow {
 const comparisonData: FeatureRow[] = [
   { name: "Annual Price", starter: "FREE", premium: "৳999/yr", businessPro: "৳2,499/yr" },
   { name: "Full Product Catalog Access", starter: true, premium: true, businessPro: true },
-  { name: "Commission & Wallet Earnings", starter: true, premium: true, businessPro: true },
+  { name: "Profit & Wallet Earnings", starter: true, premium: true, businessPro: true },
   { name: "Instant Balance Withdrawals", starter: true, premium: true, businessPro: true },
   { name: "Basic Marketing Materials", starter: true, premium: true, businessPro: true },
   { name: "Personal Brand Name on Shipping", starter: false, premium: true, businessPro: true },

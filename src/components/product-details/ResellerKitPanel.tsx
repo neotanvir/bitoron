@@ -13,7 +13,7 @@ import {
   Check,
 } from "lucide-react";
 import { formatTaka } from "@/lib/format";
-import { commissionAmount, suggestedProfit } from "@/lib/productDetail";
+import { profitMargin, suggestedProfit } from "@/lib/productDetail";
 import type { MarketingAsset } from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 import ShareActions from "@/components/product-details/ShareActions";
@@ -22,7 +22,6 @@ interface ResellerKitPanelProps {
   product: Product;
   /** Absolute product URL for share actions. */
   productUrl: string;
-  commissionPercent: number;
   suggestedPrice: number;
   facebookCaption: string;
   marketingAssets: MarketingAsset[];
@@ -37,14 +36,12 @@ const ASSET_ICON = {
 /**
  * Bitoron's signature reseller toolkit. A reseller sets their own selling price
  * and sees their live profit (price minus Bitoron's unit cost, where
- * `cost = product.price - product.profit`). Also surfaces the commission,
- * downloadable marketing assets, a ready-to-paste Facebook caption, and share
- * actions. Presentation layer only — no backend integration.
+ * `cost = product.price - product.profit`). Also surfaces downloadable
+ * marketing assets, a ready-to-paste Facebook caption, and share actions.
  */
 export default function ResellerKitPanel({
   product,
   productUrl,
-  commissionPercent,
   suggestedPrice: initialSuggested,
   facebookCaption,
   marketingAssets,
@@ -57,10 +54,7 @@ export default function ResellerKitPanel({
   const [copied, setCopied] = useState(false);
 
   const profit = useMemo(() => suggestedProfit(cost, sellingPrice), [cost, sellingPrice]);
-  const commission = useMemo(
-    () => commissionAmount(sellingPrice, commissionPercent),
-    [sellingPrice, commissionPercent],
-  );
+  const margin = useMemo(() => profitMargin(profit, sellingPrice), [profit, sellingPrice]);
 
   async function handleCopyCaption() {
     try {
@@ -112,7 +106,7 @@ export default function ResellerKitPanel({
           <span className="mt-0.5 text-2xl font-bold text-primary-700">{formatTaka(profit)}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-500">
             <Percent className="size-3.5" aria-hidden="true" />
-            Commission: {formatTaka(commission)} ({commissionPercent}%)
+            Profit Margin: {margin}%
           </span>
         </div>
       </div>

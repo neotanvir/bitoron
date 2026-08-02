@@ -15,7 +15,7 @@ const plans = [
     features: [
       "Free Account Registration",
       "Access to 5,000+ Products",
-      "Earn Commission on Every Order",
+      "Earn Profit on Every Order",
       "Personal Reseller Dashboard",
       "Digital Wallet & Instant Payouts",
       "Basic Marketing Materials",

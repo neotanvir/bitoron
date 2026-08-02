@@ -62,8 +62,9 @@ export interface CreateOrderFromCheckoutInput {
   /** Optional reseller attribution snapshot. Null/omitted for direct orders. */
   reseller?: {
     id: string;
-    fullName: string;
+    fullName?: string;
+    resellerCode?: string | null;
     referralNumber?: string | null;
-    referralCode?: string;
+    referralCode?: string | null;
   } | null;
 }

@@ -22,7 +22,7 @@ const flowSteps = [
   },
   {
     step: 4,
-    title: "Commission Added",
+    title: "Profit Credited",
     description: "Your profit margin is credited to your wallet balance.",
     icon: Coins,
   },
@@ -49,7 +49,7 @@ export default function HowYouEarnFlow() {
             How You Earn
           </h2>
           <p className="mt-3 text-sm text-ink-300 sm:text-base">
-            Transparent commission settlement from customer order to your bank account.
+            Transparent profit settlement from customer order to your bank account.
           </p>
         </div>
 

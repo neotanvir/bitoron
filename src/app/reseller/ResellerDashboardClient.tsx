@@ -40,7 +40,7 @@ export default function ResellerDashboardClient({
         id: "res_demo",
         fullName: user?.name || "Reseller Demo",
         email: user?.email || "reseller@example.com",
-        referralCode: "NUSRAT10",
+        resellerCode: "NUSRAT10",
         walletBalance: 12450,
         pendingBalance: 3200,
         totalEarnings: 15650,
@@ -49,16 +49,16 @@ export default function ResellerDashboardClient({
     );
   }, [resellers, user]);
 
-  const referralLink = useMemo(() => {
+  const shareLink = useMemo(() => {
     const origin = typeof window !== "undefined" ? window.location.origin : "https://bitoron.bd";
-    return `${origin}/products?ref=${currentReseller.referralCode}`;
-  }, [currentReseller.referralCode]);
+    return `${origin}/products?ref=${currentReseller.resellerCode}`;
+  }, [currentReseller.resellerCode]);
 
   const attributedOrders = useMemo(() => {
     return orders.filter(
       (o) =>
         o.resellerId === currentReseller.id ||
-        o.referralCode?.toUpperCase() === currentReseller.referralCode?.toUpperCase(),
+        o.resellerCode?.toUpperCase() === currentReseller.resellerCode?.toUpperCase(),
     );
   }, [orders, currentReseller]);
 
@@ -68,7 +68,7 @@ export default function ResellerDashboardClient({
 
   function handleCopyLink() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(referralLink);
+      navigator.clipboard.writeText(shareLink);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -102,7 +102,7 @@ export default function ResellerDashboardClient({
               Welcome back, {currentReseller.fullName}
             </h1>
             <p className="mt-1 text-xs text-primary-100 sm:text-sm">
-              Referral Code: <span className="font-mono font-bold text-white">{currentReseller.referralCode}</span>
+              Reseller Code: <span className="font-mono font-bold text-white">{currentReseller.resellerCode}</span>
             </p>
           </div>
           <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" className="w-fit shrink-0">
@@ -137,13 +137,13 @@ export default function ResellerDashboardClient({
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Lifetime Earnings</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Available Profit</span>
               <DollarSign className="size-4 text-primary-600" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-ink-900">
-              {formatTaka(currentReseller.totalEarnings || 0)}
+              {formatTaka(currentReseller.walletBalance || currentReseller.totalEarnings || 0)}
             </p>
-            <p className="mt-1 text-xs text-ink-500">Total commissions earned</p>
+            <p className="mt-1 text-xs text-ink-500">Available profit earned</p>
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -158,13 +158,13 @@ export default function ResellerDashboardClient({
           </div>
         </div>
 
-        {/* Shareable Referral Link */}
+        {/* Shareable Store Link */}
         <div className="rounded-2xl border border-primary-100 bg-primary-50/50 p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-ink-900">
                 <Share2 className="size-4 text-primary-600" aria-hidden="true" />
-                Your Exclusive Referral Link
+                Your Marketing Link
               </h2>
               <p className="text-xs text-ink-600">
                 Share this link on Facebook, WhatsApp, or Instagram. Orders placed via your link automatically attribute profit to your wallet.
@@ -174,7 +174,7 @@ export default function ResellerDashboardClient({
               <input
                 type="text"
                 readOnly
-                value={referralLink}
+                value={shareLink}
                 className="h-10 w-full min-w-[240px] rounded-xl border border-primary-200 bg-white px-3 font-mono text-xs text-ink-800"
               />
               <button

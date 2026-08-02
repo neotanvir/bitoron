@@ -181,7 +181,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           <ResellerKitPanel
             product={product}
             productUrl={productUrl}
-            commissionPercent={product.content.reseller.commissionPercent}
             suggestedPrice={product.content.reseller.suggestedPrice}
             facebookCaption={product.content.reseller.facebookCaption}
             marketingAssets={product.content.reseller.marketingAssets}

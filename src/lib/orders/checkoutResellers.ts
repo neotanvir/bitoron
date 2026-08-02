@@ -14,12 +14,13 @@
 export interface CheckoutResellerOption {
   id: string;
   fullName: string;
-  referralCode: string;
+  resellerCode: string;
+  referralCode?: string;
 }
 
 export const checkoutResellerOptions: CheckoutResellerOption[] = [
-  { id: "res_001", fullName: "Nusrat Jahan", referralCode: "NUSRAT10" },
-  { id: "res_002", fullName: "Rakib Hasan", referralCode: "RAKIB15" },
-  { id: "res_006", fullName: "Arif Chowdhury", referralCode: "ARIF18" },
-  { id: "res_010", fullName: "Tanvir Ahmed", referralCode: "TANVIR20" },
+  { id: "res_001", fullName: "Nusrat Jahan", resellerCode: "NUSRAT10", referralCode: "NUSRAT10" },
+  { id: "res_002", fullName: "Rakib Hasan", resellerCode: "RAKIB15", referralCode: "RAKIB15" },
+  { id: "res_006", fullName: "Arif Chowdhury", resellerCode: "ARIF18", referralCode: "ARIF18" },
+  { id: "res_010", fullName: "Tanvir Ahmed", resellerCode: "TANVIR20", referralCode: "TANVIR20" },
 ];

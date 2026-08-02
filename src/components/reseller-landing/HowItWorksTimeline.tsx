@@ -41,7 +41,7 @@ const steps = [
   },
   {
     step: "06",
-    title: "Earn Commission",
+    title: "Earn Profit",
     description: "Your profit is instantly credited to your wallet upon delivery.",
     icon: Wallet,
   },

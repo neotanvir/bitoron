@@ -173,7 +173,7 @@ function seedHomepage(products: AdminProduct[]): HomepageSection[] {
           {
             id: "ban_2",
             title: "New Reseller Bonus",
-            subtitle: "Extra commission on your first 10 orders",
+            subtitle: "Extra profit on your first 10 orders",
             imageUrl: "/categories/beauty-personal-care.svg",
             cta: { label: "Join Free", href: "/become-a-reseller" },
           },
@@ -275,11 +275,11 @@ function seedHomepage(products: AdminProduct[]): HomepageSection[] {
         blocks: [
           {
             id: "blk_1",
-            title: "Refer & Earn",
-            description: "Invite friends and earn bonus commission",
+            title: "Grow Your Business",
+            description: "Explore new products and expand your store",
             imageUrl: "/categories/sports-outdoors.svg",
             background: "#F0FDF4",
-            cta: { label: "Learn More", href: "/become-a-reseller" },
+            cta: { label: "Browse Products", href: "/products" },
           },
           {
             id: "blk_2",
@@ -401,8 +401,7 @@ interface ResellerSeed {
   email: string;
   phone: string;
   status: AdminReseller["status"];
-  referralNumber?: string | null;
-  referralCode?: string;
+  resellerCode?: string | null;
   walletBalance: number;
   totalSales: number;
   totalWithdrawn: number;
@@ -411,18 +410,18 @@ interface ResellerSeed {
 
 /** Twelve resellers spanning all statuses. */
 const RESELLER_SEEDS: ResellerSeed[] = [
-  { id: "res_001", fullName: "Nusrat Jahan", email: "nusrat@example.com", phone: "01711-223344", status: "ACTIVE", referralNumber: "BTR-100001", walletBalance: 8450, totalSales: 184000, totalWithdrawn: 13650, createdDaysAgo: 120 },
-  { id: "res_002", fullName: "Rakib Hasan", email: "rakib@example.com", phone: "01812-556677", status: "ACTIVE", referralNumber: "BTR-100002", walletBalance: 12300, totalSales: 142000, totalWithdrawn: 9000, createdDaysAgo: 95 },
+  { id: "res_001", fullName: "Nusrat Jahan", email: "nusrat@example.com", phone: "01711-223344", status: "ACTIVE", resellerCode: "BTR-100001", walletBalance: 8450, totalSales: 184000, totalWithdrawn: 13650, createdDaysAgo: 120 },
+  { id: "res_002", fullName: "Rakib Hasan", email: "rakib@example.com", phone: "01812-556677", status: "ACTIVE", resellerCode: "BTR-100002", walletBalance: 12300, totalSales: 142000, totalWithdrawn: 9000, createdDaysAgo: 95 },
   { id: "res_003", fullName: "Tania Akter", email: "tania@example.com", phone: "01933-889900", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 4 },
-  { id: "res_004", fullName: "Mehedi Arefin", email: "mehedi@example.com", phone: "01677-112233", status: "ACTIVE", referralNumber: "BTR-100004", walletBalance: 4320, totalSales: 96000, totalWithdrawn: 14880, createdDaysAgo: 150 },
-  { id: "res_005", fullName: "Sumaiya Islam", email: "sumaiya@example.com", phone: "01522-445566", status: "SUSPENDED", referralNumber: "BTR-100005", walletBalance: 2100, totalSales: 54000, totalWithdrawn: 4380, createdDaysAgo: 200 },
-  { id: "res_006", fullName: "Arif Chowdhury", email: "arif@example.com", phone: "01789-778899", status: "ACTIVE", referralNumber: "BTR-100006", walletBalance: 15600, totalSales: 210000, totalWithdrawn: 22200, createdDaysAgo: 75 },
+  { id: "res_004", fullName: "Mehedi Arefin", email: "mehedi@example.com", phone: "01677-112233", status: "ACTIVE", resellerCode: "BTR-100004", walletBalance: 4320, totalSales: 96000, totalWithdrawn: 14880, createdDaysAgo: 150 },
+  { id: "res_005", fullName: "Sumaiya Islam", email: "sumaiya@example.com", phone: "01522-445566", status: "SUSPENDED", resellerCode: "BTR-100005", walletBalance: 2100, totalSales: 54000, totalWithdrawn: 4380, createdDaysAgo: 200 },
+  { id: "res_006", fullName: "Arif Chowdhury", email: "arif@example.com", phone: "01789-778899", status: "ACTIVE", resellerCode: "BTR-100006", walletBalance: 15600, totalSales: 210000, totalWithdrawn: 22200, createdDaysAgo: 75 },
   { id: "res_007", fullName: "Farzana Haque", email: "farzana@example.com", phone: "01866-332211", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 2 },
-  { id: "res_008", fullName: "Sabbir Rahman", email: "sabbir@example.com", phone: "01955-667788", status: "ACTIVE", referralNumber: "BTR-100008", walletBalance: 6780, totalSales: 128000, totalWithdrawn: 6020, createdDaysAgo: 110 },
-  { id: "res_009", fullName: "Lamia Khan", email: "lamia@example.com", phone: "01611-998877", status: "SUSPENDED", referralNumber: "BTR-100009", walletBalance: 980, totalSales: 32000, totalWithdrawn: 3820, createdDaysAgo: 180 },
-  { id: "res_010", fullName: "Tanvir Ahmed", email: "tanvir@example.com", phone: "01744-551122", status: "ACTIVE", referralNumber: "BTR-100010", walletBalance: 18900, totalSales: 245000, totalWithdrawn: 30100, createdDaysAgo: 60 },
+  { id: "res_008", fullName: "Sabbir Rahman", email: "sabbir@example.com", phone: "01955-667788", status: "ACTIVE", resellerCode: "BTR-100008", walletBalance: 6780, totalSales: 128000, totalWithdrawn: 6020, createdDaysAgo: 110 },
+  { id: "res_009", fullName: "Lamia Khan", email: "lamia@example.com", phone: "01611-998877", status: "SUSPENDED", resellerCode: "BTR-100009", walletBalance: 980, totalSales: 32000, totalWithdrawn: 3820, createdDaysAgo: 180 },
+  { id: "res_010", fullName: "Tanvir Ahmed", email: "tanvir@example.com", phone: "01744-551122", status: "ACTIVE", resellerCode: "BTR-100010", walletBalance: 18900, totalSales: 245000, totalWithdrawn: 30100, createdDaysAgo: 60 },
   { id: "res_011", fullName: "Nadia Sultana", email: "nadia@example.com", phone: "01588-224466", status: "PENDING", walletBalance: 0, totalSales: 0, totalWithdrawn: 0, createdDaysAgo: 7 },
-  { id: "res_012", fullName: "Hasan Mahmud", email: "hasan@example.com", phone: "01899-335577", status: "ACTIVE", referralNumber: "BTR-100012", walletBalance: 7240, totalSales: 162000, totalWithdrawn: 12200, createdDaysAgo: 90 },
+  { id: "res_012", fullName: "Hasan Mahmud", email: "hasan@example.com", phone: "01899-335577", status: "ACTIVE", resellerCode: "BTR-100012", walletBalance: 7240, totalSales: 162000, totalWithdrawn: 12200, createdDaysAgo: 90 },
 ];
 
 function seedResellers(): AdminReseller[] {
@@ -434,8 +433,7 @@ function seedResellers(): AdminReseller[] {
       email: seed.email,
       phone: seed.phone,
       status: seed.status,
-      referralNumber: seed.referralNumber ?? null,
-      referralCode: seed.referralCode ?? seed.referralNumber ?? undefined,
+      resellerCode: seed.resellerCode ?? null,
       walletBalance: seed.walletBalance,
       outstandingDue: 0,
       totalSales: seed.totalSales,
@@ -519,7 +517,6 @@ function seedMedia(): MediaAsset[] {
 export function seedState(): AdminState {
   const products = seedProducts();
   const resellers = seedResellers();
-  const created = seedDaysAgo(30);
 
   return {
     products,
@@ -530,36 +527,14 @@ export function seedState(): AdminState {
     resellers,
     coupons: seedCoupons(),
     media: seedMedia(),
-    commissionRules: [
-      {
-        id: "rule_global_standard",
-        name: "Standard Global Commission",
-        type: "PERCENTAGE",
-        value: 15,
-        targetType: "GLOBAL",
-        targetId: null,
-        active: true,
-        createdAt: created,
-      },
-      {
-        id: "rule_electronics_boost",
-        name: "Electronics Category Boost",
-        type: "PERCENTAGE",
-        value: 20,
-        targetType: "CATEGORY",
-        targetId: "cat_electronics",
-        active: true,
-        createdAt: seedDaysAgo(15),
-      },
-    ],
     walletTransactions: [
       {
         id: "tx_seed_1",
         resellerId: resellers[0]?.id ?? "res_nusrat",
-        type: "COMMISSION_EARNED",
+        type: "PROFIT_EARNED",
         amount: 2450,
         balanceAfter: 12450,
-        description: "Commission released for delivered order #ORD-1002",
+        description: "Profit credited for delivered order #ORD-1002",
         referenceId: "ord_2",
         createdAt: seedDaysAgo(5),
       },

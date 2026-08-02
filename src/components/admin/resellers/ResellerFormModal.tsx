@@ -7,7 +7,6 @@ import { formatTaka } from "@/lib/format";
 import { useAdminService } from "@/lib/admin/store";
 import type {
   AdminReseller,
-  CommissionType,
   ResellerInput,
   ResellerStatus,
 } from "@/lib/admin/store";
@@ -16,11 +15,6 @@ const STATUS_OPTIONS: { value: ResellerStatus; label: string }[] = [
   { value: "PENDING", label: "Pending" },
   { value: "ACTIVE", label: "Active" },
   { value: "SUSPENDED", label: "Suspended" },
-];
-
-const COMMISSION_TYPE_OPTIONS: { value: CommissionType; label: string }[] = [
-  { value: "PERCENTAGE", label: "Percentage (%)" },
-  { value: "FIXED", label: "Fixed (৳ per sale)" },
 ];
 
 function toNumber(value: string): number {
@@ -35,10 +29,7 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
       email: reseller.email,
       phone: reseller.phone,
       status: reseller.status,
-      referralNumber: reseller.referralNumber ?? reseller.referralCode ?? "",
-      referralCode: reseller.referralCode ?? reseller.referralNumber ?? "",
-      commissionType: reseller.commissionType ?? "PERCENTAGE",
-      commissionValue: reseller.commissionValue ?? 0,
+      resellerCode: reseller.resellerCode ?? "",
       walletBalance: reseller.walletBalance,
       totalSales: reseller.totalSales,
       totalEarnings: reseller.totalEarnings ?? 0,
@@ -50,10 +41,7 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
     email: "",
     phone: "",
     status: "PENDING",
-    referralNumber: "",
-    referralCode: "",
-    commissionType: "PERCENTAGE",
-    commissionValue: 0,
+    resellerCode: "",
     walletBalance: 0,
     totalSales: 0,
     totalEarnings: 0,
@@ -89,9 +77,7 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
 
     const input: ResellerInput = {
       ...draft,
-      referralNumber: draft.referralNumber || draft.referralCode || "",
-      referralCode: draft.referralCode || draft.referralNumber || "",
-      commissionValue: Math.max(0, toNumber(String(draft.commissionValue ?? 0))),
+      resellerCode: draft.resellerCode || "",
       walletBalance: Math.max(0, toNumber(String(draft.walletBalance))),
       totalSales: Math.max(0, toNumber(String(draft.totalSales))),
       totalEarnings: Math.max(0, toNumber(String(draft.totalEarnings ?? 0))),
@@ -147,33 +133,16 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
             onChange={(email) => patch({ email })}
           />
           <TextField
-            label="Referral number"
+            label="Reseller code"
             mono
-            value={draft.referralNumber ?? draft.referralCode ?? ""}
-            onChange={(val) => patch({ referralNumber: val, referralCode: val })}
+            value={draft.resellerCode ?? ""}
+            onChange={(val) => patch({ resellerCode: val })}
           />
           <SelectField
             label="Status"
             value={draft.status}
             onChange={(value) => patch({ status: value as ResellerStatus })}
             options={STATUS_OPTIONS}
-          />
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label="Commission type"
-            value={draft.commissionType ?? "PERCENTAGE"}
-            onChange={(value) => patch({ commissionType: value as CommissionType })}
-            options={COMMISSION_TYPE_OPTIONS}
-          />
-          <TextField
-            label="Commission value"
-            type="number"
-            min={0}
-            value={String(draft.commissionValue)}
-            onChange={(value) => patch({ commissionValue: toNumber(value) })}
-            hint={draft.commissionType === "PERCENTAGE" ? "Percentage (0–100)." : "Fixed BDT per sale."}
           />
         </section>
 
@@ -193,7 +162,7 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
             onChange={(value) => patch({ totalSales: toNumber(value) })}
           />
           <TextField
-            label="Total earnings (৳)"
+            label="Total profit earnings (৳)"
             type="number"
             min={0}
             value={String(draft.totalEarnings)}

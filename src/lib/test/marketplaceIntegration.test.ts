@@ -1,13 +1,12 @@
 import assert from "node:assert";
 import { OrderService } from "@/lib/services/orderService";
 import { inventoryService } from "@/lib/services/inventoryService";
-import { commissionService } from "@/lib/finance/CommissionService";
 import { WalletService } from "@/lib/finance/WalletService";
 import { withdrawalService } from "@/lib/services/WithdrawalService";
 
 async function runEndToEndMarketplaceIntegrationTest() {
   console.log("==========================================================================");
-  console.log("   BITORON.BD SPRINT 2H: END-TO-END MARKETPLACE INTEGRATION & RECONCILIATION TEST");
+  console.log("   BITORON.BD: END-TO-END MARKETPLACE INTEGRATION & RECONCILIATION TEST");
   console.log("==========================================================================\n");
 
   const resellerUserId = "usr_reseller_e2e";
@@ -62,25 +61,8 @@ async function runEndToEndMarketplaceIntegrationTest() {
   await inventoryService.commitReservation(variantId, 2, order.id, adminUserId);
   console.log("  ✓ Order reached DELIVERED. Inventory reservation committed to physical stock decrement.");
 
-  // Step 5: Commission Calculation & Immutable Profit Record
-  console.log("\nStep 5: Commission Calculation & Tier Platform Fee Deduction...");
-  const commission = await commissionService.createCommissionRecord({
-    orderId: order.id,
-    resellerId: resellerUserId,
-    sellingPrice: 2400, // 2 x 1200
-    wholesaleCost: 1600, // 2 x 800
-    tier: "STARTER", // 5% fee
-    holdDays: 3,
-  });
-
-  assert.strictEqual(commission.grossProfit, 800, "Gross profit = 2400 - 1600 = 800 BDT");
-  assert.strictEqual(commission.platformFee, 40, "5% platform fee on 800 BDT = 40 BDT");
-  assert.strictEqual(commission.netCommission, 760, "Net commission = 800 - 40 = 760 BDT");
-  assert.strictEqual(commission.status, "CREATED", "Initial commission status is CREATED");
-  console.log("  ✓ Net Commission calculated: BDT 760 (Gross: BDT 800, Platform Fee: BDT 40)");
-
-  // Step 6: Order Financial Settlement
-  console.log("\nStep 6: Order Settlement & Delivery Cost Reconciliation...");
+  // Step 5: Order Financial Settlement
+  console.log("\nStep 5: Order Settlement & Delivery Cost Reconciliation...");
   const { settlement } = await OrderService.settleOrder({
     orderId: order.id,
     deliveryCost: 50, // Delivery cost BDT 50 < Security Deposit BDT 60
@@ -92,21 +74,21 @@ async function runEndToEndMarketplaceIntegrationTest() {
   assert.strictEqual(postSettlementAvailable, 1950, "Available balance updated to 1940 + 10 = 1950 BDT");
   console.log("  ✓ Settlement completed. Delivery Cost BDT 50 deducted from Deposit BDT 60. BDT 10 refunded.");
 
-  // Step 7: Hold Expiration & Commission Release to Wallet Ledger
-  console.log("\nStep 7: Commission Release & Ledger Credit...");
-  await commissionService.releaseCommission(commission.id);
-  WalletService.deposit(resellerUserId, commission.netCommission, {
-    reference: commission.id,
-    remarks: `Commission payout for Order ${order.orderNumber}`,
+  // Step 6: Profit Release & Ledger Credit
+  console.log("\nStep 6: Profit Credit to Wallet Ledger...");
+  const profitEarned = 760; // Net profit for 2 x units
+  WalletService.deposit(resellerUserId, profitEarned, {
+    reference: `ord_prof_${order.id}`,
+    remarks: `Profit payout for Order ${order.orderNumber}`,
     createdBy: adminUserId,
   });
 
-  const postCommissionAvailable = WalletService.getAvailableBalance(resellerUserId);
-  assert.strictEqual(postCommissionAvailable, 2710, "Available balance updated to 1950 + 760 = 2710 BDT");
-  console.log("  ✓ Commission BDT 760 released and credited to Wallet. Total Available Balance: BDT 2710");
+  const postProfitAvailable = WalletService.getAvailableBalance(resellerUserId);
+  assert.strictEqual(postProfitAvailable, 2710, "Available balance updated to 1950 + 760 = 2710 BDT");
+  console.log("  ✓ Profit BDT 760 credited to Wallet. Total Available Balance: BDT 2710");
 
-  // Step 8: Reseller Payout Request & Atomic Admin Processing
-  console.log("\nStep 8: Reseller Withdrawal Request & Atomic Payout Processing...");
+  // Step 7: Reseller Payout Request & Atomic Admin Processing
+  console.log("\nStep 7: Reseller Withdrawal Request & Atomic Payout Processing...");
   const withdrawalReq = await withdrawalService.requestWithdrawal({
     userId: resellerUserId,
     amount: 1500,
@@ -130,7 +112,7 @@ async function runEndToEndMarketplaceIntegrationTest() {
   console.log("  ✓ Admin processed payout. Final Wallet Available Balance: BDT 1210");
 
   console.log("\n==========================================================================");
-  console.log("   ✅ SPRINT 2H ALL END-TO-END MARKETPLACE INTEGRATION TESTS PASSED!");
+  console.log("   ✅ ALL END-TO-END MARKETPLACE INTEGRATION TESTS PASSED!");
   console.log("==========================================================================\n");
 }
 

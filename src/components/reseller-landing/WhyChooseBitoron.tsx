@@ -39,13 +39,13 @@ const features = [
     icon: Banknote,
   },
   {
-    title: "Automatic Commission",
+    title: "Automatic Profit Credit",
     description: "Earnings are automatically calculated & settled per delivery.",
     icon: Zap,
   },
   {
     title: "Personal Dashboard",
-    description: "Track sales, orders, commissions & customer stats in real-time.",
+    description: "Track sales, orders, profits & customer stats in real-time.",
     icon: LayoutDashboard,
   },
   {

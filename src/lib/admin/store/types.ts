@@ -111,7 +111,6 @@ export interface AdminBrand {
 // --- Resellers --------------------------------------------------------------
 
 export type ResellerStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
-export type CommissionType = "PERCENTAGE" | "FIXED";
 
 export interface AdminReseller {
   id: string;
@@ -119,17 +118,15 @@ export interface AdminReseller {
   email: string;
   phone: string;
   status: ResellerStatus;
-  /** Unique permanent referral number assigned on approval (e.g. BTR-100001). */
+  resellerCode?: string | null;
   referralNumber?: string | null;
-  referralCode?: string;
+  referralCode?: string | null;
   dateOfBirth?: string | null;
   gender?: string | null;
   district?: string | null;
   address?: string | null;
   whatsappNumber?: string | null;
   facebookProfile?: string | null;
-  commissionType?: CommissionType;
-  commissionValue?: number;
   walletBalance: number;
   pendingBalance?: number;
   outstandingDue?: number;
@@ -145,16 +142,15 @@ export interface ResellerInput {
   email: string;
   phone: string;
   status: ResellerStatus;
+  resellerCode?: string | null;
   referralNumber?: string | null;
-  referralCode?: string;
+  referralCode?: string | null;
   dateOfBirth?: string | null;
   gender?: string | null;
   district?: string | null;
   address?: string | null;
   whatsappNumber?: string | null;
   facebookProfile?: string | null;
-  commissionType?: CommissionType;
-  commissionValue?: number;
   walletBalance: number;
   pendingBalance?: number;
   outstandingDue?: number;
@@ -237,9 +233,8 @@ export interface AdminOrder {
   resellerId?: string | null;
   /** Snapshot of the reseller's name at order time (survives reseller edits). */
   resellerName?: string | null;
-  /** Snapshot of the referral number used (survives reseller edits). */
+  resellerCode?: string | null;
   referralNumber?: string | null;
-  /** Snapshot of the referral code used (survives reseller edits). */
   referralCode?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -260,8 +255,8 @@ export interface OrderInput {
   notes: string;
   resellerId?: string | null;
   resellerName?: string | null;
-  referralNumber?: string | null;
-  referralCode?: string | null;
+  /** Reseller code snapshot. DB field: referralNumber/referralCode — TODO: unify in future migration. */
+  resellerCode?: string | null;
 }
 
 /** Line subtotal for an order item (never negative). */
@@ -502,25 +497,13 @@ export interface MediaInput {
   folder: string;
 }
 
-// --- Commission Engine, Wallets & Withdrawals --------------------------------
-
-export interface CommissionRule {
-  id: string;
-  name: string;
-  type: CommissionType;
-  value: number;
-  targetType: "GLOBAL" | "CATEGORY" | "PRODUCT";
-  targetId: string | null;
-  active: boolean;
-  createdAt: string;
-}
+// --- Wallets & Withdrawals --------------------------------------------------
 
 export type TransactionType =
-  | "COMMISSION_EARNED"
+  | "PROFIT_EARNED"
   | "WITHDRAWAL_REQUEST"
   | "WITHDRAWAL_PAYOUT"
-  | "WITHDRAWAL_REJECTED"
-  | "COMMISSION_VOIDED";
+  | "WITHDRAWAL_REJECTED";
 
 export interface WalletTransaction {
   id: string;
@@ -557,7 +540,6 @@ export interface AdminState {
   resellers: AdminReseller[];
   coupons: AdminCoupon[];
   media: MediaAsset[];
-  commissionRules: CommissionRule[];
   walletTransactions: WalletTransaction[];
   withdrawals: WithdrawalRequest[];
   homepage: HomepageConfig;

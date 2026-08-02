@@ -27,16 +27,6 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 const selectClass =
   "h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
 
-/** Formats a commission value depending on its type. */
-function formatCommission(reseller: AdminReseller): string {
-  if (reseller.commissionValue === undefined || reseller.commissionValue === null) {
-    return "N/A";
-  }
-  return reseller.commissionType === "PERCENTAGE"
-    ? `${reseller.commissionValue}%`
-    : formatTaka(reseller.commissionValue);
-}
-
 /**
  * Client-side reseller list with search (name/phone), status filter, sorting
  * (created/earnings/wallet), and pagination. Reads from the shared admin store
@@ -109,12 +99,7 @@ export default function ResellersManager() {
     },
     { header: "Phone", hideOnMobile: true, cell: (r) => r.phone || "—" },
     { header: "Status", cell: (r) => <ResellerStatusBadge status={r.status} /> },
-    {
-      header: "Commission",
-      align: "right",
-      hideOnMobile: true,
-      cell: (r) => <span className="text-ink-700">{formatCommission(r)}</span>,
-    },
+    { header: "Code", hideOnMobile: true, cell: (r) => r.resellerCode || "—" },
     {
       header: "Wallet",
       align: "right",

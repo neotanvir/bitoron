@@ -7,7 +7,6 @@ import {
   Wallet,
   Coins,
   BarChart3,
-  Share2,
   ArrowUpRight,
 } from "lucide-react";
 
@@ -37,13 +36,13 @@ const tabs = [
     ],
   },
   {
-    id: "commission",
-    label: "Commission",
+    id: "profit",
+    label: "Profit",
     icon: Coins,
-    title: "Itemized Commission Ledger",
+    title: "Itemized Profit Ledger",
     description: "Transparent breakdown of selling price, product cost, and profit margin per order.",
     metrics: [
-      { label: "Avg Commission", val: "৳380 / item" },
+      { label: "Avg Profit", val: "৳380 / item" },
       { label: "Profit Margin", val: "28.5%" },
       { label: "Bonus Rewards", val: "৳1,500" },
     ],
@@ -58,18 +57,6 @@ const tabs = [
       { label: "Monthly Growth", val: "+42%" },
       { label: "Top Category", val: "Electronics" },
       { label: "Conversion Rate", val: "8.4%" },
-    ],
-  },
-  {
-    id: "referral",
-    label: "Referral",
-    icon: Share2,
-    title: "Referral & Attribution",
-    description: "Share your unique referral code or link to earn 5% lifetime override on team sales.",
-    metrics: [
-      { label: "Referral Code", val: "NUSRAT10" },
-      { label: "Active Team", val: "12 Resellers" },
-      { label: "Team Earnings", val: "৳6,200" },
     ],
   },
   {

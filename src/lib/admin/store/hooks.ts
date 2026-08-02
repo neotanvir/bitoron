@@ -11,7 +11,6 @@ import type {
   AdminReseller,
   AdminState,
   AdminUser,
-  CommissionRule,
   WalletTransaction,
   WithdrawalRequest,
   HomepageConfig,
@@ -84,9 +83,7 @@ export function useResellers(): AdminReseller[] {
       email: r?.email ?? "",
       phone: r?.phone ?? "",
       status: r?.status ?? "PENDING",
-      referralCode: r?.referralCode ?? "",
-      commissionType: r?.commissionType ?? "PERCENTAGE",
-      commissionValue: r?.commissionValue ?? 0,
+      resellerCode: r?.resellerCode ?? null,
       walletBalance: r?.walletBalance ?? 0,
       totalSales: r?.totalSales ?? 0,
       totalEarnings: r?.totalEarnings ?? 0,
@@ -128,10 +125,6 @@ export function useHomepageSection(id: string): HomepageSection | null {
 
 export function useSettings(): StoreSettings {
   return useStoreContext().state.settings;
-}
-
-export function useCommissionRules(): CommissionRule[] {
-  return useStoreContext().state.commissionRules ?? [];
 }
 
 export function useWalletTransactions(): WalletTransaction[] {

@@ -76,7 +76,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 12,
       suggestedPrice: 1690,
       facebookCaption:
         "🔥 T900 Ultra Smart Watch — 1.92\" HD display, Bluetooth calling, and 5-day battery!\n\nMarket price ৳1800. Your price only ৳1,690. 💸\n\n✅ Cash on Delivery\n✅ 2–5 day delivery\n📩 Inbox to order now!",
@@ -112,7 +111,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 12,
       suggestedPrice: 1100,
       facebookCaption:
         "🎧 Pro Wireless Earbuds — 13mm bass drivers, ENC calling, 24h total battery!\n\nOnly ৳1,100 (was ৳1,350). 🚀\n\n✅ Cash on Delivery\n✅ Nationwide delivery\n📩 Message to order!",
@@ -159,7 +157,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 15,
       suggestedPrice: 890,
       facebookCaption:
         "👔 Premium Cotton Casual Shirt — breathable, soft, and perfect for daily wear.\n\nOnly ৳890! 👌\n\nColors: White, Sky Blue, Olive\nSizes: M–XXL\n✅ Cash on Delivery\n📩 Inbox your size & color!",
@@ -206,7 +203,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 14,
       suggestedPrice: 1890,
       facebookCaption:
         "👟 UrbanStep Running Shoes — lightweight cushioning, breathable mesh, all-day comfort!\n\nOnly ৳1,890. 🏃\n\nSizes: 40–44\n✅ Cash on Delivery\n📩 Message your size to order!",
@@ -240,7 +236,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 18,
       suggestedPrice: 1390,
       facebookCaption:
         "🖤 Midnight Oud Perfume — deep, warm, and long-lasting. The signature scent for evenings.\n\nOnly ৳1,390. ✨\n\nSizes: 50 ml / 100 ml\n✅ Cash on Delivery\n📩 Inbox to order!",
@@ -263,7 +258,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 13,
       suggestedPrice: 1150,
       facebookCaption:
         "♨️ 1.8L Electric Kettle — boils water in minutes, auto shut-off, stainless steel body!\n\nOnly ৳1,150. ⚡\n\n✅ Cash on Delivery\n✅ 6-month warranty\n📩 Inbox to order!",
@@ -296,7 +290,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 16,
       suggestedPrice: 790,
       facebookCaption:
         "👛 Genuine Leather Wallet — full-grain leather, RFID protection, slim design!\n\nOnly ৳790. 👌\n\nColors: Brown / Black\n✅ Cash on Delivery\n📩 Inbox your color!",
@@ -320,7 +313,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 12,
       suggestedPrice: 2190,
       facebookCaption:
         "🔋 Voltix 20,000mAh Power Bank — 22.5W fast charge, dual USB + Type-C!\n\nOnly ৳2,190. ⚡\n\n✅ Cash on Delivery\n📩 Inbox to order!",
@@ -354,7 +346,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 20,
       suggestedPrice: 690,
       facebookCaption:
         "✨ Herbal Glow Face Serum — Vitamin C + hyaluronic acid for radiant, hydrated skin!\n\nOnly ৳690. 🌿\n\nSizes: 30 ml / 50 ml\n✅ Cash on Delivery\n📩 Inbox to order!",
@@ -389,7 +380,6 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
     ],
     delivery: DEFAULT_DELIVERY,
     reseller: {
-      commissionPercent: 12,
       suggestedPrice: 4490,
       facebookCaption:
         "👶 Foldable Baby Stroller — lightweight, reclining, one-hand fold!\n\nOnly ৳4,490. 🛒\n\nColors: Grey / Navy / Red\n✅ Cash on Delivery\n📩 Inbox your color!",
@@ -418,7 +408,6 @@ export const defaultContent: ProductDetailContent = {
   faqs: [...DEFAULT_FAQS],
   delivery: { ...DEFAULT_DELIVERY },
   reseller: {
-    commissionPercent: 12,
     suggestedPrice: 0,
     facebookCaption: "",
     marketingAssets: [],

@@ -5,22 +5,6 @@ import { AuditLogService } from "@/lib/services/AuditLogService";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 
-export async function approveCommissionAction(input: {
-  commissionId: string;
-}) {
-  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
-
-  await AuditLogService.logAction({
-    actorId: admin.id,
-    action: "COMMISSION_APPROVED",
-    targetType: "Commission",
-    targetId: input.commissionId,
-  });
-
-  revalidatePath("/admin/wallets");
-  revalidatePath("/admin/resellers");
-}
-
 export async function rejectWithdrawalAction(input: {
   withdrawalId: string;
   reason?: string;

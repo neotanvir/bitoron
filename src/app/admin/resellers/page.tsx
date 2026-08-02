@@ -10,7 +10,7 @@ export default function AdminResellersPage() {
     <div className="flex flex-col gap-5">
       <AdminPageHeader
         title="Resellers"
-        description="Manage reseller accounts, commission, and wallets."
+        description="Manage reseller accounts, earnings, and wallets."
       />
       <ResellersManager />
     </div>

@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useReferralTracker } from "@/lib/hooks/useReferralTracker";
 import { Loader2, ShoppingCart } from "lucide-react";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
@@ -71,15 +70,7 @@ export default function CheckoutClient() {
   const [contactErrors, setContactErrors] = useState<FieldErrors<ContactInfo>>({});
   const [addressErrors, setAddressErrors] = useState<FieldErrors<ShippingAddress>>({});
   const [submitting, setSubmitting] = useState(false);
-  const { activeRefCode } = useReferralTracker();
-  /** Optional reseller referral code input (private internal resolution). */
-  const [referralCode, setReferralCode] = useState("");
-
-  useEffect(() => {
-    if (activeRefCode && !referralCode) {
-      setReferralCode(activeRefCode);
-    }
-  }, [activeRefCode, referralCode]);
+  const [resellerCode, setResellerCode] = useState("");
 
   const subtotal = totals.subtotal;
   const totalProfit = totals.totalProfit;
@@ -141,17 +132,17 @@ export default function CheckoutClient() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
 
-    const code = referralCode.trim().toUpperCase();
+    const code = resellerCode.trim().toUpperCase();
     const selected = code
       ? checkoutResellerOptions.find(
-          (reseller) => reseller.referralCode.toUpperCase() === code,
+          (reseller) => reseller.resellerCode.toUpperCase() === code,
         )
       : undefined;
     const reseller = selected
-      ? { id: selected.id, fullName: selected.fullName, referralCode: selected.referralCode }
+      ? { id: selected.id, fullName: selected.fullName, resellerCode: selected.resellerCode }
       : null;
 
-    // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation & commission creation
+    // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation
     const serverResult = await submitStorefrontOrderAction({
       userId: user?.id ?? null,
       resellerId: reseller?.id ?? null,
@@ -229,13 +220,13 @@ export default function CheckoutClient() {
               <hr className="border-gray-100" />
               <div className="flex flex-col gap-1">
                 <TextField
-                  label="Referral / Reseller Code (optional)"
-                  value={referralCode}
-                  onChange={(val) => setReferralCode(val.toUpperCase())}
+                  label="Reseller Code (optional)"
+                  value={resellerCode}
+                  onChange={(val) => setResellerCode(val.toUpperCase())}
                   placeholder="e.g. NUSRAT10"
                 />
                 <p className="text-xs text-ink-400">
-                  If a reseller referred you, enter their referral code here.
+                  Enter your reseller&apos;s store code to attribute this order.
                 </p>
               </div>
             </div>
@@ -264,64 +255,47 @@ export default function CheckoutClient() {
               onSelect={setPayment}
             />
           )}
-        </div>
 
-        <div className="flex items-center justify-between gap-3">
-          {stepIndex > 0 ? (
-            <Button type="button" variant="secondary" onClick={goBack}>
-              Back
-            </Button>
-          ) : (
-            <Link
-              href="/cart"
-              className="text-sm font-semibold text-ink-500 hover:text-primary-600"
-            >
-              Back to cart
-            </Link>
-          )}
+          <div className="mt-8 flex items-center justify-between border-t border-gray-100 pt-5">
+            {stepIndex > 0 ? (
+              <Button variant="secondary" onClick={goBack} disabled={submitting}>
+                Back
+              </Button>
+            ) : (
+              <Link
+                href="/products"
+                className="text-xs font-semibold text-ink-600 hover:text-ink-900"
+              >
+                Return to shopping
+              </Link>
+            )}
 
-          {isLastStep ? (
-            <Button
-              type="button"
-              size="lg"
-              onClick={placeOrder}
-              disabled={submitting || !paymentMethod.enabled}
-              className="min-w-[180px]"
-            >
-              {submitting ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  Processing your order...
-                </span>
-              ) : (
-                "Place Order"
-              )}
-            </Button>
-          ) : (
-            <Button type="button" size="lg" onClick={goNext}>
-              Continue
-            </Button>
-          )}
+            {isLastStep ? (
+              <Button onClick={placeOrder} disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    Placing order…
+                  </>
+                ) : (
+                  `Place Order (${paymentMethod.label})`
+                )}
+              </Button>
+            ) : (
+              <Button onClick={goNext}>Continue to {STEPS[stepIndex + 1]?.label}</Button>
+            )}
+          </div>
         </div>
       </div>
 
-      <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:h-fit">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5">
-          <OrderSummary
-            items={items}
-            totals={orderTotals}
-            deliveryLabel={deliveryInfo.label}
-          />
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5">
-          <p className="mb-3 text-sm font-semibold text-ink-900">Have a coupon?</p>
-          <CouponInput
-            coupon={form.coupon}
-            onApply={handleApplyCoupon}
-            onRemove={handleRemoveCoupon}
-          />
-        </div>
-      </aside>
+      <div className="flex flex-col gap-6">
+        <CouponInput
+          coupon={form.coupon}
+          onApply={handleApplyCoupon}
+          onRemove={handleRemoveCoupon}
+        />
+        <OrderSummary items={items} totals={orderTotals} deliveryLabel={deliveryInfo.label} />
+      </div>
     </div>
   );
 }

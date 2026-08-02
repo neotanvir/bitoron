@@ -51,8 +51,7 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
     notes: o.couponId ? `Coupon: ${o.couponId}` : "",
     resellerId: o.resellerId || null,
     resellerName: o.reseller?.fullName || null,
-    referralCode: o.reseller?.referralCode || null,
-    referralNumber: o.reseller?.referralNumber || o.reseller?.referralCode || null,
+    resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
   };

@@ -6,7 +6,7 @@ import { getAdminOrdersAction } from "@/app/actions/admin/orderActions";
 
 export const metadata = {
   title: "Reseller Partner Dashboard | Bitoron.bd",
-  description: "Track your referral sales, available balance, pending settlements, and submit payout requests.",
+  description: "Track your sales, available balance, pending settlements, and submit payout requests.",
 };
 
 export default async function ResellerPage() {

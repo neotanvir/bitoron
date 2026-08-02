@@ -13,7 +13,7 @@ import {
   updateCategoryAction,
 } from "@/app/actions/admin/catalogActions";
 import { updateOrderStatusAction } from "@/app/actions/admin/orderActions";
-import { approveCommissionAction, rejectWithdrawalAction } from "@/app/actions/admin/financeActions";
+import { rejectWithdrawalAction } from "@/app/actions/admin/financeActions";
 import type {
   AdminBrand,
   AdminCategory,
@@ -23,7 +23,6 @@ import type {
   AdminProduct,
   AdminReseller,
   AdminUser,
-  CommissionRule,
   WithdrawalRequest,
   BrandInput,
   CategoryInput,
@@ -108,11 +107,6 @@ export interface AdminService {
     updateContent: (id: string, content: HomepageSectionContent) => void;
     toggle: (id: string) => void;
     move: (id: string, direction: "up" | "down") => void;
-  };
-  commissionRules: {
-    create: (input: Omit<CommissionRule, "id" | "createdAt">) => CommissionRule;
-    update: (id: string, input: Partial<CommissionRule>) => void;
-    remove: (id: string) => void;
   };
   withdrawals: {
     request: (
@@ -399,27 +393,6 @@ export function useAdminService(): AdminService {
         },
       },
 
-      commissionRules: {
-        create(input) {
-          const rule: CommissionRule = {
-            ...input,
-            id: createId("rule"),
-            createdAt: now(),
-          };
-          dispatch({ type: "COMMISSION_RULE_CREATE", rule });
-          notify(`Commission rule "${rule.name}" created`);
-          return rule;
-        },
-        update(id, changes) {
-          dispatch({ type: "COMMISSION_RULE_UPDATE", id, changes });
-          notify("Commission rule updated");
-        },
-        remove(id) {
-          dispatch({ type: "COMMISSION_RULE_DELETE", id });
-          notify("Commission rule deleted");
-        },
-      },
-
       withdrawals: {
         request(resellerId, resellerName, amount, paymentMethod, accountDetails) {
           const timestamp = now();
@@ -460,9 +433,6 @@ export function useAdminService(): AdminService {
             changes: { status: "PAID", notes: notes ?? "Payout approved by admin" },
             updatedAt: timestamp,
           });
-          approveCommissionAction({ commissionId: id }).catch((err) =>
-            console.error("[ServerAction] approve commission error:", err)
-          );
           notify("Withdrawal approved and marked as PAID");
         },
         reject(id, notes) {

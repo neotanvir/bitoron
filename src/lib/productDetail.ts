@@ -83,8 +83,6 @@ export interface DeliveryInfo {
 
 /** Reseller-facing toolkit content for a product. */
 export interface ResellerContent {
-  /** Commission percentage of the selling price. */
-  commissionPercent: number;
   /** Bitoron's suggested resale price (>= product price). */
   suggestedPrice: number;
   /** Ready-to-paste marketing caption for Facebook posts. */
@@ -168,11 +166,6 @@ export function totalProfit(profit: number, quantity: number): number {
  */
 export function suggestedProfit(cost: number, suggestedPrice: number): number {
   return Math.max(0, suggestedPrice - cost);
-}
-
-/** Absolute commission amount for a price at a given percentage. */
-export function commissionAmount(price: number, percent: number): number {
-  return Math.round((price * percent) / 100);
 }
 
 /**

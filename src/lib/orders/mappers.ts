@@ -82,10 +82,9 @@ export function fromPlacedOrder({
     paymentStatus: "PENDING",
     status: "PENDING",
     notes: placed.coupon ? `Coupon: ${placed.coupon.code}` : "",
-    resellerId: reseller?.id ?? null,
-    resellerName: reseller?.fullName ?? null,
-    referralNumber: reseller?.referralNumber ?? reseller?.referralCode ?? null,
-    referralCode: reseller?.referralCode ?? reseller?.referralNumber ?? null,
+    resellerCode: reseller?.resellerCode ?? reseller?.referralNumber ?? reseller?.referralCode ?? null,
+    referralNumber: reseller?.referralNumber ?? reseller?.resellerCode ?? null,
+    referralCode: reseller?.referralCode ?? reseller?.resellerCode ?? null,
     createdAt: placed.placedAt,
     updatedAt: placed.placedAt,
   };
