@@ -1,21 +1,23 @@
 import Badge, { type BadgeTone } from "@/components/admin/Badge";
-import type { ResellerStatus } from "@/lib/admin/store";
+import type { ResellerStatus } from "@prisma/client";
 
 interface ResellerStatusBadgeProps {
-  status: ResellerStatus;
+  status: ResellerStatus | string;
 }
 
 /** Badge tone per reseller status — reuses the shared Badge primitive. */
-const TONE: Record<ResellerStatus, BadgeTone> = {
+const TONE: Record<string, BadgeTone> = {
   PENDING: "amber",
   ACTIVE: "green",
   SUSPENDED: "red",
+  REJECTED: "gray",
 };
 
-const LABEL: Record<ResellerStatus, string> = {
+const LABEL: Record<string, string> = {
   PENDING: "Pending",
   ACTIVE: "Active",
   SUSPENDED: "Suspended",
+  REJECTED: "Rejected",
 };
 
 /** Displays a reseller's status as a colored badge (Pending/Active/Suspended). */

@@ -9,8 +9,7 @@ import ResellerStatusBadge from "@/components/admin/resellers/ResellerStatusBadg
 import ResellerFormModal from "@/components/admin/resellers/ResellerFormModal";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { useAdminService, useResellers } from "@/lib/admin/store";
-import type { AdminReseller, ResellerStatus } from "@/lib/admin/store";
+import type { ResellerStatus } from "@prisma/client";
 
 const PAGE_SIZE = 8;
 
@@ -32,17 +31,28 @@ const selectClass =
  * (created/earnings/wallet), and pagination. Reads from the shared admin store
  * and mutates via the admin service — the same pattern as Orders/Products.
  */
-export default function ResellersManager() {
-  const resellers = useResellers();
-  const service = useAdminService();
+import { getAdminResellersAction, toggleResellerStatusAction, type AdminResellerListItem } from "@/app/actions/admin/resellerAdminActions";
 
+interface ResellersManagerProps {
+  initialResellers?: AdminResellerListItem[];
+}
+
+export default function ResellersManager({ initialResellers = [] }: ResellersManagerProps) {
+  const [resellers, setResellers] = useState<AdminResellerListItem[]>(initialResellers);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | ResellerStatus>("");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<AdminReseller | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminReseller | null>(null);
+  const [editing, setEditing] = useState<AdminResellerListItem | null>(null);
+  const [toggleTarget, setToggleTarget] = useState<AdminResellerListItem | null>(null);
+
+  const refreshData = async () => {
+    const res = await getAdminResellersAction({ search, status: statusFilter });
+    if (res.success) {
+      setResellers(res.resellers);
+    }
+  };
 
   const rows = useMemo(() => {
     const list = Array.isArray(resellers) ? resellers : [];
@@ -78,12 +88,18 @@ export default function ResellersManager() {
     setFormOpen(true);
   }
 
-  function openEdit(reseller: AdminReseller) {
+  function openEdit(reseller: AdminResellerListItem) {
     setEditing(reseller);
     setFormOpen(true);
   }
 
-  const columns: Column<AdminReseller>[] = [
+  async function handleToggleStatus(reseller: AdminResellerListItem) {
+    const nextStatus: ResellerStatus = reseller.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    await toggleResellerStatusAction(reseller.id, nextStatus);
+    refreshData();
+  }
+
+  const columns: Column<AdminResellerListItem>[] = [
     {
       header: "Name",
       cell: (reseller) => (
@@ -128,8 +144,12 @@ export default function ResellersManager() {
       cell: (reseller) => (
         <ActionMenu
           items={[
-            { label: "Edit", onSelect: () => openEdit(reseller) },
-            { label: "Delete", danger: true, onSelect: () => setDeleteTarget(reseller) },
+            { label: "Edit Details", onSelect: () => openEdit(reseller) },
+            {
+              label: reseller.status === "ACTIVE" ? "Suspend Account" : "Activate Account",
+              danger: reseller.status === "ACTIVE",
+              onSelect: () => setToggleTarget(reseller),
+            },
           ]}
         />
       ),
@@ -231,20 +251,23 @@ export default function ResellersManager() {
           key={editing?.id ?? "new"}
           reseller={editing}
           onClose={() => setFormOpen(false)}
+          onSuccess={refreshData}
         />
       )}
 
       <ConfirmDialog
-        open={deleteTarget !== null}
-        title={deleteTarget ? `Delete ${deleteTarget.fullName}?` : ""}
-        description="This permanently removes the reseller from the mock data."
-        confirmLabel="Delete"
-        danger
-        onConfirm={() => {
-          if (deleteTarget) service.resellers.remove(deleteTarget.id);
-          setDeleteTarget(null);
+        open={toggleTarget !== null}
+        title={toggleTarget ? `${toggleTarget.status === "ACTIVE" ? "Suspend" : "Activate"} ${toggleTarget.fullName}?` : ""}
+        description={`This updates the reseller account status to ${toggleTarget?.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE"} in PostgreSQL.`}
+        confirmLabel={toggleTarget?.status === "ACTIVE" ? "Suspend" : "Activate"}
+        danger={toggleTarget?.status === "ACTIVE"}
+        onConfirm={async () => {
+          if (toggleTarget) {
+            await handleToggleStatus(toggleTarget);
+          }
+          setToggleTarget(null);
         }}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => setToggleTarget(null)}
       />
     </div>
   );

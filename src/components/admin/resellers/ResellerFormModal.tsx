@@ -4,17 +4,30 @@ import { useState } from "react";
 import Modal from "@/components/admin/Modal";
 import { TextField, SelectField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
-import { useAdminService } from "@/lib/admin/store";
-import type {
-  AdminReseller,
-  ResellerInput,
-  ResellerStatus,
-} from "@/lib/admin/store";
+import type { ResellerStatus } from "@prisma/client";
+import {
+  createAdminResellerAction,
+  updateAdminResellerAction,
+  type AdminResellerListItem,
+} from "@/app/actions/admin/resellerAdminActions";
+
+export interface ResellerFormInput {
+  fullName: string;
+  email: string;
+  phone: string;
+  status: ResellerStatus;
+  resellerCode?: string;
+  walletBalance: number;
+  totalSales: number;
+  totalEarnings: number;
+  totalWithdrawn: number;
+}
 
 const STATUS_OPTIONS: { value: ResellerStatus; label: string }[] = [
   { value: "PENDING", label: "Pending" },
   { value: "ACTIVE", label: "Active" },
   { value: "SUSPENDED", label: "Suspended" },
+  { value: "REJECTED", label: "Rejected" },
 ];
 
 function toNumber(value: string): number {
@@ -22,7 +35,7 @@ function toNumber(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function initialInput(reseller: AdminReseller | null): ResellerInput {
+function initialInput(reseller: AdminResellerListItem | null): ResellerFormInput {
   if (reseller) {
     return {
       fullName: reseller.fullName,
@@ -33,7 +46,7 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
       walletBalance: reseller.walletBalance,
       totalSales: reseller.totalSales,
       totalEarnings: reseller.totalEarnings ?? 0,
-      totalWithdrawn: reseller.totalWithdrawn,
+      totalWithdrawn: 0,
     };
   }
   return {
@@ -50,21 +63,22 @@ function initialInput(reseller: AdminReseller | null): ResellerInput {
 }
 
 interface ResellerFormModalProps {
-  reseller: AdminReseller | null;
+  reseller: AdminResellerListItem | null;
   onClose: () => void;
+  onSuccess?: () => void;
 }
 
 /** Create/edit reseller form. Mount with a fresh `key` per open so state resets. */
-export default function ResellerFormModal({ reseller, onClose }: ResellerFormModalProps) {
-  const service = useAdminService();
-  const [draft, setDraft] = useState<ResellerInput>(() => initialInput(reseller));
+export default function ResellerFormModal({ reseller, onClose, onSuccess }: ResellerFormModalProps) {
+  const [draft, setDraft] = useState<ResellerFormInput>(() => initialInput(reseller));
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  function patch(update: Partial<ResellerInput>) {
+  function patch(update: Partial<ResellerFormInput>) {
     setDraft((current) => ({ ...current, ...update }));
   }
 
-  function save() {
+  async function save() {
     if (!draft.fullName.trim()) {
       setError("Full name is required.");
       return;
@@ -74,22 +88,42 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
       return;
     }
     setError(null);
+    setSaving(true);
 
-    const input: ResellerInput = {
-      ...draft,
-      resellerCode: draft.resellerCode || "",
-      walletBalance: Math.max(0, toNumber(String(draft.walletBalance))),
-      totalSales: Math.max(0, toNumber(String(draft.totalSales))),
-      totalEarnings: Math.max(0, toNumber(String(draft.totalEarnings ?? 0))),
-      totalWithdrawn: Math.max(0, toNumber(String(draft.totalWithdrawn))),
-    };
-
-    if (reseller) {
-      service.resellers.update(reseller.id, input);
-    } else {
-      service.resellers.create(input);
+    try {
+      if (reseller) {
+        const res = await updateAdminResellerAction({
+          resellerId: reseller.id,
+          fullName: draft.fullName,
+          phone: draft.phone,
+          resellerCode: draft.resellerCode || undefined,
+          status: draft.status as ResellerStatus,
+        });
+        if (!res.success) {
+          setError(res.error || "Failed to update reseller.");
+          setSaving(false);
+          return;
+        }
+      } else {
+        const res = await createAdminResellerAction({
+          fullName: draft.fullName,
+          email: draft.email || `reseller_${Date.now()}@bitoron.bd`,
+          phone: draft.phone,
+          resellerCode: draft.resellerCode || undefined,
+          status: draft.status as ResellerStatus,
+        });
+        if (!res.success) {
+          setError(res.error || "Failed to create reseller.");
+          setSaving(false);
+          return;
+        }
+      }
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save reseller.");
+      setSaving(false);
     }
-    onClose();
   }
 
   return (
@@ -98,6 +132,25 @@ export default function ResellerFormModal({ reseller, onClose }: ResellerFormMod
       onClose={onClose}
       size="lg"
       title={reseller ? `Edit ${reseller.fullName}` : "Create reseller"}
+      footer={
+        <div className="flex justify-end gap-2 px-6 pb-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 rounded-full border border-gray-200 px-4 text-sm font-semibold text-ink-700 hover:bg-gray-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="h-10 rounded-full bg-primary-600 px-5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
+          >
+            {saving ? "Saving..." : reseller ? "Update Reseller" : "Create Reseller"}
+          </button>
+        </div>
+      }
     >
       <form
         onSubmit={(event) => {
