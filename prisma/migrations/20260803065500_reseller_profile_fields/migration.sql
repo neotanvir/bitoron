@@ -1,0 +1,13 @@
+-- AlterTable
+ALTER TABLE "Reseller" ADD COLUMN IF NOT EXISTS "bankAccountDetails" TEXT,
+ADD COLUMN IF NOT EXISTS "bkashNumber" TEXT,
+ADD COLUMN IF NOT EXISTS "nagadNumber" TEXT,
+ADD COLUMN IF NOT EXISTS "referralCode" TEXT,
+ADD COLUMN IF NOT EXISTS "storeBannerUrl" TEXT,
+ADD COLUMN IF NOT EXISTS "storeDescription" TEXT,
+ADD COLUMN IF NOT EXISTS "storeLogoUrl" TEXT,
+ADD COLUMN IF NOT EXISTS "tier" TEXT DEFAULT 'BRONZE',
+ADD COLUMN IF NOT EXISTS "verificationStatus" TEXT DEFAULT 'PENDING';
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "Reseller_referralCode_key" ON "Reseller"("referralCode");

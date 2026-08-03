@@ -10,22 +10,15 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { useOrders, useResellers, useWithdrawals } from "@/lib/admin/store/hooks";
-import { useAdminService } from "@/lib/admin/store/service";
-import { Check, Copy, DollarSign, Share2, Wallet } from "lucide-react";
-import type { AdminOrder } from "@/lib/admin/store";
+import { Check, Copy, DollarSign, Share2, Wallet, AlertCircle } from "lucide-react";
+import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
 
 export default function ResellerDashboardClient({
-  initialOrders,
+  initialData,
 }: {
-  initialOrders?: AdminOrder[];
-} = {}) {
+  initialData: ResellerDashboardData | null;
+}) {
   const { user } = useAuth();
-  const resellers = useResellers();
-  const hookOrders = useOrders();
-  const orders = initialOrders ?? hookOrders;
-  const withdrawals = useWithdrawals();
-  const service = useAdminService();
 
   const [copied, setCopied] = useState(false);
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
@@ -33,38 +26,20 @@ export default function ResellerDashboardClient({
   const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "BANK">("BKASH");
   const [accountDetails, setAccountDetails] = useState("");
 
-  const currentReseller = useMemo(() => {
-    return (
-      resellers.find((r) => r.email === user?.email || r.id === user?.id) ||
-      resellers[0] || {
-        id: "res_demo",
-        fullName: user?.name || "Reseller Demo",
-        email: user?.email || "reseller@example.com",
-        resellerCode: "NUSRAT10",
-        walletBalance: 12450,
-        pendingBalance: 3200,
-        totalEarnings: 15650,
-        totalWithdrawn: 5000,
-      }
-    );
-  }, [resellers, user]);
+  const hasReseller = initialData?.hasResellerProfile && initialData?.reseller;
+  const reseller = initialData?.reseller;
+  const wallet = initialData?.wallet;
+  const orders = initialData?.orders ?? [];
+  const withdrawals = initialData?.withdrawals ?? [];
+
+  const resellerCode = useMemo(() => {
+    return reseller?.referralCode || reseller?.referralNumber || reseller?.storeSlug || "UNASSIGNED";
+  }, [reseller]);
 
   const shareLink = useMemo(() => {
     const origin = typeof window !== "undefined" ? window.location.origin : "https://bitoron.bd";
-    return `${origin}/products?ref=${currentReseller.resellerCode}`;
-  }, [currentReseller.resellerCode]);
-
-  const attributedOrders = useMemo(() => {
-    return orders.filter(
-      (o) =>
-        o.resellerId === currentReseller.id ||
-        o.resellerCode?.toUpperCase() === currentReseller.resellerCode?.toUpperCase(),
-    );
-  }, [orders, currentReseller]);
-
-  const myWithdrawals = useMemo(() => {
-    return withdrawals.filter((w) => w.resellerId === currentReseller.id);
-  }, [withdrawals, currentReseller]);
+    return `${origin}/products?ref=${resellerCode}`;
+  }, [resellerCode]);
 
   function handleCopyLink() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -75,18 +50,45 @@ export default function ResellerDashboardClient({
   }
 
   function handleRequestWithdrawal() {
-    if (withdrawAmount <= 0 || withdrawAmount > (currentReseller.walletBalance || 0)) return;
+    if (withdrawAmount <= 0 || withdrawAmount > (wallet?.availableBalance || 0)) return;
     if (!accountDetails.trim()) return;
 
-    service.withdrawals.request(
-      currentReseller.id,
-      currentReseller.fullName,
-      Number(withdrawAmount),
-      paymentMethod,
-      accountDetails.trim(),
-    );
+    // Audit Note: Payout request submission is wired to client UI state pending Phase 3.3.
+    alert(`Withdrawal request for ${formatTaka(withdrawAmount)} submitted. (Phase 3.3 live action integration pending)`);
     setWithdrawModalOpen(false);
     setAccountDetails("");
+  }
+
+  // Unlinked Reseller State
+  if (!hasReseller || !reseller) {
+    return (
+      <div className="py-16 sm:py-24">
+        <Container className="max-w-2xl text-center">
+          <div className="rounded-3xl border border-gray-200 bg-white p-8 shadow-sm sm:p-12">
+            <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+              <AlertCircle className="size-8" aria-hidden="true" />
+            </div>
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+              Reseller Account Not Activated
+            </h1>
+            <p className="mt-3 text-sm text-ink-600">
+              Your logged-in account (<span className="font-semibold text-ink-900">{user?.email || user?.name || "Current User"}</span>) does not have an active reseller profile registered in our system.
+            </p>
+            <p className="mt-1 text-xs text-ink-400">
+              Zero mock reseller data is shown to protect account security and privacy.
+            </p>
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+              <Button href="/become-a-reseller" size="lg">
+                Apply to Become a Reseller
+              </Button>
+              <Button href="/contact" variant="secondary" size="lg">
+                Contact Support
+              </Button>
+            </div>
+          </div>
+        </Container>
+      </div>
+    );
   }
 
   return (
@@ -99,10 +101,10 @@ export default function ResellerDashboardClient({
               Reseller Partner Portal
             </span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-              Welcome back, {currentReseller.fullName}
+              Welcome back, {reseller.fullName || reseller.storeName || "Reseller Partner"}
             </h1>
             <p className="mt-1 text-xs text-primary-100 sm:text-sm">
-              Reseller Code: <span className="font-mono font-bold text-white">{currentReseller.resellerCode}</span>
+              Reseller Code: <span className="font-mono font-bold text-white">{resellerCode}</span>
             </p>
           </div>
           <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" className="w-fit shrink-0">
@@ -111,7 +113,7 @@ export default function ResellerDashboardClient({
           </Button>
         </div>
 
-        {/* Metrics Overview */}
+        {/* Metrics Overview — Powered strictly by WalletProjectionService */}
         <div className="grid gap-4 sm:grid-cols-4">
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
@@ -119,7 +121,7 @@ export default function ResellerDashboardClient({
               <DollarSign className="size-4 text-success-600" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-success-600">
-              {formatTaka(currentReseller.walletBalance || 0)}
+              {formatTaka(wallet?.availableBalance || 0)}
             </p>
             <p className="mt-1 text-xs text-ink-500">Ready for instant payout</p>
           </div>
@@ -130,20 +132,20 @@ export default function ResellerDashboardClient({
               <Wallet className="size-4 text-accent-500" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-accent-500">
-              {formatTaka(currentReseller.pendingBalance || 0)}
+              {formatTaka(wallet?.heldBalance || 0)}
             </p>
             <p className="mt-1 text-xs text-ink-500">Released upon order delivery</p>
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Available Profit</span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Balance</span>
               <DollarSign className="size-4 text-primary-600" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-ink-900">
-              {formatTaka(currentReseller.walletBalance || currentReseller.totalEarnings || 0)}
+              {formatTaka(wallet?.totalBalance || 0)}
             </p>
-            <p className="mt-1 text-xs text-ink-500">Available profit earned</p>
+            <p className="mt-1 text-xs text-ink-500">Total ledger balance</p>
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -152,7 +154,7 @@ export default function ResellerDashboardClient({
               <Wallet className="size-4 text-ink-500" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-ink-900">
-              {formatTaka(currentReseller.totalWithdrawn || 0)}
+              {formatTaka(wallet?.totalWithdrawn || 0)}
             </p>
             <p className="mt-1 text-xs text-ink-500">Paid out to your accounts</p>
           </div>
@@ -189,7 +191,7 @@ export default function ResellerDashboardClient({
           </div>
         </div>
 
-        {/* Tables: Orders & Withdrawals */}
+        {/* Tables: Real Attributed Orders & Withdrawal History */}
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Attributed Orders */}
           <div className="flex flex-col gap-4">
@@ -201,9 +203,10 @@ export default function ResellerDashboardClient({
                 { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeStatus(o.status)}</Badge> },
                 { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
               ]}
-              rows={attributedOrders}
+              rows={orders}
               getRowId={(o) => o.id}
               emptyTitle="No attributed orders yet"
+              emptyDescription="Orders attributed to your reseller code will appear here."
             />
           </div>
 
@@ -213,13 +216,14 @@ export default function ResellerDashboardClient({
             <DataTable
               columns={[
                 { header: "Amount", cell: (w) => <span className="font-bold text-ink-900">{formatTaka(w.amount)}</span> },
-                { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountDetails})` },
+                { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountNumber})` },
                 { header: "Status", cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge> },
                 { header: "Date", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
               ]}
-              rows={myWithdrawals}
+              rows={withdrawals}
               getRowId={(w) => w.id}
               emptyTitle="No withdrawal requests submitted yet"
+              emptyDescription="Your requested payouts will be tracked here."
             />
           </div>
         </div>
@@ -230,7 +234,7 @@ export default function ResellerDashboardClient({
             open
             onClose={() => setWithdrawModalOpen(false)}
             title="Request Payout / Withdrawal"
-            description={`Available for payout: ${formatTaka(currentReseller.walletBalance || 0)}`}
+            description={`Available for payout: ${formatTaka(wallet?.availableBalance || 0)}`}
             footer={
               <div className="flex justify-end gap-2">
                 <Button variant="secondary" onClick={() => setWithdrawModalOpen(false)}>

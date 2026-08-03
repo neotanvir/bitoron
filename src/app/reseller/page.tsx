@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import ResellerDashboardClient from "@/app/reseller/ResellerDashboardClient";
-import { AdminStoreProvider } from "@/lib/admin/store";
 import { requireRole } from "@/lib/auth/serverAuth";
-import { getAdminOrdersAction } from "@/app/actions/admin/orderActions";
+import { getResellerDashboardDataAction } from "@/app/actions/reseller/profileActions";
 
 export const metadata = {
   title: "Reseller Partner Dashboard | Bitoron.bd",
@@ -16,11 +15,7 @@ export default async function ResellerPage() {
     redirect("/login?redirectTo=/reseller");
   }
 
-  const orders = await getAdminOrdersAction();
+  const result = await getResellerDashboardDataAction();
 
-  return (
-    <AdminStoreProvider>
-      <ResellerDashboardClient initialOrders={orders} />
-    </AdminStoreProvider>
-  );
+  return <ResellerDashboardClient initialData={result.data} />;
 }

@@ -692,21 +692,30 @@ model Coupon {
 model Reseller {
   id              String         @id @default(cuid())
   userId          String         @unique
-  storeName       String?
-  storeSlug       String?        @unique
-  status          ResellerStatus @default(PENDING)
-  referralNumber  String?        @unique
-  dateOfBirth     DateTime?
-  gender          String?
-  district        String?
-  address         String?
-  whatsappNumber  String?
-  facebookProfile String?
-  approvedAt      DateTime?
-  approvedBy      String?
-  deletedAt       DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  storeName          String?
+  storeSlug          String?        @unique
+  storeLogoUrl       String?
+  storeBannerUrl     String?
+  storeDescription   String?
+  status             ResellerStatus @default(PENDING)
+  verificationStatus String?        @default("PENDING")
+  referralNumber     String?        @unique
+  referralCode       String?        @unique
+  tier               String?        @default("BRONZE")
+  dateOfBirth        DateTime?
+  gender             String?
+  district           String?
+  address            String?
+  whatsappNumber     String?
+  facebookProfile    String?
+  bkashNumber        String?
+  nagadNumber        String?
+  bankAccountDetails String?
+  approvedAt         DateTime?
+  approvedBy         String?
+  deletedAt          DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   wallet      Wallet?

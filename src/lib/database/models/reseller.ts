@@ -32,6 +32,9 @@ export interface Reseller extends Timestamps {
   address?: string | null;
   whatsappNumber?: string | null;
   facebookProfile?: string | null;
+  bkashNumber?: string | null;
+  nagadNumber?: string | null;
+  bankAccountDetails?: string | null;
   verifiedAt?: Date | null;
   approvedAt?: Date | null;
   approvedBy?: string | null;
