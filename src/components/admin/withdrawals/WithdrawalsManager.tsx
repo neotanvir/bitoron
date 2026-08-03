@@ -1,60 +1,107 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DataTable, { type Column } from "@/components/admin/DataTable";
-import FilterBar, { FilterSelect } from "@/components/admin/FilterBar";
-import SearchBar from "@/components/admin/SearchBar";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/admin/Modal";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { useWithdrawals } from "@/lib/admin/store/hooks";
-import { useAdminService } from "@/lib/admin/store/service";
-import type { WithdrawalRequest } from "@/lib/admin/store/types";
+import {
+  approveWithdrawalAction,
+  rejectWithdrawalAction,
+  type AdminWithdrawalRow,
+} from "@/app/actions/admin/financeActions";
+import { useRouter } from "next/navigation";
 
-export default function WithdrawalsManager() {
-  const withdrawals = useWithdrawals();
-  const service = useAdminService();
+interface WithdrawalsManagerProps {
+  initialWithdrawals?: AdminWithdrawalRow[];
+}
 
-  const search: string = "";
-  const statusFilter = "ALL";
-  const [selectedWithdrawal, setSelectedWithdrawal] = useState<WithdrawalRequest | null>(null);
+export default function WithdrawalsManager({
+  initialWithdrawals = [],
+}: WithdrawalsManagerProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  const [withdrawals, setWithdrawals] = useState<AdminWithdrawalRow[]>(initialWithdrawals);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [selectedWithdrawal, setSelectedWithdrawal] = useState<AdminWithdrawalRow | null>(null);
   const [actionModal, setActionModal] = useState<"APPROVE" | "REJECT" | null>(null);
   const [notes, setNotes] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const filteredWithdrawals = useMemo(() => {
     return withdrawals.filter((w) => {
       const matchesSearch =
         search === "" ||
         w.resellerName.toLowerCase().includes(search.toLowerCase()) ||
-        w.accountDetails.toLowerCase().includes(search.toLowerCase()) ||
+        w.accountNumber.toLowerCase().includes(search.toLowerCase()) ||
         w.id.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === "ALL" || w.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
   }, [withdrawals, search, statusFilter]);
 
-  function handleActionSubmit() {
-    if (!selectedWithdrawal || !actionModal) return;
-    if (actionModal === "APPROVE") {
-      service.withdrawals.approve(selectedWithdrawal.id, notes);
-    } else {
-      service.withdrawals.reject(selectedWithdrawal.id, notes);
-    }
-    setActionModal(null);
-    setSelectedWithdrawal(null);
+  function openAction(withdrawal: AdminWithdrawalRow, type: "APPROVE" | "REJECT") {
+    setSelectedWithdrawal(withdrawal);
+    setActionModal(type);
     setNotes("");
+    setActionError(null);
   }
 
-  const columns: Column<WithdrawalRequest>[] = [
+  function handleActionSubmit() {
+    if (!selectedWithdrawal || !actionModal) return;
+    setActionError(null);
+
+    startTransition(async () => {
+      let result: { success: boolean; error?: string };
+
+      if (actionModal === "APPROVE") {
+        result = await approveWithdrawalAction({
+          withdrawalId: selectedWithdrawal.id,
+          notes,
+        });
+      } else {
+        result = await rejectWithdrawalAction({
+          withdrawalId: selectedWithdrawal.id,
+          reason: notes,
+        });
+      }
+
+      if (!result.success) {
+        setActionError(result.error ?? "Action failed.");
+        return;
+      }
+
+      // Optimistically update local state; server revalidation will sync on next nav
+      const newStatus = actionModal === "APPROVE" ? "Paid" : "Rejected";
+      setWithdrawals((prev) =>
+        prev.map((w) =>
+          w.id === selectedWithdrawal.id
+            ? { ...w, status: newStatus, remarks: notes || w.remarks }
+            : w,
+        ),
+      );
+
+      setActionModal(null);
+      setSelectedWithdrawal(null);
+      setNotes("");
+      router.refresh();
+    });
+  }
+
+  const columns: Column<AdminWithdrawalRow>[] = [
     {
       header: "Reseller",
       cell: (w) => (
         <div>
           <span className="font-semibold text-ink-900">{w.resellerName}</span>
-          <span className="block text-[11px] text-ink-400">ID: {w.resellerId}</span>
+          <span className="block text-[11px] text-ink-400">
+            Code: {w.resellerCode ?? "—"}
+          </span>
         </div>
       ),
     },
@@ -69,14 +116,14 @@ export default function WithdrawalsManager() {
       cell: (w) => (
         <div>
           <span className="font-medium text-ink-800">{w.paymentMethod}</span>
-          <span className="block text-xs text-ink-500">{w.accountDetails}</span>
+          <span className="block text-xs text-ink-500">{w.accountNumber}</span>
         </div>
       ),
     },
     {
       header: "Requested Date",
       hideOnMobile: true,
-      cell: (w) => formatDate(new Date(w.createdAt)),
+      cell: (w) => formatDate(new Date(w.requestedAt)),
     },
     {
       header: "Status",
@@ -87,33 +134,25 @@ export default function WithdrawalsManager() {
       align: "right",
       cell: (w) => (
         <div className="flex items-center justify-end gap-2">
-          {w.status === "PENDING" ? (
+          {w.status === "Pending" ? (
             <>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedWithdrawal(w);
-                  setActionModal("APPROVE");
-                  setNotes("");
-                }}
+                onClick={() => openAction(w, "APPROVE")}
                 className="rounded-lg bg-success-500/10 px-2.5 py-1 text-xs font-semibold text-success-600 hover:bg-success-500/20"
               >
                 Approve
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedWithdrawal(w);
-                  setActionModal("REJECT");
-                  setNotes("");
-                }}
+                onClick={() => openAction(w, "REJECT")}
                 className="rounded-lg bg-accent-500/10 px-2.5 py-1 text-xs font-semibold text-accent-500 hover:bg-accent-500/20"
               >
                 Reject
               </button>
             </>
           ) : (
-            <span className="text-xs text-ink-400">{w.notes || "Completed"}</span>
+            <span className="text-xs text-ink-400">{w.remarks || w.status}</span>
           )}
         </div>
       ),
@@ -127,12 +166,27 @@ export default function WithdrawalsManager() {
         description="Review and process reseller wallet payout requests."
       />
 
-      <FilterBar search={<SearchBar placeholder="Search reseller or account..." />}>
-        <FilterSelect
-          label="Status"
-          options={["PENDING", "PAID", "REJECTED"]}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search reseller or account…"
+          aria-label="Search withdrawals"
+          className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 sm:w-64"
         />
-      </FilterBar>
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          <option value="ALL">All statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Paid">Paid</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </div>
 
       <DataTable
         columns={columns}
@@ -156,16 +210,24 @@ export default function WithdrawalsManager() {
               <Button
                 variant={actionModal === "APPROVE" ? "primary" : "outline"}
                 onClick={handleActionSubmit}
+                disabled={isPending}
               >
-                Confirm {actionModal === "APPROVE" ? "Approve" : "Reject"}
+                {isPending
+                  ? "Processing…"
+                  : `Confirm ${actionModal === "APPROVE" ? "Approve" : "Reject"}`}
               </Button>
             </div>
           }
         >
           <div className="flex flex-col gap-4">
+            {actionError && (
+              <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">
+                {actionError}
+              </div>
+            )}
             <div className="rounded-xl bg-gray-50 p-3 text-xs text-ink-700">
               <p><strong>Payout Method:</strong> {selectedWithdrawal.paymentMethod}</p>
-              <p><strong>Account Number:</strong> {selectedWithdrawal.accountDetails}</p>
+              <p><strong>Account Number:</strong> {selectedWithdrawal.accountNumber}</p>
             </div>
 
             <div className="flex flex-col gap-1.5">

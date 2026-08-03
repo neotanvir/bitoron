@@ -10,8 +10,8 @@ import Badge, { statusTone, humanizeStatus } from "@/components/admin/Badge";
 import Button from "@/components/ui/Button";
 import { TextField, SelectField } from "@/components/admin/form";
 import { formatDate } from "@/lib/admin";
-import { useAdminService, useUsers } from "@/lib/admin/store";
-import type { AdminUser, UserInput, UserRole, UserStatus } from "@/lib/admin/store";
+import type { AdminUserRow } from "@/app/actions/admin/userActions";
+import type { UserRole, UserStatus, UserInput } from "@/lib/admin/store";
 
 const STATUS_OPTIONS: { value: UserStatus; label: string }[] = [
   { value: "ACTIVE", label: "Active" },
@@ -35,24 +35,27 @@ const EMPTY: UserInput = {
   role: "CUSTOMER",
 };
 
-export default function UsersManager() {
-  const users = useUsers();
-  const service = useAdminService();
+interface UsersManagerProps {
+  initialUsers?: AdminUserRow[];
+}
+
+export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
+  const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [editing, setEditing] = useState<AdminUserRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<UserInput>(EMPTY);
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
-  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     return users.filter((user) => {
       if (statusFilter && user.status !== statusFilter) return false;
       if (query) {
-        const haystack = `${user.name} ${user.email} ${user.phone}`.toLowerCase();
+        const haystack = `${user.name} ${user.email} ${user.phone ?? ""}`.toLowerCase();
         if (!haystack.includes(query)) return false;
       }
       return true;
@@ -68,13 +71,13 @@ export default function UsersManager() {
     setEditing(null);
   }
 
-  function openEdit(user: AdminUser) {
+  function openEdit(user: AdminUserRow) {
     setDraft({
       name: user.name,
-      email: user.email,
-      phone: user.phone,
-      status: user.status,
-      role: user.role,
+      email: user.email ?? "",
+      phone: user.phone ?? "",
+      status: user.status as UserStatus,
+      role: user.role as UserRole,
     });
     setErrors({});
     setEditing(user);
@@ -97,12 +100,20 @@ export default function UsersManager() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    if (editing) service.users.update(editing.id, draft);
-    else service.users.create(draft);
+    // TODO: Wire to a real updateAdminUserAction / createAdminUserAction (Phase 3.2.3)
+    if (editing) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === editing.id
+            ? { ...u, name: draft.name, email: draft.email, phone: draft.phone, status: draft.status, role: draft.role }
+            : u,
+        ),
+      );
+    }
     closeModal();
   }
 
-  const columns: Column<AdminUser>[] = [
+  const columns: Column<AdminUserRow>[] = [
     {
       header: "User",
       cell: (user) => (
@@ -130,13 +141,20 @@ export default function UsersManager() {
         <ActionMenu
           items={[
             { label: "Edit", onSelect: () => openEdit(user) },
-            user.status === "SUSPENDED"
-              ? { label: "Reactivate", onSelect: () => service.users.setStatus(user.id, "ACTIVE") }
-              : {
-                  label: "Suspend",
-                  danger: true,
-                  onSelect: () => service.users.setStatus(user.id, "SUSPENDED"),
-                },
+            {
+              label: user.status === "SUSPENDED" ? "Reactivate" : "Suspend",
+              danger: user.status !== "SUSPENDED",
+              // TODO: Wire to real setUserStatusAction (Phase 3.2.3)
+              onSelect: () => {
+                setUsers((prev) =>
+                  prev.map((u) =>
+                    u.id === user.id
+                      ? { ...u, status: user.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED" }
+                      : u,
+                  ),
+                );
+              },
+            },
             { label: "Delete", danger: true, onSelect: () => setDeleteTarget(user) },
           ]}
         />
@@ -243,12 +261,15 @@ export default function UsersManager() {
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title={deleteTarget ? `Delete “${deleteTarget.name}”?` : ""}
-        description="This permanently removes the user account from the mock data."
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : ""}
+        description="This will permanently remove the user account."
         confirmLabel="Delete"
         danger
         onConfirm={() => {
-          if (deleteTarget) service.users.remove(deleteTarget.id);
+          if (deleteTarget) {
+            // TODO: Wire to real deleteAdminUserAction (Phase 3.2.3)
+            setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+          }
           setDeleteTarget(null);
         }}
         onCancel={() => setDeleteTarget(null)}

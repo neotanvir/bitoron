@@ -1,40 +1,529 @@
 "use server";
 
-import { catalogService } from "@/lib/services/catalogService";
-import { AuditLogService } from "@/lib/services/AuditLogService";
+import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
-import type { ProductStatus } from "@/lib/database";
+import { AuditLogService } from "@/lib/services/AuditLogService";
 import { revalidatePath } from "next/cache";
+import { Prisma, type ProductStatus } from "@prisma/client";
+
+export interface AdminProductListItem {
+  id: string;
+  name: string;
+  slug: string;
+  sku: string;
+  categoryId: string;
+  categoryName: string;
+  brandId: string | null;
+  brandName: string | null;
+  price: number;
+  minSellingPrice: number;
+  basePrice: number;
+  cost: number;
+  compareAtPrice: number | null;
+  stockQuantity: number;
+  status: ProductStatus;
+  imageUrl: string | null;
+  ratingAverage: number;
+  createdAt: string;
+}
+
+export interface CreateAdminProductInput {
+  name: string;
+  slug?: string;
+  sku?: string;
+  categoryId: string;
+  brandId?: string | null;
+  description?: string;
+  price: number;
+  minSellingPrice?: number;
+  basePrice?: number;
+  cost?: number;
+  compareAtPrice?: number | null;
+  stockQuantity?: number;
+  status?: ProductStatus;
+  images?: string[];
+}
+
+export interface UpdateAdminProductInput {
+  id: string;
+  name?: string;
+  slug?: string;
+  sku?: string;
+  categoryId?: string;
+  brandId?: string | null;
+  description?: string | null;
+  price?: number;
+  minSellingPrice?: number;
+  basePrice?: number;
+  cost?: number;
+  compareAtPrice?: number | null;
+  stockQuantity?: number;
+  status?: ProductStatus;
+  images?: string[];
+}
+
+/** Helper to generate a URL-safe slug from product name */
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Error handler for Prisma known request errors */
+function handleActionError(error: unknown, fallbackMessage: string): { success: false; error: string } {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") {
+      const target = error.meta?.target;
+      const targetStr = Array.isArray(target) ? target.join(",") : String(target || "");
+      if (targetStr.includes("slug")) {
+        return { success: false, error: "A product with this URL slug already exists." };
+      }
+      if (targetStr.includes("sku")) {
+        return { success: false, error: "A product variant with this SKU already exists." };
+      }
+      return { success: false, error: "A product with these unique details already exists." };
+    }
+  }
+  const message = error instanceof Error ? error.message : fallbackMessage;
+  return { success: false, error: message };
+}
+
+/**
+ * Fetches admin products list from Prisma with optional search and filters.
+ */
+export async function getAdminProductsAction(params?: {
+  search?: string;
+  categoryId?: string;
+  brandId?: string;
+  status?: ProductStatus | "";
+}): Promise<{
+  success: boolean;
+  products: AdminProductListItem[];
+  error?: string;
+}> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const query = params?.search?.trim().toLowerCase();
+
+    const dbProducts = await prisma.product.findMany({
+      where: {
+        deletedAt: null,
+        ...(params?.status ? { status: params.status } : {}),
+        ...(params?.categoryId ? { categoryId: params.categoryId } : {}),
+        ...(params?.brandId ? { brandId: params.brandId } : {}),
+        ...(query
+          ? {
+              OR: [
+                { name: { contains: query, mode: "insensitive" } },
+                { slug: { contains: query, mode: "insensitive" } },
+                { description: { contains: query, mode: "insensitive" } },
+                { variants: { some: { sku: { contains: query, mode: "insensitive" } } } },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        category: true,
+        brand: true,
+        images: { orderBy: { position: "asc" }, take: 1 },
+        variants: {
+          include: {
+            inventory: true,
+          },
+          orderBy: { position: "asc" },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const products: AdminProductListItem[] = dbProducts.map((p) => {
+      const primaryVariant = p.variants[0];
+      const stockQuantity = p.variants.reduce(
+        (sum, v) => sum + (v.inventory?.quantity ?? 0),
+        0
+      );
+
+      return {
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        sku: primaryVariant?.sku || p.slug.toUpperCase(),
+        categoryId: p.categoryId,
+        categoryName: p.category.name,
+        brandId: p.brandId,
+        brandName: p.brand?.name ?? null,
+        price: Number(p.price),
+        minSellingPrice: Number(p.minSellingPrice),
+        basePrice: Number(p.basePrice),
+        cost: Number(p.cost),
+        compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+        stockQuantity,
+        status: p.status,
+        imageUrl: p.images[0]?.url ?? null,
+        ratingAverage: p.ratingAverage,
+        createdAt: p.createdAt.toISOString(),
+      };
+    });
+
+    return { success: true, products };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch admin products.";
+    return { success: false, products: [], error: message };
+  }
+}
+
+/**
+ * Creates a new Product + Variant + Stock entry in Prisma.
+ * Strictly enforces pricing invariant: price >= minSellingPrice >= basePrice (cost).
+ */
+export async function createAdminProductAction(
+  input: CreateAdminProductInput
+): Promise<{ success: boolean; productId?: string; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (!input.name || !input.categoryId || input.price === undefined) {
+      return { success: false, error: "Product name, category, and price are required." };
+    }
+
+    const costVal = input.cost ?? input.basePrice ?? 0;
+    const basePriceVal = input.basePrice ?? costVal;
+    const minSellingVal = input.minSellingPrice ?? input.price;
+    const priceVal = input.price;
+
+    // Enforce pricing invariant: price >= minSellingPrice >= basePrice
+    if (minSellingVal < basePriceVal) {
+      return {
+        success: false,
+        error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
+      };
+    }
+    if (priceVal < minSellingVal) {
+      return {
+        success: false,
+        error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
+      };
+    }
+
+    const slug = input.slug?.trim() ? slugify(input.slug) : slugify(input.name);
+    const sku = input.sku?.trim().toUpperCase() || `${slug.toUpperCase()}-DEF`;
+
+    const productId = await prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          name: input.name.trim(),
+          slug,
+          categoryId: input.categoryId,
+          brandId: input.brandId || null,
+          description: input.description?.trim() || null,
+          price: priceVal,
+          minSellingPrice: minSellingVal,
+          basePrice: basePriceVal,
+          cost: costVal,
+          compareAtPrice: input.compareAtPrice || null,
+          status: input.status || "ACTIVE",
+          publishedAt: new Date(),
+          createdBy: admin.id,
+        },
+      });
+
+      // Create primary variant
+      const variant = await tx.productVariant.create({
+        data: {
+          productId: product.id,
+          sku,
+          name: "Default",
+          attributes: {},
+          price: priceVal,
+          cost: costVal,
+        },
+      });
+
+      // Create stock entry
+      await tx.inventory.create({
+        data: {
+          variantId: variant.id,
+          quantity: input.stockQuantity ?? 10,
+          reserved: 0,
+        },
+      });
+
+      // Create images if provided
+      if (input.images && input.images.length > 0) {
+        await tx.productImage.createMany({
+          data: input.images.map((url, idx) => ({
+            productId: product.id,
+            url,
+            position: idx,
+          })),
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "PRODUCT_CREATED",
+          entityType: "Product",
+          entityId: product.id,
+          details: { remarks: product.name },
+        },
+      });
+
+      return product.id;
+    });
+
+    revalidatePath("/admin/products");
+    revalidatePath("/products");
+    return { success: true, productId };
+  } catch (error) {
+    return handleActionError(error, "Failed to create product.");
+  }
+}
+
+/**
+ * Updates an existing Product & Variant in Prisma.
+ * Strictly enforces pricing invariant: price >= minSellingPrice >= basePrice (cost).
+ */
+export async function updateAdminProductAction(
+  input: UpdateAdminProductInput
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const existing = await prisma.product.findUnique({
+      where: { id: input.id },
+      include: { variants: true },
+    });
+
+    if (!existing) {
+      return { success: false, error: "Product not found." };
+    }
+
+    const costVal = input.cost !== undefined ? input.cost : Number(existing.cost);
+    const basePriceVal = input.basePrice !== undefined ? input.basePrice : Number(existing.basePrice);
+    const minSellingVal = input.minSellingPrice !== undefined ? input.minSellingPrice : Number(existing.minSellingPrice);
+    const priceVal = input.price !== undefined ? input.price : Number(existing.price);
+
+    if (minSellingVal < basePriceVal) {
+      return {
+        success: false,
+        error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
+      };
+    }
+    if (priceVal < minSellingVal) {
+      return {
+        success: false,
+        error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
+      };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const updatedSlug = input.slug?.trim() ? slugify(input.slug) : undefined;
+
+      await tx.product.update({
+        where: { id: input.id },
+        data: {
+          name: input.name !== undefined ? input.name.trim() : existing.name,
+          slug: updatedSlug,
+          categoryId: input.categoryId !== undefined ? input.categoryId : existing.categoryId,
+          brandId: input.brandId !== undefined ? input.brandId : existing.brandId,
+          description: input.description !== undefined ? input.description : existing.description,
+          price: priceVal,
+          minSellingPrice: minSellingVal,
+          basePrice: basePriceVal,
+          cost: costVal,
+          compareAtPrice: input.compareAtPrice !== undefined ? input.compareAtPrice : existing.compareAtPrice,
+          status: input.status !== undefined ? input.status : existing.status,
+          updatedBy: admin.id,
+        },
+      });
+
+      const primaryVariant = existing.variants[0];
+      if (primaryVariant) {
+        if (input.sku) {
+          await tx.productVariant.update({
+            where: { id: primaryVariant.id },
+            data: { sku: input.sku.trim().toUpperCase() },
+          });
+        }
+
+        if (input.stockQuantity !== undefined) {
+          await tx.inventory.upsert({
+            where: { variantId: primaryVariant.id },
+            create: {
+              variantId: primaryVariant.id,
+              quantity: input.stockQuantity,
+            },
+            update: {
+              quantity: input.stockQuantity,
+            },
+          });
+        }
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "PRODUCT_UPDATED",
+          entityType: "Product",
+          entityId: input.id,
+          details: { remarks: `Updated product ${input.name || existing.name}` },
+        },
+      });
+    });
+
+    revalidatePath("/admin/products");
+    revalidatePath("/products");
+    return { success: true };
+  } catch (error) {
+    return handleActionError(error, "Failed to update product.");
+  }
+}
+
+/**
+ * Soft deletes / deactivates product.
+ */
+export async function deleteAdminProductAction(
+  productId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    await prisma.product.update({
+      where: { id: productId },
+      data: {
+        status: "ARCHIVED",
+        deletedAt: new Date(),
+        updatedBy: admin.id,
+      },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "PRODUCT_DELETED",
+      targetType: "Product",
+      targetId: productId,
+    });
+
+    revalidatePath("/admin/products");
+    revalidatePath("/products");
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to delete product.";
+    return { success: false, error: message };
+  }
+}
+
+// Category Actions
+export async function getAdminCategoriesAction() {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const categories = await prisma.category.findMany({
+      where: { deletedAt: null },
+      include: {
+        _count: { select: { products: true } },
+      },
+      orderBy: { position: "asc" },
+    });
+    return { success: true, categories };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch categories.";
+    return { success: false, categories: [], error: message };
+  }
+}
 
 export async function createCategoryAction(input: {
   name: string;
-  slug: string;
+  slug?: string;
   parentId?: string | null;
   description?: string | null;
   imageUrl?: string | null;
   position?: number;
 }) {
-  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const slug = input.slug?.trim() ? slugify(input.slug) : slugify(input.name);
 
-  const category = await catalogService.createCategory({
-    name: input.name,
-    slug: input.slug,
-    parentId: input.parentId ?? null,
-    description: input.description ?? null,
-    imageUrl: input.imageUrl ?? null,
-    position: input.position ?? 0,
-  });
+    const category = await prisma.category.create({
+      data: {
+        name: input.name.trim(),
+        slug,
+        parentId: input.parentId || null,
+        description: input.description?.trim() || null,
+        imageUrl: input.imageUrl?.trim() || null,
+        position: input.position ?? 0,
+      },
+    });
 
-  await AuditLogService.logAction({
-    actorId: admin.id,
-    action: "CATEGORY_CREATED",
-    targetType: "Category",
-    targetId: category.id,
-    remarks: category.name,
-  });
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "CATEGORY_CREATED",
+      targetType: "Category",
+      targetId: category.id,
+      remarks: category.name,
+    });
 
-  revalidatePath("/admin/categories");
-  return category;
+    revalidatePath("/admin/categories");
+    return { success: true, category };
+  } catch (error) {
+    return handleActionError(error, "Failed to create category.");
+  }
+}
+
+// Brand Actions
+export async function getAdminBrandsAction() {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const brands = await prisma.brand.findMany({
+      where: { deletedAt: null },
+      include: {
+        _count: { select: { products: true } },
+      },
+      orderBy: { name: "asc" },
+    });
+    return { success: true, brands };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch brands.";
+    return { success: false, brands: [], error: message };
+  }
+}
+
+export async function createBrandAction(input: {
+  name: string;
+  slug?: string;
+  logoUrl?: string | null;
+  description?: string | null;
+}) {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const slug = input.slug?.trim() ? slugify(input.slug) : slugify(input.name);
+
+    const brand = await prisma.brand.create({
+      data: {
+        name: input.name.trim(),
+        slug,
+        logoUrl: input.logoUrl?.trim() || null,
+        description: input.description?.trim() || null,
+      },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "BRAND_CREATED",
+      targetType: "Brand",
+      targetId: brand.id,
+      remarks: brand.name,
+    });
+
+    revalidatePath("/admin/brands");
+    return { success: true, brand };
+  } catch (error) {
+    return handleActionError(error, "Failed to create brand.");
+  }
 }
 
 export async function updateCategoryAction(
@@ -48,86 +537,117 @@ export async function updateCategoryAction(
     position?: number;
   }
 ) {
-  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const slug = input.slug?.trim() ? slugify(input.slug) : input.name ? slugify(input.name) : undefined;
 
-  const category = await catalogService.updateCategory(id, input);
-  await AuditLogService.logAction({
-    actorId: admin.id,
-    action: "CATEGORY_UPDATED",
-    targetType: "Category",
-    targetId: id,
-  });
-  revalidatePath("/admin/categories");
-  return category;
+    const category = await prisma.category.update({
+      where: { id },
+      data: {
+        name: input.name !== undefined ? input.name.trim() : undefined,
+        slug,
+        parentId: input.parentId !== undefined ? input.parentId : undefined,
+        description: input.description !== undefined ? input.description?.trim() : undefined,
+        imageUrl: input.imageUrl !== undefined ? input.imageUrl?.trim() : undefined,
+        position: input.position !== undefined ? input.position : undefined,
+      },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "CATEGORY_UPDATED",
+      targetType: "Category",
+      targetId: id,
+      remarks: category.name,
+    });
+
+    revalidatePath("/admin/categories");
+    return { success: true, category };
+  } catch (error) {
+    return handleActionError(error, "Failed to update category.");
+  }
 }
 
-export async function createBrandAction(input: {
-  name: string;
-  slug: string;
-  logoUrl?: string | null;
-  description?: string | null;
-}) {
-  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+export async function deleteCategoryAction(id: string) {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    await prisma.category.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
 
-  const brand = await catalogService.createBrand({
-    name: input.name,
-    slug: input.slug,
-    logoUrl: input.logoUrl ?? null,
-    description: input.description ?? null,
-  });
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "CATEGORY_DELETED",
+      targetType: "Category",
+      targetId: id,
+    });
 
-  await AuditLogService.logAction({
-    actorId: admin.id,
-    action: "BRAND_CREATED",
-    targetType: "Brand",
-    targetId: brand.id,
-    remarks: brand.name,
-  });
-
-  revalidatePath("/admin/brands");
-  return brand;
+    revalidatePath("/admin/categories");
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to delete category.";
+    return { success: false, error: message };
+  }
 }
 
-export async function createProductAction(input: {
-  name: string;
-  slug: string;
-  categoryId: string;
-  brandId?: string | null;
-  description?: string | null;
-  price: number;
-  minSellingPrice?: number;
-  basePrice?: number;
-  cost: number;
-  compareAtPrice?: number | null;
-  status?: ProductStatus;
-}) {
-  const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+export async function updateBrandAction(
+  id: string,
+  input: {
+    name?: string;
+    slug?: string;
+    logoUrl?: string | null;
+    description?: string | null;
+  }
+) {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const slug = input.slug?.trim() ? slugify(input.slug) : input.name ? slugify(input.name) : undefined;
 
-  const product = await catalogService.createProduct({
-    name: input.name,
-    slug: input.slug,
-    categoryId: input.categoryId,
-    brandId: input.brandId ?? null,
-    description: input.description ?? null,
-    price: input.price,
-    minSellingPrice: input.minSellingPrice ?? input.price,
-    basePrice: input.basePrice ?? input.cost,
-    cost: input.cost,
-    compareAtPrice: input.compareAtPrice ?? null,
-    status: input.status ?? "ACTIVE",
-    ratingAverage: 0,
-    ratingCount: 0,
-    publishedAt: new Date(),
-  });
+    const brand = await prisma.brand.update({
+      where: { id },
+      data: {
+        name: input.name !== undefined ? input.name.trim() : undefined,
+        slug,
+        logoUrl: input.logoUrl !== undefined ? input.logoUrl?.trim() : undefined,
+        description: input.description !== undefined ? input.description?.trim() : undefined,
+      },
+    });
 
-  await AuditLogService.logAction({
-    actorId: admin.id,
-    action: "PRODUCT_CREATED",
-    targetType: "Product",
-    targetId: product.id,
-    remarks: product.name,
-  });
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "BRAND_UPDATED",
+      targetType: "Brand",
+      targetId: id,
+      remarks: brand.name,
+    });
 
-  revalidatePath("/admin/products");
-  return product;
+    revalidatePath("/admin/brands");
+    return { success: true, brand };
+  } catch (error) {
+    return handleActionError(error, "Failed to update brand.");
+  }
+}
+
+export async function deleteBrandAction(id: string) {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    await prisma.brand.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "BRAND_DELETED",
+      targetType: "Brand",
+      targetId: id,
+    });
+
+    revalidatePath("/admin/brands");
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to delete brand.";
+    return { success: false, error: message };
+  }
 }

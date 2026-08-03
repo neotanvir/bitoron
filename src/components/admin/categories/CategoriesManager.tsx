@@ -9,8 +9,13 @@ import ActionMenu from "@/components/admin/ActionMenu";
 import Button from "@/components/ui/Button";
 import { TextField, TextareaField, SelectField } from "@/components/admin/form";
 import { slugify } from "@/lib/admin/products";
-import { useAdminService, useCategories } from "@/lib/admin/store";
-import type { AdminCategory, CategoryInput } from "@/lib/admin/store";
+import {
+  getAdminCategoriesAction,
+  createCategoryAction,
+  updateCategoryAction,
+  deleteCategoryAction,
+} from "@/app/actions/admin/catalogActions";
+import type { CategoryInput } from "@/lib/admin/store";
 
 const EMPTY: CategoryInput = {
   name: "",
@@ -20,20 +25,40 @@ const EMPTY: CategoryInput = {
   parentId: null,
 };
 
-export default function CategoriesManager() {
-  const categories = useCategories();
-  const service = useAdminService();
+export interface AdminCategoryRow {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  parentId?: string | null;
+  position?: number;
+  _count?: { products: number };
+}
 
+interface CategoriesManagerProps {
+  initialCategories?: AdminCategoryRow[];
+}
+
+export default function CategoriesManager({ initialCategories = [] }: CategoriesManagerProps) {
+  const [categories, setCategories] = useState<AdminCategoryRow[]>(initialCategories);
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<AdminCategory | null>(null);
+  const [editing, setEditing] = useState<AdminCategoryRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<CategoryInput>(EMPTY);
-  const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; slug?: string; global?: string }>({});
   const [slugTouched, setSlugTouched] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCategoryRow | null>(null);
+
+  const refreshCategories = async () => {
+    const res = await getAdminCategoriesAction();
+    if (res.success) {
+      setCategories(res.categories);
+    }
+  };
 
   const sorted = useMemo(
-    () => [...categories].sort((a, b) => a.position - b.position),
+    () => [...categories].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
     [categories],
   );
 
@@ -53,13 +78,13 @@ export default function CategoriesManager() {
     setEditing(null);
   }
 
-  function openEdit(category: AdminCategory) {
+  function openEdit(category: AdminCategoryRow) {
     setDraft({
       name: category.name,
       slug: category.slug,
-      description: category.description,
-      imageUrl: category.imageUrl,
-      parentId: category.parentId,
+      description: category.description || "",
+      imageUrl: category.imageUrl || "",
+      parentId: category.parentId || null,
     });
     setErrors({});
     setSlugTouched(true);
@@ -80,32 +105,46 @@ export default function CategoriesManager() {
     patch(slugTouched ? { name } : { name, slug: slugify(name) });
   }
 
-  function save() {
+  async function save() {
     const nextErrors: typeof errors = {};
     if (!draft.name.trim()) nextErrors.name = "Name is required";
     if (!draft.slug.trim()) nextErrors.slug = "Slug is required";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    if (editing) service.categories.update(editing.id, draft);
-    else service.categories.create(draft);
+    if (editing) {
+      const res = await updateCategoryAction(editing.id, draft);
+      if (!res.success) {
+        setErrors({ global: "error" in res ? res.error : "Failed to update category" });
+        return;
+      }
+    } else {
+      const res = await createCategoryAction(draft);
+      if (!res.success) {
+        setErrors({ global: "error" in res ? res.error : "Failed to create category" });
+        return;
+      }
+    }
+    await refreshCategories();
     closeModal();
   }
 
-  function move(category: AdminCategory, direction: "up" | "down") {
+  async function move(category: AdminCategoryRow, direction: "up" | "down") {
     const index = sorted.findIndex((c) => c.id === category.id);
     const target = direction === "up" ? index - 1 : index + 1;
     if (target < 0 || target >= sorted.length) return;
-    const reordered = [...sorted];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-    service.categories.reorder(reordered.map((c) => c.id));
+    const targetCategory = sorted[target];
+
+    await updateCategoryAction(category.id, { position: targetCategory.position ?? target });
+    await updateCategoryAction(targetCategory.id, { position: category.position ?? index });
+    await refreshCategories();
   }
 
   const parentOptions = (editing ? categories.filter((c) => c.id !== editing.id) : categories).map(
     (c) => ({ value: c.id, label: c.name }),
   );
 
-  const columns: Column<AdminCategory>[] = [
+  const columns: Column<AdminCategoryRow>[] = [
     {
       header: "Name",
       cell: (category) => (
@@ -258,8 +297,11 @@ export default function CategoriesManager() {
         description="Products in this category won't be deleted, but they'll lose their category."
         confirmLabel="Delete"
         danger
-        onConfirm={() => {
-          if (deleteTarget) service.categories.remove(deleteTarget.id);
+        onConfirm={async () => {
+          if (deleteTarget) {
+            await deleteCategoryAction(deleteTarget.id);
+            await refreshCategories();
+          }
           setDeleteTarget(null);
         }}
         onCancel={() => setDeleteTarget(null)}

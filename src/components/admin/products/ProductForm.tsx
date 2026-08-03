@@ -399,20 +399,30 @@ export default function ProductForm({
       )}
 
       {/* Pricing & Stock */}
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-4">
         <TextField
-          label="Cost Price (৳)"
+          label="Cost Price / Base (৳)"
           type="number"
           min={0}
           value={values.costPrice}
           onChange={(costPrice) => patch({ costPrice })}
+          hint="Supplier/internal cost."
         />
         <TextField
-          label="Selling Price (৳)"
+          label="Min. Selling Price / MSP (৳)"
+          type="number"
+          min={0}
+          value={values.minSellingPrice}
+          onChange={(minSellingPrice) => patch({ minSellingPrice })}
+          hint="Reseller floor price."
+        />
+        <TextField
+          label="Customer Selling Price (৳)"
           type="number"
           min={0}
           value={values.sellingPrice}
           onChange={(sellingPrice) => patch({ sellingPrice })}
+          hint="Suggested retail price."
         />
         <TextField
           label="Compare-at Price (৳)"

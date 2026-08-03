@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 
 export interface WalletProjection {
   totalBalance: number;
@@ -11,9 +12,13 @@ export interface WalletProjection {
 export class WalletProjectionService {
   /**
    * Reconstructs wallet balance projection purely from immutable ledger entries.
+   * Can accept a Prisma transaction client for execution inside atomic boundaries.
    */
-  public async getProjectedBalance(userId: string): Promise<WalletProjection> {
-    const wallet = await prisma.wallet.findUnique({
+  public async getProjectedBalance(
+    userId: string,
+    dbClient: Prisma.TransactionClient | typeof prisma = prisma,
+  ): Promise<WalletProjection> {
+    const wallet = await dbClient.wallet.findUnique({
       where: { userId },
       include: {
         transactions: true,

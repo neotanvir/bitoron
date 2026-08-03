@@ -1,68 +1,106 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/products/ProductForm";
-import { productToFormValues } from "@/lib/admin/products";
 import {
-  useAdminHydrated,
-  useAdminService,
-  useBrandOptions,
-  useCategoryOptions,
-  useProduct,
-} from "@/lib/admin/store";
+  updateAdminProductAction,
+  type AdminProductListItem,
+} from "@/app/actions/admin/catalogActions";
+import type { ProductFormValues } from "@/lib/admin/products";
+import type { ProductStatus } from "@prisma/client";
 
-export default function EditProductClient({ id }: { id: string }) {
+interface EditProductClientProps {
+  product: AdminProductListItem;
+  categories: Array<{ id: string; name: string }>;
+  brands: Array<{ id: string; name: string }>;
+}
+
+export default function EditProductClient({ product, categories, brands }: EditProductClientProps) {
   const router = useRouter();
-  const product = useProduct(id);
-  const hydrated = useAdminHydrated();
-  const service = useAdminService();
-  const brands = useBrandOptions();
-  const categories = useCategoryOptions();
+  const [error, setError] = useState<string | null>(null);
 
-  if (!product) {
-    if (!hydrated) {
-      return (
-        <div className="flex items-center gap-2 py-16 text-ink-400">
-          <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-          <span>Loading product…</span>
-        </div>
-      );
-    }
-    return (
-      <div className="flex flex-col gap-4 py-10">
-        <p className="text-sm text-ink-600">This product could not be found.</p>
-        <Link href="/admin/products" className="text-sm font-semibold text-primary-600">
-          Back to Products
-        </Link>
-      </div>
-    );
-  }
+  const initialValues: ProductFormValues = {
+    name: product.name,
+    slug: product.slug,
+    sku: product.sku,
+    barcode: "",
+    brandId: product.brandId ?? "",
+    categoryId: product.categoryId,
+    productType: "SIMPLE",
+    attributes: [],
+    variants: [],
+    costPrice: String(product.cost),
+    minSellingPrice: String(product.minSellingPrice),
+    sellingPrice: String(product.price),
+    compareAtPrice: product.compareAtPrice ? String(product.compareAtPrice) : "",
+    status: product.status as ProductStatus,
+    stock: String(product.stockQuantity),
+    reservedStock: "0",
+    reorderLevel: "5",
+    weight: "",
+    length: "",
+    width: "",
+    height: "",
+    tags: "",
+    description: "",
+    images: product.imageUrl ? [{ id: "img_1", url: product.imageUrl, name: "Product Image" }] : [],
+    seoTitle: "",
+    seoDescription: "",
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <Link
-        href={`/admin/products/${id}`}
+        href="/admin/products"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 hover:text-primary-600"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Back to Product
+        Back to Products
       </Link>
 
       <AdminPageHeader title={`Edit “${product.name}”`} description={`/${product.slug}`} />
 
+      {error ? (
+        <div className="rounded-xl bg-danger-50 p-4 text-sm font-medium text-danger-700" role="alert">
+          {error}
+        </div>
+      ) : null}
+
       <div className="rounded-2xl border border-gray-100 bg-white p-6">
         <ProductForm
-          initialValues={productToFormValues(product)}
+          initialValues={initialValues}
           brands={brands}
           categories={categories}
           submitLabel="Save Changes"
-          cancelHref={`/admin/products/${id}`}
-          onSubmit={(input) => {
-            service.products.update(id, input);
-            router.push(`/admin/products/${id}`);
+          cancelHref="/admin/products"
+          onSubmit={async (input) => {
+            setError(null);
+            const res = await updateAdminProductAction({
+              id: product.id,
+              name: input.name,
+              slug: input.slug,
+              sku: input.sku,
+              categoryId: input.categoryId,
+              brandId: input.brandId,
+              description: input.description,
+              price: input.price,
+              minSellingPrice: input.minSellingPrice ?? input.price,
+              basePrice: input.cost,
+              cost: input.cost,
+              compareAtPrice: input.compareAtPrice,
+              stockQuantity: input.stock,
+              status: input.status as ProductStatus,
+            });
+
+            if (!res.success) {
+              setError(res.error || "Failed to update product.");
+              return;
+            }
+            router.push("/admin/products");
           }}
         />
       </div>

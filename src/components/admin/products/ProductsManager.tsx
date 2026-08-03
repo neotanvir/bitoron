@@ -6,28 +6,27 @@ import ProductToolbar from "@/components/admin/products/ProductToolbar";
 import ProductTable from "@/components/admin/products/ProductTable";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import {
-  useAdminService,
-  useBrands,
-  useCategories,
-  useProducts,
-} from "@/lib/admin/store";
-import { availableQuantity, stockStatus } from "@/lib/admin";
+  getAdminProductsAction,
+  deleteAdminProductAction,
+  type AdminProductListItem,
+} from "@/app/actions/admin/catalogActions";
 import type { ProductListItem } from "@/lib/admin/products";
-import type { ProductStatus } from "@/lib/database";
+import type { ProductStatus } from "@prisma/client";
 
 const PAGE_SIZE = 8;
 
-/**
- * Client-side product list backed by the admin store: search, filter,
- * paginate, bulk status/delete, and single delete — all persisted through the
- * store service.
- */
-export default function ProductsManager() {
-  const products = useProducts();
-  const categories = useCategories();
-  const brands = useBrands();
-  const service = useAdminService();
+interface ProductsManagerProps {
+  initialProducts?: AdminProductListItem[];
+  categories?: Array<{ id: string; name: string }>;
+  brands?: Array<{ id: string; name: string }>;
+}
 
+export default function ProductsManager({
+  initialProducts = [],
+  categories = [],
+  brands = [],
+}: ProductsManagerProps) {
+  const [products, setProducts] = useState<AdminProductListItem[]>(initialProducts);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -37,46 +36,44 @@ export default function ProductsManager() {
   const [deleteTarget, setDeleteTarget] = useState<ProductListItem | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
-  const categoryName = useMemo(
-    () => new Map(categories.map((c) => [c.id, c.name])),
-    [categories],
-  );
-  const brandName = useMemo(() => new Map(brands.map((b) => [b.id, b.name])), [brands]);
+  const refreshProducts = async () => {
+    const res = await getAdminProductsAction({
+      search,
+      categoryId: categoryFilter || undefined,
+      brandId: brandFilter || undefined,
+      status: (statusFilter as ProductStatus) || undefined,
+    });
+    if (res.success) {
+      setProducts(res.products);
+    }
+  };
 
   const rows = useMemo<ProductListItem[]>(() => {
-    const query = search.trim().toLowerCase();
-    return products
-      .filter((product) => {
-        if (statusFilter && product.status !== statusFilter) return false;
-        if (categoryFilter && product.categoryId !== categoryFilter) return false;
-        if (brandFilter && product.brandId !== brandFilter) return false;
-        if (query) {
-          const haystack = `${product.name} ${product.sku}`.toLowerCase();
-          if (!haystack.includes(query)) return false;
-        }
-        return true;
-      })
-      .map((product) => ({
+    return products.map((product) => {
+      const stock = product.stockQuantity;
+      const stockStatusVal = stock <= 0 ? "OUT_OF_STOCK" : stock <= 5 ? "LOW_STOCK" : "IN_STOCK";
+      return {
         id: product.id,
         name: product.name,
         slug: product.slug,
-        imageUrl: product.images[0]?.url ?? null,
-        brandName: product.brandId ? (brandName.get(product.brandId) ?? null) : null,
-        categoryName: categoryName.get(product.categoryId) ?? "—",
-        status: product.status,
+        imageUrl: product.imageUrl,
+        brandName: product.brandName,
+        categoryName: product.categoryName,
+        status: product.status as ProductStatus,
         price: product.price,
         cost: product.cost,
         profit: product.price - product.cost,
-        sku: product.sku || null,
-        stock: product.stock,
-        reservedStock: product.reservedStock ?? 0,
-        reorderLevel: product.reorderLevel,
-        available: availableQuantity(product),
-        stockStatus: stockStatus(product),
+        sku: product.sku,
+        stock,
+        reservedStock: 0,
+        reorderLevel: 5,
+        available: stock,
+        stockStatus: stockStatusVal as never,
         ratingAverage: product.ratingAverage,
-        ratingCount: product.ratingCount,
-      }));
-  }, [products, search, statusFilter, categoryFilter, brandFilter, brandName, categoryName]);
+        ratingCount: 0,
+      };
+    });
+  }, [products]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -103,20 +100,30 @@ export default function ProductsManager() {
     });
   }
 
-  function bulkStatus(status: ProductStatus) {
-    service.products.setStatus([...selectedIds], status);
+  async function bulkStatus(status: ProductStatus) {
+    const { updateAdminProductAction } = await import("@/app/actions/admin/catalogActions");
+    for (const id of selectedIds) {
+      await updateAdminProductAction({ id, status });
+    }
     setSelectedIds(new Set());
+    await refreshProducts();
   }
 
-  function confirmDelete() {
-    if (deleteTarget) service.products.remove([deleteTarget.id]);
+  async function confirmDelete() {
+    if (deleteTarget) {
+      await deleteAdminProductAction(deleteTarget.id);
+      await refreshProducts();
+    }
     setDeleteTarget(null);
   }
 
-  function confirmBulkDelete() {
-    service.products.remove([...selectedIds]);
+  async function confirmBulkDelete() {
+    for (const id of selectedIds) {
+      await deleteAdminProductAction(id);
+    }
     setSelectedIds(new Set());
     setBulkDeleteOpen(false);
+    await refreshProducts();
   }
 
   return (

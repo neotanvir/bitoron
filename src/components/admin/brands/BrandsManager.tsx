@@ -9,31 +9,45 @@ import ActionMenu from "@/components/admin/ActionMenu";
 import Button from "@/components/ui/Button";
 import { TextField, TextareaField } from "@/components/admin/form";
 import { slugify } from "@/lib/admin/products";
-import { useAdminService, useBrands, useProducts } from "@/lib/admin/store";
-import type { AdminBrand, BrandInput } from "@/lib/admin/store";
+import {
+  getAdminBrandsAction,
+  createBrandAction,
+  updateBrandAction,
+  deleteBrandAction,
+} from "@/app/actions/admin/catalogActions";
+import type { BrandInput } from "@/lib/admin/store";
 
 const EMPTY: BrandInput = { name: "", slug: "", description: "", logoUrl: null };
 
-export default function BrandsManager() {
-  const brands = useBrands();
-  const products = useProducts();
-  const service = useAdminService();
+export interface AdminBrandRow {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  logoUrl?: string | null;
+  _count?: { products: number };
+}
 
+interface BrandsManagerProps {
+  initialBrands?: AdminBrandRow[];
+}
+
+export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps) {
+  const [brands, setBrands] = useState<AdminBrandRow[]>(initialBrands);
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<AdminBrand | null>(null);
+  const [editing, setEditing] = useState<AdminBrandRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<BrandInput>(EMPTY);
-  const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; slug?: string; global?: string }>({});
   const [slugTouched, setSlugTouched] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<AdminBrand | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminBrandRow | null>(null);
 
-  const productCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const product of products) {
-      if (product.brandId) counts.set(product.brandId, (counts.get(product.brandId) ?? 0) + 1);
+  const refreshBrands = async () => {
+    const res = await getAdminBrandsAction();
+    if (res.success) {
+      setBrands(res.brands);
     }
-    return counts;
-  }, [products]);
+  };
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -52,12 +66,12 @@ export default function BrandsManager() {
     setEditing(null);
   }
 
-  function openEdit(brand: AdminBrand) {
+  function openEdit(brand: AdminBrandRow) {
     setDraft({
       name: brand.name,
       slug: brand.slug,
-      description: brand.description,
-      logoUrl: brand.logoUrl,
+      description: brand.description || "",
+      logoUrl: brand.logoUrl || null,
     });
     setErrors({});
     setSlugTouched(true);
@@ -78,19 +92,31 @@ export default function BrandsManager() {
     patch(slugTouched ? { name } : { name, slug: slugify(name) });
   }
 
-  function save() {
+  async function save() {
     const nextErrors: typeof errors = {};
     if (!draft.name.trim()) nextErrors.name = "Name is required";
     if (!draft.slug.trim()) nextErrors.slug = "Slug is required";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    if (editing) service.brands.update(editing.id, draft);
-    else service.brands.create(draft);
+    if (editing) {
+      const res = await updateBrandAction(editing.id, draft);
+      if (!res.success) {
+        setErrors({ global: "error" in res ? res.error : "Failed to update brand" });
+        return;
+      }
+    } else {
+      const res = await createBrandAction(draft);
+      if (!res.success) {
+        setErrors({ global: "error" in res ? res.error : "Failed to create brand" });
+        return;
+      }
+    }
+    await refreshBrands();
     closeModal();
   }
 
-  const columns: Column<AdminBrand>[] = [
+  const columns: Column<AdminBrandRow>[] = [
     {
       header: "Name",
       cell: (brand) => (
@@ -112,7 +138,7 @@ export default function BrandsManager() {
       header: "Products",
       align: "right",
       hideOnMobile: true,
-      cell: (brand) => productCount.get(brand.id) ?? 0,
+      cell: (brand) => brand._count?.products ?? 0,
     },
     {
       header: "",
@@ -212,8 +238,11 @@ export default function BrandsManager() {
         description="Products from this brand won't be deleted, but they'll lose their brand."
         confirmLabel="Delete"
         danger
-        onConfirm={() => {
-          if (deleteTarget) service.brands.remove(deleteTarget.id);
+        onConfirm={async () => {
+          if (deleteTarget) {
+            await deleteBrandAction(deleteTarget.id);
+            await refreshBrands();
+          }
           setDeleteTarget(null);
         }}
         onCancel={() => setDeleteTarget(null)}

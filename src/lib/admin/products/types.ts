@@ -72,6 +72,7 @@ export interface ProductFormValues {
   attributes: ProductAttribute[];
   variants: ProductVariant[];
   costPrice: string;
+  minSellingPrice: string;
   sellingPrice: string;
   compareAtPrice: string;
   status: ProductStatus;
@@ -100,6 +101,7 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   attributes: [],
   variants: [],
   costPrice: "",
+  minSellingPrice: "",
   sellingPrice: "",
   compareAtPrice: "",
   status: "DRAFT",

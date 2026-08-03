@@ -9,7 +9,7 @@ import { clearState } from "./persistence";
 import {
   createBrandAction,
   createCategoryAction,
-  createProductAction,
+  createAdminProductAction,
   updateCategoryAction,
 } from "@/app/actions/admin/catalogActions";
 import { updateOrderStatusAction } from "@/app/actions/admin/orderActions";
@@ -149,7 +149,7 @@ export function useAdminService(): AdminService {
           };
           dispatch({ type: "PRODUCT_CREATE", product });
           // Call Server Action asynchronously to persist to PostgreSQL
-          createProductAction({
+          createAdminProductAction({
             name: input.name,
             slug: input.slug,
             categoryId: input.categoryId,
@@ -158,7 +158,7 @@ export function useAdminService(): AdminService {
             price: input.price,
             cost: input.cost,
             compareAtPrice: input.compareAtPrice,
-          }).catch((err) => console.error("[ServerAction] product create error:", err));
+          }).catch((err: unknown) => console.error("[ServerAction] product create error:", err));
 
           notify(`Product “${product.name}” created`);
           return product;

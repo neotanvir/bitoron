@@ -66,6 +66,7 @@ export interface AdminProduct {
   attributes?: ProductAttribute[];
   variants?: ProductVariant[];
   cost: number;
+  minSellingPrice?: number;
   price: number;
   compareAtPrice: number | null;
   /** On-hand units. */
@@ -563,6 +564,7 @@ export interface ProductInput {
   attributes?: ProductAttribute[];
   variants?: ProductVariant[];
   cost: number;
+  minSellingPrice?: number;
   price: number;
   compareAtPrice: number | null;
   stock: number;

@@ -5,27 +5,35 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DataTable from "@/components/admin/DataTable";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { useResellers, useWalletTransactions } from "@/lib/admin/store/hooks";
+import type {
+  AdminWalletRow,
+  AdminWalletTransactionRow,
+} from "@/app/actions/admin/financeActions";
 
-export default function WalletsManager() {
-  const resellers = useResellers();
-  const walletTransactions = useWalletTransactions();
+interface WalletsManagerProps {
+  initialWallets?: AdminWalletRow[];
+  initialTransactions?: AdminWalletTransactionRow[];
+}
 
+export default function WalletsManager({
+  initialWallets = [],
+  initialTransactions = [],
+}: WalletsManagerProps) {
   const [activeTab, setActiveTab] = useState<"WALLETS" | "LEDGER">("WALLETS");
 
-  const totalWalletBalances = useMemo(
-    () => resellers.reduce((sum, r) => sum + (r.walletBalance || 0), 0),
-    [resellers],
+  const totalAvailableBalance = useMemo(
+    () => initialWallets.reduce((sum, w) => sum + (w.availableBalance || 0), 0),
+    [initialWallets],
   );
 
-  const totalPendingBalances = useMemo(
-    () => resellers.reduce((sum, r) => sum + (r.pendingBalance || 0), 0),
-    [resellers],
+  const totalHeldBalance = useMemo(
+    () => initialWallets.reduce((sum, w) => sum + (w.heldBalance || 0), 0),
+    [initialWallets],
   );
 
-  const totalLifetimeEarnings = useMemo(
-    () => resellers.reduce((sum, r) => sum + (r.totalEarnings || 0), 0),
-    [resellers],
+  const totalLifetimeWithdrawn = useMemo(
+    () => initialWallets.reduce((sum, w) => sum + (w.totalWithdrawn || 0), 0),
+    [initialWallets],
   );
 
   return (
@@ -39,18 +47,18 @@ export default function WalletsManager() {
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Available Balance</p>
-          <p className="mt-1 text-2xl font-extrabold text-ink-900">{formatTaka(totalWalletBalances)}</p>
+          <p className="mt-1 text-2xl font-extrabold text-ink-900">{formatTaka(totalAvailableBalance)}</p>
           <p className="mt-1 text-xs text-ink-500">Withdrawable across all active resellers</p>
         </div>
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Pending Balance</p>
-          <p className="mt-1 text-2xl font-extrabold text-accent-500">{formatTaka(totalPendingBalances)}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Held Balance</p>
+          <p className="mt-1 text-2xl font-extrabold text-accent-500">{formatTaka(totalHeldBalance)}</p>
           <p className="mt-1 text-xs text-ink-500">Held pending order delivery settlement</p>
         </div>
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Lifetime Earnings Generated</p>
-          <p className="mt-1 text-2xl font-extrabold text-success-600">{formatTaka(totalLifetimeEarnings)}</p>
-          <p className="mt-1 text-xs text-ink-500">Total profit earned since launch</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Lifetime Withdrawn</p>
+          <p className="mt-1 text-2xl font-extrabold text-success-600">{formatTaka(totalLifetimeWithdrawn)}</p>
+          <p className="mt-1 text-xs text-ink-500">Total paid out to resellers since launch</p>
         </div>
       </div>
 
@@ -66,7 +74,7 @@ export default function WalletsManager() {
                 : "border-transparent text-ink-500 hover:text-ink-900"
             }`}
           >
-            Reseller Wallets ({resellers.length})
+            Reseller Wallets ({initialWallets.length})
           </button>
           <button
             type="button"
@@ -77,11 +85,9 @@ export default function WalletsManager() {
                 : "border-transparent text-ink-500 hover:text-ink-900"
             }`}
           >
-            Transaction Ledger ({walletTransactions.length})
+            Transaction Ledger ({initialTransactions.length})
           </button>
         </div>
-
-        {false && (<div />)}
       </div>
 
       {/* WALLETS TAB */}
@@ -90,35 +96,86 @@ export default function WalletsManager() {
           columns={[
             {
               header: "Reseller",
-              cell: (r) => (
+              cell: (w) => (
                 <div>
-                  <span className="font-semibold text-ink-900">{r.fullName}</span>
-                  <span className="block text-[11px] text-ink-400">Code: {r.resellerCode}</span>
+                  <span className="font-semibold text-ink-900">{w.resellerName}</span>
+                  <span className="block text-[11px] text-ink-400">
+                    Code: {w.resellerCode ?? "—"}
+                  </span>
                 </div>
               ),
             },
-            { header: "Available Balance", align: "right", cell: (r) => <span className="font-bold text-success-600">{formatTaka(r.walletBalance || 0)}</span> },
-            { header: "Pending Settlement", align: "right", cell: (r) => <span className="font-semibold text-accent-500">{formatTaka(r.pendingBalance || 0)}</span> },
-            { header: "Lifetime Earnings", align: "right", hideOnMobile: true, cell: (r) => formatTaka(r.totalEarnings || 0) },
-            { header: "Total Withdrawn", align: "right", hideOnMobile: true, cell: (r) => formatTaka(r.totalWithdrawn || 0) },
+            {
+              header: "Status",
+              cell: (w) => (
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-ink-600">
+                  {w.resellerStatus}
+                </span>
+              ),
+            },
+            {
+              header: "Available Balance",
+              align: "right",
+              cell: (w) => (
+                <span className="font-bold text-success-600">{formatTaka(w.availableBalance)}</span>
+              ),
+            },
+            {
+              header: "Held Balance",
+              align: "right",
+              cell: (w) => (
+                <span className="font-semibold text-accent-500">{formatTaka(w.heldBalance)}</span>
+              ),
+            },
+            {
+              header: "Total Withdrawn",
+              align: "right",
+              hideOnMobile: true,
+              cell: (w) => formatTaka(w.totalWithdrawn),
+            },
           ]}
-          rows={resellers}
-          getRowId={(r) => r.id}
+          rows={initialWallets}
+          getRowId={(w) => w.walletId}
           emptyTitle="No reseller wallets found"
         />
       )}
 
-      {/* COMMISSION RULES TAB - removed */}
+      {/* LEDGER TAB */}
       {activeTab === "LEDGER" && (
         <DataTable
           columns={[
-            { header: "Transaction ID", cell: (t) => <span className="font-mono text-xs text-ink-600">{t.id}</span> },
-            { header: "Reseller ID", cell: (t) => <span className="font-medium text-ink-900">{t.resellerId}</span> },
-            { header: "Description", cell: (t) => <span className="text-xs text-ink-800">{t.description}</span> },
-            { header: "Amount", align: "right", cell: (t) => <span className="font-bold text-ink-900">{formatTaka(t.amount)}</span> },
-            { header: "Date", align: "right", hideOnMobile: true, cell: (t) => formatDate(new Date(t.createdAt)) },
+            {
+              header: "Transaction ID",
+              cell: (t) => (
+                <span className="font-mono text-xs text-ink-600">{t.id.slice(0, 12)}…</span>
+              ),
+            },
+            {
+              header: "Reseller",
+              cell: (t) => <span className="font-medium text-ink-900">{t.resellerName}</span>,
+            },
+            { header: "Type", cell: (t) => <span className="text-xs uppercase text-ink-600">{t.type}</span> },
+            {
+              header: "Description",
+              cell: (t) => (
+                <span className="text-xs text-ink-800">{t.description ?? t.remarks ?? "—"}</span>
+              ),
+            },
+            {
+              header: "Amount",
+              align: "right",
+              cell: (t) => (
+                <span className="font-bold text-ink-900">{formatTaka(t.amount)}</span>
+              ),
+            },
+            {
+              header: "Date",
+              align: "right",
+              hideOnMobile: true,
+              cell: (t) => formatDate(new Date(t.createdAt)),
+            },
           ]}
-          rows={walletTransactions}
+          rows={initialTransactions}
           getRowId={(t) => t.id}
           emptyTitle="No transaction records found"
         />
