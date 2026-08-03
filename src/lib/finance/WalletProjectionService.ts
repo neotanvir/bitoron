@@ -36,6 +36,8 @@ export class WalletProjectionService {
 
     for (const tx of wallet.transactions) {
       const amount = Number(tx.amount);
+      const status = tx.status ?? "COMPLETED";
+
       switch (tx.type) {
         case "deposit":
         case "release":
@@ -44,7 +46,11 @@ export class WalletProjectionService {
           totalBalance += amount;
           break;
         case "hold":
-          heldBalance += amount;
+          if (status === "HELD") {
+            heldBalance += amount;
+          } else if (status === "CONSUMED") {
+            totalBalance -= amount;
+          }
           break;
         case "withdrawal":
         case "delivery_deduction":

@@ -110,6 +110,15 @@ enum WalletTransactionType {
   delivery_cost_deduction
 }
 
+enum WalletTransactionStatus {
+  HELD
+  PENDING
+  COMPLETED
+  RELEASED
+  CONSUMED
+  REVERSED
+}
+
 enum LedgerTransactionType {
   deposit
   hold
@@ -348,6 +357,8 @@ model Product {
   price          Decimal       @db.Decimal(12, 2)
   compareAtPrice Decimal?      @db.Decimal(12, 2)
   cost           Decimal       @db.Decimal(12, 2)
+  basePrice      Decimal       @default(0) @db.Decimal(12, 2)
+  minSellingPrice Decimal      @default(0) @db.Decimal(12, 2)
   ratingAverage  Float         @default(0)
   ratingCount    Int           @default(0)
   publishedAt    DateTime?
@@ -524,6 +535,9 @@ model Order {
   securityDeposit   Decimal              @default(0) @db.Decimal(12, 2)
   deliveryCost      Decimal              @default(0) @db.Decimal(12, 2)
   depositRefund     Decimal              @default(0) @db.Decimal(12, 2)
+  resellerProfit    Decimal              @default(0) @db.Decimal(12, 2)
+  handedToCourierAt DateTime?
+  courierReturnFee  Decimal              @default(0) @db.Decimal(12, 2)
   settledAt         DateTime?
   settledBy         String?
   createdBy         String?
@@ -559,6 +573,8 @@ model OrderItem {
   sku            String?
   unitPrice      Decimal  @db.Decimal(12, 2)
   unitCost       Decimal  @db.Decimal(12, 2)
+  unitProfit     Decimal  @default(0) @db.Decimal(12, 2)
+  lineProfit     Decimal  @default(0) @db.Decimal(12, 2)
   quantity       Int
   lineTotal      Decimal  @db.Decimal(12, 2)
   createdAt      DateTime @default(now())
@@ -750,6 +766,7 @@ model WalletTransaction {
   walletId      String
   orderId       String?
   type          WalletTransactionType
+  status        WalletTransactionStatus @default(COMPLETED)
   amount        Decimal               @db.Decimal(12, 2)
   balanceBefore Decimal               @default(0) @db.Decimal(12, 2)
   balanceAfter  Decimal               @db.Decimal(12, 2)

@@ -70,6 +70,9 @@ export interface Order extends Timestamps {
   securityDeposit: Money;
   deliveryCost: Money;
   depositRefund: Money;
+  resellerProfit?: Money;
+  handedToCourierAt?: Date | null;
+  courierReturnFee?: Money;
   settledAt: Date | null;
   settledBy: string | null;
   createdBy?: string | null;
@@ -133,6 +136,8 @@ export interface OrderItem extends Timestamps {
   sku: string | null;
   unitPrice: Money;
   unitCost: Money;
+  unitProfit?: Money;
+  lineProfit?: Money;
   quantity: number;
   lineTotal: Money;
 }

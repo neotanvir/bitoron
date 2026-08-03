@@ -3,14 +3,59 @@ import type { OrderQuery, OrderRepository } from "../commerce";
 import type { PaginatedResult, Pagination } from "../base";
 import { prisma } from "@/lib/prisma";
 
+export interface CreateOrderItemInput {
+  productId: string;
+  variantId?: string | null;
+  productName: string;
+  sku?: string | null;
+  unitPrice: number;
+  unitCost: number;
+  unitProfit?: number;
+  lineProfit?: number;
+  quantity: number;
+}
+
+export interface CreateOrderInput {
+  orderNumber: string;
+  idempotencyKey?: string | null;
+  userId: string;
+  resellerId?: string | null;
+  shippingAddressId: string;
+  billingAddressId?: string | null;
+  items: CreateOrderItemInput[];
+  subtotal: number;
+  discountTotal?: number;
+  shippingTotal?: number;
+  taxTotal?: number;
+  grandTotal: number;
+  securityDeposit?: number;
+  deliveryCost?: number;
+  resellerProfit?: number;
+  couponId?: string | null;
+}
+
 export class PrismaOrderRepository implements OrderRepository {
   public async findById(id: string): Promise<Order | null> {
-    const record = await prisma.order.findUnique({ where: { id } });
+    const record = await prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        timeline: { orderBy: { createdAt: "asc" } },
+        shippingAddress: true,
+      },
+    });
     return record ? this.mapOrder(record) : null;
   }
 
   public async findByOrderNumber(orderNumber: string): Promise<Order | null> {
-    const record = await prisma.order.findUnique({ where: { orderNumber } });
+    const record = await prisma.order.findUnique({
+      where: { orderNumber },
+      include: {
+        items: true,
+        timeline: { orderBy: { createdAt: "asc" } },
+        shippingAddress: true,
+      },
+    });
     return record ? this.mapOrder(record) : null;
   }
 
@@ -35,8 +80,112 @@ export class PrismaOrderRepository implements OrderRepository {
     return records.map(this.mapOrderItem);
   }
 
-  public async updateStatus(orderId: string, status: OrderStatus): Promise<Order> {
-    return this.update(orderId, { status });
+  public async createOrder(input: CreateOrderInput): Promise<Order> {
+    const {
+      orderNumber,
+      idempotencyKey,
+      userId,
+      resellerId,
+      shippingAddressId,
+      billingAddressId,
+      items,
+      subtotal,
+      discountTotal = 0,
+      shippingTotal = 0,
+      taxTotal = 0,
+      grandTotal,
+      securityDeposit = 0,
+      deliveryCost = 0,
+      resellerProfit = 0,
+      couponId,
+    } = input;
+
+    const record = await prisma.$transaction(async (tx) => {
+      return tx.order.create({
+        data: {
+          orderNumber,
+          idempotencyKey,
+          userId,
+          resellerId: resellerId ?? null,
+          shippingAddressId,
+          billingAddressId: billingAddressId ?? null,
+          subtotal,
+          discountTotal,
+          shippingTotal,
+          taxTotal,
+          grandTotal,
+          securityDeposit,
+          deliveryCost,
+          resellerProfit,
+          couponId: couponId ?? null,
+          status: "PENDING",
+          financialStatus: "HELD",
+          items: {
+            create: items.map((item) => ({
+              productId: item.productId,
+              variantId: item.variantId ?? null,
+              productName: item.productName,
+              sku: item.sku ?? null,
+              unitPrice: item.unitPrice,
+              unitCost: item.unitCost,
+              unitProfit: item.unitProfit ?? Math.max(0, item.unitPrice - item.unitCost),
+              lineProfit: item.lineProfit ?? Math.max(0, item.unitPrice - item.unitCost) * item.quantity,
+              quantity: item.quantity,
+              lineTotal: item.unitPrice * item.quantity,
+            })),
+          },
+          timeline: {
+            create: {
+              status: "PENDING",
+              financialStatus: "HELD",
+              title: "Order Placed",
+              description: `Order ${orderNumber} placed successfully`,
+              createdBy: userId,
+            },
+          },
+        },
+        include: {
+          items: true,
+          timeline: true,
+        },
+      });
+    });
+
+    return this.mapOrder(record);
+  }
+
+  public async updateStatus(
+    id: string,
+    newStatus: OrderStatus,
+    actorId?: string,
+    title?: string,
+    description?: string,
+  ): Promise<Order> {
+    const record = await prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
+          updatedBy: actorId,
+        },
+        include: { items: true },
+      });
+
+      await tx.orderTimeline.create({
+        data: {
+          orderId: id,
+          status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
+          financialStatus: updated.financialStatus,
+          title: title ?? `Status updated to ${newStatus}`,
+          description: description ?? `Order status updated to ${newStatus}`,
+          createdBy: actorId ?? null,
+        },
+      });
+
+      return updated;
+    });
+
+    return this.mapOrder(record);
   }
 
   public async findMany(params?: { pagination?: Pagination }): Promise<PaginatedResult<Order>> {
@@ -44,30 +193,23 @@ export class PrismaOrderRepository implements OrderRepository {
   }
 
   public async create(input: Order): Promise<Order> {
-    const record = await prisma.order.create({
-      data: {
-        id: input.id,
-        orderNumber: input.orderNumber,
-        userId: input.userId,
-        resellerId: input.resellerId,
-        status: input.status as unknown as import("@prisma/client").$Enums.OrderStatus,
-        financialStatus: input.financialStatus as unknown as import("@prisma/client").$Enums.OrderFinancialStatus,
-        currency: input.currency,
-        subtotal: input.subtotal,
-        discountTotal: input.discountTotal,
-        shippingTotal: input.shippingTotal,
-        taxTotal: input.taxTotal,
-        grandTotal: input.grandTotal,
-        couponId: input.couponId,
-        shippingAddressId: input.shippingAddressId,
-        billingAddressId: input.billingAddressId,
-        placedAt: input.placedAt,
-        securityDeposit: input.securityDeposit,
-        deliveryCost: input.deliveryCost,
-        depositRefund: input.depositRefund,
-      },
+    return this.createOrder({
+      orderNumber: input.orderNumber,
+      userId: input.userId,
+      resellerId: input.resellerId,
+      shippingAddressId: input.shippingAddressId,
+      billingAddressId: input.billingAddressId,
+      subtotal: input.subtotal,
+      discountTotal: input.discountTotal,
+      shippingTotal: input.shippingTotal,
+      taxTotal: input.taxTotal,
+      grandTotal: input.grandTotal,
+      securityDeposit: input.securityDeposit,
+      deliveryCost: input.deliveryCost,
+      resellerProfit: input.resellerProfit,
+      couponId: input.couponId,
+      items: [],
     });
-    return this.mapOrder(record);
   }
 
   public async update(id: string, input: Partial<Order>): Promise<Order> {
@@ -80,6 +222,8 @@ export class PrismaOrderRepository implements OrderRepository {
         depositRefund: input.depositRefund,
         settledAt: input.settledAt,
         settledBy: input.settledBy,
+        handedToCourierAt: input.handedToCourierAt,
+        courierReturnFee: input.courierReturnFee,
       },
     });
     return this.mapOrder(record);
@@ -111,6 +255,9 @@ export class PrismaOrderRepository implements OrderRepository {
       securityDeposit: Number(r.securityDeposit || 0),
       deliveryCost: Number(r.deliveryCost || 0),
       depositRefund: Number(r.depositRefund || 0),
+      resellerProfit: Number(r.resellerProfit || 0),
+      handedToCourierAt: r.handedToCourierAt ? new Date(r.handedToCourierAt as string | number | Date) : null,
+      courierReturnFee: Number(r.courierReturnFee || 0),
       settledAt: r.settledAt ? new Date(r.settledAt as string | number | Date) : null,
       settledBy: r.settledBy ? String(r.settledBy) : null,
       createdAt: new Date(r.createdAt as string | number | Date),

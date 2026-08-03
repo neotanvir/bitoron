@@ -95,6 +95,8 @@ export async function createProductAction(input: {
   brandId?: string | null;
   description?: string | null;
   price: number;
+  minSellingPrice?: number;
+  basePrice?: number;
   cost: number;
   compareAtPrice?: number | null;
   status?: ProductStatus;
@@ -108,6 +110,8 @@ export async function createProductAction(input: {
     brandId: input.brandId ?? null,
     description: input.description ?? null,
     price: input.price,
+    minSellingPrice: input.minSellingPrice ?? input.price,
+    basePrice: input.basePrice ?? input.cost,
     cost: input.cost,
     compareAtPrice: input.compareAtPrice ?? null,
     status: input.status ?? "ACTIVE",

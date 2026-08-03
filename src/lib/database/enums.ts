@@ -71,6 +71,16 @@ export const WALLET_TRANSACTION_TYPES = [
 ] as const;
 export type WalletTransactionType = (typeof WALLET_TRANSACTION_TYPES)[number];
 
+export const WALLET_TRANSACTION_STATUSES = [
+  "HELD",
+  "RELEASED",
+  "CONSUMED",
+  "COMPLETED",
+  "REVERSED",
+  "PENDING",
+] as const;
+export type WalletTransactionStatus = (typeof WALLET_TRANSACTION_STATUSES)[number];
+
 export const LEDGER_TRANSACTION_TYPES = [
   "deposit",
   "hold",

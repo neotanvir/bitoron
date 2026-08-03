@@ -61,7 +61,39 @@ export class OrderService {
       securityDeposit = result.securityDeposit;
     }
 
-    const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    // Enforce MSP Floor Check & Calculate Item Profits
+    const productIds = items.map((i) => i.productId);
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, name: true, minSellingPrice: true, basePrice: true, cost: true },
+    });
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    const itemsWithProfit = items.map((i) => {
+      const product = productMap.get(i.productId);
+      if (resellerId && product) {
+        const mspFloor = Number(product.minSellingPrice || product.cost || 0);
+        if (mspFloor > 0 && i.unitPrice < mspFloor) {
+          throw new Error(
+            `Order placement rejected: Customer selling price (BDT ${i.unitPrice}) for '${i.productName}' is below the Minimum Selling Price floor (MSP BDT ${mspFloor}).`,
+          );
+        }
+      }
+
+      const baseCost = product ? Number(product.basePrice || product.cost || i.unitCost) : i.unitCost;
+      const unitProfit = Math.max(0, i.unitPrice - baseCost);
+      const lineProfit = unitProfit * i.quantity;
+      return {
+        ...i,
+        unitCost: baseCost,
+        unitProfit,
+        lineProfit,
+      };
+    });
+
+    const subtotal = itemsWithProfit.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    const resellerProfit = itemsWithProfit.reduce((sum, item) => sum + item.lineProfit, 0);
+
     const shippingTotal = 60;
     const grandTotal = subtotal + shippingTotal;
     const now = new Date();
@@ -77,50 +109,25 @@ export class OrderService {
       shippingTotal,
       grandTotal,
       securityDeposit,
+      resellerProfit,
       couponId: couponId ?? null,
-      items: items.map((i) => ({
+      items: itemsWithProfit.map((i) => ({
         productId: i.productId,
         productName: i.productName,
         sku: i.sku ?? null,
         unitPrice: i.unitPrice,
         unitCost: i.unitCost,
+        unitProfit: i.unitProfit,
+        lineProfit: i.lineProfit,
         quantity: i.quantity,
       })),
     });
 
-    const mappedOrder: Order = {
-      id: created.id,
-      orderNumber: created.orderNumber,
-      userId: created.userId,
-      resellerId: created.resellerId,
-      status: created.status as OrderStatus,
-      financialStatus: "Held",
-      currency: created.currency,
-      subtotal: Number(created.subtotal),
-      discountTotal: Number(created.discountTotal),
-      shippingTotal: Number(created.shippingTotal),
-      taxTotal: Number(created.taxTotal),
-      grandTotal: Number(created.grandTotal),
-      couponId: created.couponId,
-      shippingAddressId: created.shippingAddressId,
-      billingAddressId: created.billingAddressId,
-      placedAt: created.placedAt,
-      securityDeposit: Number(created.securityDeposit),
-      deliveryCost: Number(created.deliveryCost),
-      depositRefund: Number(created.depositRefund),
-      settledAt: created.settledAt,
-      settledBy: created.settledBy,
-      createdBy: created.createdBy,
-      updatedBy: created.updatedBy,
-      createdAt: created.createdAt,
-      updatedAt: created.updatedAt,
-    };
-
     const mappedTimeline: OrderTimeline = {
-      id: created.timeline[0]?.id ?? `tml_${Date.now()}`,
+      id: `tml_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       orderId: created.id,
       status: "PENDING",
-      financialStatus: "Held",
+      financialStatus: "HELD",
       title: "Order Placed & Security Deposit Held",
       description: `Order ${orderNumber} placed. Held BDT ${securityDeposit} as security deposit.`,
       createdBy: userId,
@@ -135,7 +142,7 @@ export class OrderService {
       data: { orderId: created.id, orderNumber },
     });
 
-    return { order: mappedOrder, timeline: mappedTimeline };
+    return { order: created, timeline: mappedTimeline };
   }
 
   /**
@@ -161,47 +168,53 @@ export class OrderService {
       );
     }
 
-    const updated = await repository.updateStatus(
-      orderId,
-      newStatus,
-      updatedBy,
-      `Status updated to ${newStatus}`,
-      description,
-    );
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
+          updatedBy,
+          ...(newStatus === "SHIPPED" ? { handedToCourierAt: new Date() } : {}),
+        },
+      });
 
-    const mappedOrder: Order = {
-      id: updated.id,
-      orderNumber: updated.orderNumber,
-      userId: updated.userId,
-      resellerId: updated.resellerId,
-      status: updated.status as OrderStatus,
-      financialStatus: "Held",
-      currency: updated.currency,
-      subtotal: Number(updated.subtotal),
-      discountTotal: Number(updated.discountTotal),
-      shippingTotal: Number(updated.shippingTotal),
-      taxTotal: Number(updated.taxTotal),
-      grandTotal: Number(updated.grandTotal),
-      couponId: updated.couponId,
-      shippingAddressId: updated.shippingAddressId,
-      billingAddressId: updated.billingAddressId,
-      placedAt: updated.placedAt,
-      securityDeposit: Number(updated.securityDeposit),
-      deliveryCost: Number(updated.deliveryCost),
-      depositRefund: Number(updated.depositRefund),
-      settledAt: updated.settledAt,
-      settledBy: updated.settledBy,
-      createdBy: updated.createdBy,
-      updatedBy: updated.updatedBy,
-      createdAt: updated.createdAt,
-      updatedAt: updated.updatedAt,
-    };
+      await tx.orderTimeline.create({
+        data: {
+          orderId,
+          status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
+          financialStatus: order.financialStatus,
+          title: `Status updated to ${newStatus}`,
+          description: description ?? `Order status updated to ${newStatus}`,
+          createdBy: updatedBy,
+        },
+      });
+
+      if (newStatus === "SHIPPED" && existing.resellerId) {
+        WalletService.consumeHold(existing.userId, Number(existing.securityDeposit), {
+          orderId,
+          remarks: `Courier pickup confirmed. Security deposit consumed for order #${existing.orderNumber}`,
+          createdBy: updatedBy,
+          tx,
+        });
+      } else if (newStatus === "CANCELLED" && existing.resellerId && !existing.handedToCourierAt) {
+        WalletService.releaseHold(existing.userId, Number(existing.securityDeposit), {
+          orderId,
+          remarks: `Pre-pickup cancellation: Release BDT ${existing.securityDeposit} hold back to reseller balance.`,
+          createdBy: updatedBy,
+          tx,
+        });
+      }
+
+      return order;
+    });
+
+    const updated = (await repository.findById(orderId))!;
 
     const timeline: OrderTimeline = {
       id: `tml_${Date.now()}`,
       orderId,
       status: newStatus,
-      financialStatus: "Held",
+      financialStatus: updated.financialStatus as unknown as import("@/lib/database").OrderFinancialStatus,
       title: `Status updated to ${newStatus}`,
       description: description ?? `Order status updated to ${newStatus}`,
       createdBy: updatedBy,
@@ -221,7 +234,7 @@ export class OrderService {
         userId: updated.userId,
         type: "ORDER_SHIPPED",
         title: "Order Shipped",
-        body: `Your order #${updated.orderNumber} has been shipped.`,
+        body: `Your order #${updated.orderNumber} has been shipped via courier.`,
         data: { orderId: updated.id, orderNumber: updated.orderNumber },
       });
     } else if (newStatus === "DELIVERED") {
@@ -234,7 +247,7 @@ export class OrderService {
       });
     }
 
-    return { order: mappedOrder, timeline };
+    return { order: updated, timeline };
   }
 
   /**
@@ -278,34 +291,6 @@ export class OrderService {
       },
     });
 
-    const mappedOrder: Order = {
-      id: updated.id,
-      orderNumber: updated.orderNumber,
-      userId: updated.userId,
-      resellerId: updated.resellerId,
-      status: updated.status as OrderStatus,
-      financialStatus: "Settled",
-      currency: updated.currency,
-      subtotal: Number(updated.subtotal),
-      discountTotal: Number(updated.discountTotal),
-      shippingTotal: Number(updated.shippingTotal),
-      taxTotal: Number(updated.taxTotal),
-      grandTotal: Number(updated.grandTotal),
-      couponId: updated.couponId,
-      shippingAddressId: updated.shippingAddressId,
-      billingAddressId: updated.billingAddressId,
-      placedAt: updated.placedAt,
-      securityDeposit: Number(updated.securityDeposit),
-      deliveryCost: Number(updated.deliveryCost),
-      depositRefund: Number(updated.depositRefund),
-      settledAt: updated.settledAt,
-      settledBy: updated.settledBy,
-      createdBy: updated.createdBy,
-      updatedBy: updated.updatedBy,
-      createdAt: updated.createdAt,
-      updatedAt: updated.updatedAt,
-    };
-
     const settlement: SettlementRecord = {
       id: `stl_${Date.now()}`,
       orderId,
@@ -318,25 +303,7 @@ export class OrderService {
       settledBy,
     };
 
-    AuditLogService.logAction({
-      actorId: settledBy,
-      action: "ORDER_SETTLED",
-      targetType: "Order",
-      targetId: orderId,
-      remarks: `Settled order #${orderId} (Delivery Cost: BDT ${deliveryCost}, Refund: BDT ${settlement.depositRefund}, Due Incurred: BDT ${dueIncurred})`,
-    });
-
-    if (dueIncurred > 0) {
-      NotificationService.sendNotification({
-        userId: resellerUserId,
-        type: "OUTSTANDING_DUE_CREATED",
-        title: "Outstanding Due Incurred",
-        body: `Delivery cost (BDT ${deliveryCost}) exceeded security deposit (BDT ${securityDeposit}) for order #${orderId}. BDT ${dueIncurred} added to Outstanding Due.`,
-        data: { orderId, dueIncurred },
-      });
-    }
-
-    return { order: mappedOrder, settlement };
+    return { order: updated as unknown as Order, settlement };
   }
 
   public static addOrderNote(orderId: string, noteText: string, isPrivate = true, createdBy = "system"): OrderNote {
@@ -377,7 +344,23 @@ export class OrderService {
     return tracking;
   }
 
-  public static getOrderTimeline(orderId: string): OrderTimeline[] {
+  public static async getOrderTimeline(orderId: string): Promise<OrderTimeline[]> {
+    if (Boolean(process.env.DATABASE_URL)) {
+      const records = await prisma.orderTimeline.findMany({
+        where: { orderId },
+        orderBy: { createdAt: "asc" },
+      });
+      return records.map((r) => ({
+        id: r.id,
+        orderId: r.orderId,
+        status: r.status as OrderStatus,
+        financialStatus: r.financialStatus as unknown as import("@/lib/database").OrderFinancialStatus,
+        title: r.title,
+        description: r.description,
+        createdBy: r.createdBy,
+        createdAt: r.createdAt,
+      }));
+    }
     return this.timelines.filter((t) => t.orderId === orderId);
   }
 

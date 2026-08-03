@@ -176,6 +176,7 @@ export class WalletService {
         userId,
         orderId: options?.orderId,
         type: "hold",
+        status: "HELD",
         amount,
         reference: options?.reference,
         referenceId: options?.orderId ?? options?.reference,
@@ -211,62 +212,138 @@ export class WalletService {
   public static releaseHold(
     userId: string,
     amount: number,
-    options?: { orderId?: string; reference?: string; remarks?: string; createdBy?: string },
+    options: {
+      orderId: string;
+      reference?: string;
+      remarks?: string;
+      createdBy?: string;
+      tx?: import("@prisma/client").Prisma.TransactionClient;
+    },
   ): { wallet: Wallet; transaction: WalletTransaction } {
     if (amount <= 0) {
       throw new Error("Release amount must be greater than zero");
     }
 
+    if (!options.orderId) {
+      throw new Error("releaseHold requires orderId");
+    }
+
     const wallet = this.getOrCreateWallet(userId);
     if (wallet.heldBalance < amount) {
-      throw new Error(
-        `Insufficient held balance (BDT ${wallet.heldBalance}) to release BDT ${amount}`,
-      );
+      throw new Error(`Insufficient held balance (BDT ${wallet.heldBalance}) to release BDT ${amount}`);
     }
 
     const balanceBefore = wallet.availableBalance;
     const balanceAfter = balanceBefore + amount;
+    const newHeld = wallet.heldBalance - amount;
 
     const updatedWallet = financeRepository.saveWallet({
       ...wallet,
-      heldBalance: wallet.heldBalance - amount,
+      heldBalance: newHeld,
       availableBalance: balanceAfter,
       balance: balanceAfter,
-      pendingBalance: wallet.heldBalance - amount,
+      pendingBalance: newHeld,
     });
 
     if (isLiveDbConfigured()) {
-      appendOnlyRepo.appendLedgerEntry({
-        userId,
-        orderId: options?.orderId,
+      appendOnlyRepo.transitionLedgerHoldStatus(options.orderId, "RELEASED", options.tx);
+    }
+
+    // Find and update in-memory transaction status if exists
+    let transaction = financeRepository.getTransactionsByWalletId(wallet.id).find((t) => t.orderId === options.orderId);
+    if (transaction) {
+      transaction.status = "RELEASED";
+    } else {
+      transaction = financeRepository.addTransaction({
+        id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        walletId: wallet.id,
+        orderId: options.orderId,
         type: "release",
+        status: "RELEASED",
         amount,
-        reference: options?.reference,
-        referenceId: options?.orderId ?? options?.reference,
-        remarks: options?.remarks ?? "Release held balance",
-        description: options?.remarks ?? "Release held balance",
-        createdBy: options?.createdBy ?? "system",
+        balanceBefore,
+        balanceAfter,
+        reference: options.reference ?? null,
+        referenceId: options.orderId ?? options.reference ?? null,
+        remarks: options.remarks ?? "Release held balance",
+        description: options.remarks ?? "Release held balance",
+        createdBy: options.createdBy ?? "system",
+        createdAt: new Date(),
       });
     }
 
-    const transaction: WalletTransaction = {
-      id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      walletId: wallet.id,
-      orderId: options?.orderId ?? null,
-      type: "release",
-      amount,
-      balanceBefore,
-      balanceAfter,
-      reference: options?.reference ?? null,
-      referenceId: options?.orderId ?? options?.reference ?? null,
-      remarks: options?.remarks ?? "Release held balance",
-      description: options?.remarks ?? "Release held balance",
-      createdBy: options?.createdBy ?? "system",
-      createdAt: new Date(),
-    };
+    return { wallet: updatedWallet, transaction };
+  }
 
-    const savedTx = financeRepository.addTransaction(transaction);
-    return { wallet: updatedWallet, transaction: savedTx };
+  /**
+   * Consumes a held security deposit upon courier pickup (Risk Transfer Point).
+   * Transition existing hold ledger transaction to CONSUMED status without creating duplicate hold entries.
+   */
+  public static consumeHold(
+    userId: string,
+    amount: number,
+    options: {
+      orderId: string;
+      reference?: string;
+      remarks?: string;
+      createdBy?: string;
+      tx?: import("@prisma/client").Prisma.TransactionClient;
+    },
+  ): { wallet: Wallet; transaction: WalletTransaction } {
+    if (amount <= 0) {
+      throw new Error("Consume amount must be greater than zero");
+    }
+
+    if (!options.orderId) {
+      throw new Error("consumeHold requires orderId");
+    }
+
+    const wallet = this.getOrCreateWallet(userId);
+    if (wallet.heldBalance < amount) {
+      throw new Error(
+        `Security hold consume failed: Wallet held balance (BDT ${wallet.heldBalance}) is less than requested consume amount (BDT ${amount}) for order '${options.orderId}'`,
+      );
+    }
+
+    const balanceBefore = wallet.availableBalance;
+    const newHeld = wallet.heldBalance - amount;
+    const newTotal = wallet.totalBalance - amount;
+
+    const updatedWallet = financeRepository.saveWallet({
+      ...wallet,
+      heldBalance: newHeld,
+      totalBalance: newTotal,
+      pendingBalance: newHeld,
+    });
+
+    if (isLiveDbConfigured()) {
+      appendOnlyRepo.transitionLedgerHoldStatus(options.orderId, "CONSUMED", options.tx);
+    }
+
+    // Find and update in-memory transaction status if exists
+    let transaction = financeRepository.getTransactionsByWalletId(wallet.id).find((t) => t.orderId === options.orderId);
+    if (transaction) {
+      transaction.status = "CONSUMED";
+    } else {
+      transaction = financeRepository.addTransaction({
+        id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        walletId: wallet.id,
+        orderId: options.orderId,
+        type: "hold",
+        status: "CONSUMED",
+        amount,
+        balanceBefore,
+        balanceAfter: balanceBefore,
+        reference: options.reference ?? null,
+        referenceId: options.orderId ?? options.reference ?? null,
+        remarks: options.remarks ?? "Security deposit consumed upon courier pickup",
+        description: options.remarks ?? "Security deposit consumed upon courier pickup",
+        createdBy: options.createdBy ?? "system",
+        createdAt: new Date(),
+      });
+    }
+
+    return { wallet: updatedWallet, transaction };
   }
 
   /**
@@ -360,7 +437,7 @@ export class WalletService {
         securityDeposit,
         deliveryCost,
         depositRefund,
-        financialStatus: "Settled",
+        financialStatus: "SETTLED",
         settledAt: new Date(),
         settledBy: createdBy ?? "admin",
       });
@@ -613,7 +690,10 @@ export class WalletService {
       securityDeposit,
       deliveryCost: 0,
       depositRefund: 0,
-      financialStatus: "Hold",
+      resellerProfit: 0,
+      handedToCourierAt: null,
+      courierReturnFee: 0,
+      financialStatus: "HELD",
       settledAt: null,
       settledBy: null,
       createdAt: now,

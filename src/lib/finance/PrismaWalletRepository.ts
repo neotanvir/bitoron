@@ -1,11 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import type { WalletTransactionType } from "@prisma/client";
+import type { WalletTransactionType, WalletTransactionStatus } from "@prisma/client";
 
 export interface AppendLedgerEntryInput {
   userId: string;
   orderId?: string | null;
   type: WalletTransactionType;
+  status?: WalletTransactionStatus;
   amount: number;
   reference?: string | null;
   referenceId?: string | null;
@@ -23,6 +24,7 @@ export class PrismaWalletRepository {
       userId,
       orderId,
       type,
+      status = "COMPLETED",
       amount,
       reference,
       referenceId,
@@ -54,6 +56,7 @@ export class PrismaWalletRepository {
           walletId: wallet.id,
           orderId: orderId ?? null,
           type,
+          status,
           amount,
           balanceBefore,
           balanceAfter,
@@ -66,6 +69,40 @@ export class PrismaWalletRepository {
       });
 
       return entry;
+    });
+  }
+
+  /**
+   * Transition existing HELD ledger transaction to CONSUMED or RELEASED without creating duplicate hold records.
+   */
+  public async transitionLedgerHoldStatus(
+    orderId: string,
+    targetStatus: "CONSUMED" | "RELEASED",
+    tx?: import("@prisma/client").Prisma.TransactionClient
+  ) {
+    const client = tx ?? prisma;
+    const existingHold = await client.walletTransaction.findFirst({
+      where: { orderId, type: "hold" },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!existingHold) {
+      throw new Error(`Security hold transition failed: No hold ledger transaction found for order '${orderId}'`);
+    }
+
+    if (existingHold.status === targetStatus) {
+      return existingHold;
+    }
+
+    if (existingHold.status !== "HELD") {
+      throw new Error(
+        `Security hold transition failed: Order '${orderId}' deposit transaction status is '${existingHold.status}', expected 'HELD'`,
+      );
+    }
+
+    return client.walletTransaction.update({
+      where: { id: existingHold.id },
+      data: { status: targetStatus },
     });
   }
 

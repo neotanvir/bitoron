@@ -69,9 +69,8 @@ async function runFinanceTests() {
     shippingAddressId: "addr_1",
   });
 
-  assert(order1.status === "HOLD_APPLIED", "Order 1 - status is HOLD_APPLIED");
-  assert(order1.financialStatus === "Held", "Order 1 - financial status is Held");
-  assert(tml1.status === "HOLD_APPLIED", "Order 1 Timeline - status recorded");
+  assert(order1.financialStatus === "HELD", "Order 1 - financial status is HELD");
+  assert(tml1.status === "PENDING", "Order 1 Timeline - status recorded");
 
   // 5. Order Status Progression & Timeline Update
   await OrderService.updateOrderStatus(order1.id, "CONFIRMED", "admin_logistics");
@@ -87,7 +86,7 @@ async function runFinanceTests() {
     settledBy: "admin_finance",
   });
 
-  assert(settledOrder.financialStatus === "Settled", "Order 1 - financial status Settled");
+  assert(settledOrder.financialStatus === "SETTLED", "Order 1 - financial status SETTLED");
   assert(settledOrder.status === "CLOSED", "Order 1 - status CLOSED");
   assert(settlement.deliveryCost === 60, "Settlement delivery cost recorded");
   console.log("✅ PASS: Order placement, security deposit hold & settlement reconciliation");

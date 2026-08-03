@@ -3,6 +3,7 @@ import type {
   DepositRequestStatus,
   ResellerStatus,
   WalletTransactionType,
+  WalletTransactionStatus,
   WithdrawalMethod,
   WithdrawalStatus,
 } from "../enums";
@@ -75,6 +76,7 @@ export interface WalletTransaction {
   walletId: ID;
   orderId: ID | null;
   type: WalletTransactionType;
+  status?: WalletTransactionStatus;
   amount: Money;
   balanceBefore: Money;
   /** Wallet balance immediately after this entry. */

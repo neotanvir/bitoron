@@ -37,6 +37,10 @@ export interface Product extends Timestamps {
   status: ProductStatus;
   /** Default customer-facing price. */
   price: Money;
+  /** Minimum selling price floor (MSP) for reseller listing. */
+  minSellingPrice?: Money;
+  /** Bitoron wholesale base price. */
+  basePrice?: Money;
   /** Original / "was" price for showing a discount, if any. */
   compareAtPrice: Money | null;
   /** Base cost. */
