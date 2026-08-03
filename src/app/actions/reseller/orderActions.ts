@@ -1,0 +1,383 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/auth/serverAuth";
+import { revalidatePath } from "next/cache";
+import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+
+export interface ResellerOrderItemInput {
+  productId: string;
+  variantId?: string | null;
+  productName: string;
+  sku?: string | null;
+  unitCost: number;
+  minSellingPrice: number;
+  sellingPrice: number;
+  quantity: number;
+}
+
+export interface CreateResellerOrderInput {
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: {
+    line1: string;
+    line2?: string;
+    city: string;
+    district: string;
+    postcode?: string;
+  };
+  items: ResellerOrderItemInput[];
+  deliveryMethod?: string;
+  paymentMethod?: "CASH_ON_DELIVERY" | "BKASH" | "NAGAD" | "CARD";
+  notes?: string;
+}
+
+/**
+ * Fetches active products with primary variant & stock for reseller panel order creation.
+ */
+export async function getResellerProductsAction(): Promise<{
+  success: boolean;
+  products: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    cost: number;
+    minSellingPrice: number;
+    price: number;
+    stockQuantity: number;
+    variants: Array<{
+      id: string;
+      sku: string;
+      name: string;
+      price: number | null;
+      cost: number | null;
+      stockQuantity: number;
+    }>;
+  }>;
+  error?: string;
+}> {
+  try {
+    await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
+
+    const dbProducts = await prisma.product.findMany({
+      where: {
+        status: "ACTIVE",
+        deletedAt: null,
+      },
+      include: {
+        variants: {
+          include: { inventory: true },
+        },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    const products = dbProducts.map((p) => {
+      const variants = p.variants.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        name: v.name,
+        price: v.price ? Number(v.price) : null,
+        cost: v.cost ? Number(v.cost) : null,
+        stockQuantity: v.inventory?.quantity ?? 0,
+      }));
+
+      const stockQuantity = variants.reduce((sum, v) => sum + v.stockQuantity, 0);
+
+      return {
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        cost: Number(p.cost),
+        minSellingPrice: Number(p.minSellingPrice),
+        price: Number(p.price),
+        stockQuantity,
+        variants,
+      };
+    });
+
+    return { success: true, products };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch catalog for reseller.";
+    return { success: false, products: [], error: message };
+  }
+}
+
+/**
+ * Creates a reseller customer order directly from the reseller panel.
+ * Automatically binds `order.resellerId` to the authenticated reseller profile.
+ * Strictly enforces pricing invariant: sellingPrice >= minSellingPrice >= unitCost.
+ * Executes atomic stock deduction inside prisma.$transaction to prevent overselling.
+ */
+export async function createResellerOrderAction(
+  input: CreateResellerOrderInput,
+): Promise<{ success: boolean; orderId?: string; orderNumber?: string; error?: string }> {
+  try {
+    const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
+
+    const reseller = await prisma.reseller.findUnique({
+      where: { userId: user.id },
+    });
+
+    if (!reseller) {
+      return {
+        success: false,
+        error: "Active reseller profile required to place reseller orders.",
+      };
+    }
+
+    if (reseller.status !== "ACTIVE") {
+      return {
+        success: false,
+        error: `Your reseller account is currently ${reseller.status} and cannot place new orders.`,
+      };
+    }
+
+    if (!input.customerName?.trim() || !input.customerPhone?.trim()) {
+      return { success: false, error: "Customer name and phone number are required." };
+    }
+
+    if (!input.shippingAddress?.line1?.trim() || !input.shippingAddress?.district?.trim()) {
+      return { success: false, error: "Complete shipping address and district are required." };
+    }
+
+    if (!input.items || input.items.length === 0) {
+      return { success: false, error: "At least one product item is required." };
+    }
+
+    // Validate pricing invariant for each item: cost <= minSellingPrice <= sellingPrice
+    for (const item of input.items) {
+      if (item.minSellingPrice < item.unitCost) {
+        return {
+          success: false,
+          error: `Minimum selling price (৳${item.minSellingPrice}) cannot be less than cost (৳${item.unitCost}) for ${item.productName}.`,
+        };
+      }
+      if (item.sellingPrice < item.minSellingPrice) {
+        return {
+          success: false,
+          error: `Reseller selling price (৳${item.sellingPrice}) cannot be less than minimum selling price (৳${item.minSellingPrice}) for ${item.productName}.`,
+        };
+      }
+    }
+
+    const { orderId, orderNumber } = await prisma.$transaction(async (tx) => {
+      // 1. Create Customer Address
+      const address = await tx.address.create({
+        data: {
+          userId: user.id,
+          fullName: input.customerName.trim(),
+          phone: input.customerPhone.trim(),
+          line1: input.shippingAddress.line1.trim(),
+          line2: input.shippingAddress.line2?.trim() || null,
+          city: input.shippingAddress.city.trim() || input.shippingAddress.district.trim(),
+          district: input.shippingAddress.district.trim(),
+          postcode: input.shippingAddress.postcode?.trim() || "1000",
+          type: "SHIPPING",
+        },
+      });
+
+      // Compute financial totals
+      let subtotal = 0;
+      let resellerProfit = 0;
+
+      const preparedItems = [];
+
+      for (const item of input.items) {
+        const itemSubtotal = item.sellingPrice * item.quantity;
+        const itemProfit = (item.sellingPrice - item.unitCost) * item.quantity;
+
+        subtotal += itemSubtotal;
+        resellerProfit += itemProfit;
+
+        preparedItems.push({
+          productId: item.productId,
+          variantId: item.variantId || null,
+          productName: item.productName,
+          sku: item.sku || null,
+          unitPrice: item.sellingPrice,
+          unitCost: item.unitCost,
+          unitProfit: item.sellingPrice - item.unitCost,
+          lineProfit: itemProfit,
+          quantity: item.quantity,
+          lineTotal: itemSubtotal,
+        });
+
+        // B1: Atomic inventory reservation & oversell protection
+        if (item.variantId) {
+          const updatedInv = await tx.inventory.updateMany({
+            where: {
+              variantId: item.variantId,
+              quantity: { gte: item.quantity },
+            },
+            data: {
+              quantity: { decrement: item.quantity },
+            },
+          });
+
+          if (updatedInv.count === 0) {
+            throw new Error(
+              `Insufficient stock available for ${item.productName}. Requested: ${item.quantity}.`,
+            );
+          }
+        }
+      }
+
+      // Generate order number via sequence
+      const year = new Date().getFullYear();
+      const seq = await tx.orderSequence.upsert({
+        where: { year },
+        create: { year, current: 1 },
+        update: { current: { increment: 1 } },
+      });
+      const generatedOrderNumber = `BTR-${year}-${String(seq.current).padStart(6, "0")}`;
+
+      const deliveryFee = 100; // Standard delivery fee
+      const grandTotal = subtotal + deliveryFee;
+
+      // Create Order
+      const order = await tx.order.create({
+        data: {
+          orderNumber: generatedOrderNumber,
+          userId: user.id,
+          resellerId: reseller.id,
+          status: "PENDING",
+          financialStatus: "HELD",
+          currency: "BDT",
+          subtotal,
+          discountTotal: 0,
+          shippingTotal: deliveryFee,
+          taxTotal: 0,
+          grandTotal,
+          resellerProfit,
+          shippingAddressId: address.id,
+          createdBy: user.id,
+        },
+      });
+
+      // Create OrderItems
+      await tx.orderItem.createMany({
+        data: preparedItems.map((pi) => ({
+          ...pi,
+          orderId: order.id,
+        })),
+      });
+
+      // Create OrderTimeline
+      await tx.orderTimeline.create({
+        data: {
+          orderId: order.id,
+          status: "PENDING",
+          financialStatus: "HELD",
+          title: "Reseller Order Placed",
+          description: `Order created by reseller ${reseller.storeName || user.name} for customer ${input.customerName}.`,
+          createdBy: user.id,
+        },
+      });
+
+      // Create AuditLog
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "RESELLER_ORDER_CREATED",
+          entityType: "Order",
+          entityId: order.id,
+          details: {
+            orderNumber: order.orderNumber,
+            resellerId: reseller.id,
+            resellerProfit,
+            grandTotal,
+          },
+        },
+      });
+
+      return { orderId: order.id, orderNumber: order.orderNumber };
+    });
+
+    revalidatePath("/reseller");
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin/wallets");
+
+    return { success: true, orderId, orderNumber };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to create reseller order.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Submits a reseller payout withdrawal request from the reseller panel.
+ * Enforces transaction-level balance projection checks to prevent double-spending/concurrency.
+ */
+export async function requestResellerWithdrawalAction(input: {
+  amount: number;
+  paymentMethod: "BKASH" | "NAGAD" | "BANK_TRANSFER";
+  accountNumber: string;
+  notes?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
+
+    if (!input.amount || input.amount <= 0) {
+      return { success: false, error: "Withdrawal amount must be greater than zero." };
+    }
+
+    if (!input.accountNumber?.trim()) {
+      return { success: false, error: "Account number/details are required." };
+    }
+
+    const reseller = await prisma.reseller.findUnique({
+      where: { userId: user.id },
+      include: { wallet: true },
+    });
+
+    if (!reseller || !reseller.wallet) {
+      return { success: false, error: "Reseller wallet not found." };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // B3: Check available balance using WalletProjectionService inside transaction boundary
+      const projection = await walletProjectionService.getProjectedBalance(user.id, tx);
+
+      if (projection.availableBalance < input.amount) {
+        throw new Error(
+          `Insufficient available balance (৳${projection.availableBalance.toFixed(2)}) for withdrawal request of ৳${input.amount.toFixed(2)}.`,
+        );
+      }
+
+      const request = await tx.withdrawalRequest.create({
+        data: {
+          walletId: reseller.wallet!.id,
+          amount: input.amount,
+          paymentMethod: input.paymentMethod,
+          accountNumber: input.accountNumber.trim(),
+          status: "Pending",
+          remarks: input.notes?.trim() || null,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "WITHDRAWAL_REQUESTED",
+          entityType: "WithdrawalRequest",
+          entityId: request.id,
+          details: {
+            amount: input.amount,
+            paymentMethod: input.paymentMethod,
+            accountNumber: input.accountNumber,
+          },
+        },
+      });
+    });
+
+    revalidatePath("/reseller");
+    revalidatePath("/admin/withdrawals");
+    revalidatePath("/admin/wallets");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to submit withdrawal request.";
+    return { success: false, error: message };
+  }
+}

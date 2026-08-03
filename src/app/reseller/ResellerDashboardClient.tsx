@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition, useEffect } from "react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
@@ -10,8 +10,32 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { Check, Copy, DollarSign, Share2, Wallet, AlertCircle } from "lucide-react";
+import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag } from "lucide-react";
 import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
+import {
+  getResellerProductsAction,
+  createResellerOrderAction,
+  requestResellerWithdrawalAction,
+} from "@/app/actions/reseller/orderActions";
+import { useRouter } from "next/navigation";
+
+interface CatalogProduct {
+  id: string;
+  name: string;
+  slug: string;
+  cost: number;
+  minSellingPrice: number;
+  price: number;
+  stockQuantity: number;
+  variants: Array<{
+    id: string;
+    sku: string;
+    name: string;
+    price: number | null;
+    cost: number | null;
+    stockQuantity: number;
+  }>;
+}
 
 export default function ResellerDashboardClient({
   initialData,
@@ -19,12 +43,28 @@ export default function ResellerDashboardClient({
   initialData: ResellerDashboardData | null;
 }) {
   const { user } = useAuth();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
-  const [copied, setCopied] = useState(false);
+  // Withdrawal state
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState(1000);
-  const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "BANK">("BKASH");
+  const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "BANK_TRANSFER">("BKASH");
   const [accountDetails, setAccountDetails] = useState("");
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+
+  // New Order state
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [addressLine, setAddressLine] = useState("");
+  const [district, setDistrict] = useState("");
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [sellingPrice, setSellingPrice] = useState(0);
+  const [orderError, setOrderError] = useState<string | null>(null);
 
   const hasReseller = initialData?.hasResellerProfile && initialData?.reseller;
   const reseller = initialData?.reseller;
@@ -36,27 +76,147 @@ export default function ResellerDashboardClient({
     return reseller?.referralCode || reseller?.referralNumber || reseller?.storeSlug || "UNASSIGNED";
   }, [reseller]);
 
-  const shareLink = useMemo(() => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://bitoron.bd";
-    return `${origin}/products?ref=${resellerCode}`;
-  }, [resellerCode]);
+  // Selected product logic for pricing calculation
+  const selectedProduct = useMemo(
+    () => catalogProducts.find((p) => p.id === selectedProductId),
+    [catalogProducts, selectedProductId],
+  );
 
-  function handleCopyLink() {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(shareLink);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const selectedVariant = useMemo(() => {
+    if (!selectedProduct) return null;
+    return selectedProduct.variants.find((v) => v.id === selectedVariantId) ?? selectedProduct.variants[0];
+  }, [selectedProduct, selectedVariantId]);
+
+  const unitCost = useMemo(() => {
+    if (!selectedProduct) return 0;
+    return selectedVariant?.cost ?? selectedProduct.cost;
+  }, [selectedProduct, selectedVariant]);
+
+  const minSellingPrice = useMemo(() => {
+    if (!selectedProduct) return 0;
+    return selectedProduct.minSellingPrice;
+  }, [selectedProduct]);
+
+  const calculatedProfit = useMemo(() => {
+    if (!selectedProduct || sellingPrice <= 0) return 0;
+    return (sellingPrice - unitCost) * quantity;
+  }, [selectedProduct, sellingPrice, unitCost, quantity]);
+
+  // Load catalog on order modal open
+  useEffect(() => {
+    if (orderModalOpen && catalogProducts.length === 0) {
+      getResellerProductsAction().then((res) => {
+        if (res.success && res.products.length > 0) {
+          setCatalogProducts(res.products);
+          setSelectedProductId(res.products[0].id);
+          setSellingPrice(res.products[0].price);
+          if (res.products[0].variants.length > 0) {
+            setSelectedVariantId(res.products[0].variants[0].id);
+          }
+        }
+      });
+    }
+  }, [orderModalOpen, catalogProducts.length]);
+
+  function handleProductSelect(productId: string) {
+    setSelectedProductId(productId);
+    const prod = catalogProducts.find((p) => p.id === productId);
+    if (prod) {
+      setSellingPrice(prod.price);
+      if (prod.variants.length > 0) {
+        setSelectedVariantId(prod.variants[0].id);
+      } else {
+        setSelectedVariantId("");
+      }
     }
   }
 
   function handleRequestWithdrawal() {
-    if (withdrawAmount <= 0 || withdrawAmount > (wallet?.availableBalance || 0)) return;
-    if (!accountDetails.trim()) return;
+    if (withdrawAmount <= 0 || withdrawAmount > (wallet?.availableBalance || 0)) {
+      setWithdrawError(`Please enter a valid amount up to available balance (${formatTaka(wallet?.availableBalance || 0)}).`);
+      return;
+    }
+    if (!accountDetails.trim()) {
+      setWithdrawError("Account/phone number details are required.");
+      return;
+    }
 
-    // Audit Note: Payout request submission is wired to client UI state pending Phase 3.3.
-    alert(`Withdrawal request for ${formatTaka(withdrawAmount)} submitted. (Phase 3.3 live action integration pending)`);
-    setWithdrawModalOpen(false);
-    setAccountDetails("");
+    setWithdrawError(null);
+    startTransition(async () => {
+      const res = await requestResellerWithdrawalAction({
+        amount: withdrawAmount,
+        paymentMethod,
+        accountNumber: accountDetails,
+      });
+
+      if (!res.success) {
+        setWithdrawError(res.error || "Failed to submit withdrawal request.");
+        return;
+      }
+
+      setWithdrawModalOpen(false);
+      setAccountDetails("");
+      router.refresh();
+    });
+  }
+
+  function handleCreateOrderSubmit() {
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setOrderError("Customer name and phone number are required.");
+      return;
+    }
+
+    if (!addressLine.trim() || !district.trim()) {
+      setOrderError("Complete delivery address and district are required.");
+      return;
+    }
+
+    if (!selectedProduct) {
+      setOrderError("Please select a product.");
+      return;
+    }
+
+    if (sellingPrice < minSellingPrice) {
+      setOrderError(`Selling price (৳${sellingPrice}) cannot be less than minimum selling price (৳${minSellingPrice}).`);
+      return;
+    }
+
+    setOrderError(null);
+    startTransition(async () => {
+      const res = await createResellerOrderAction({
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        shippingAddress: {
+          line1: addressLine.trim(),
+          district: district.trim(),
+          city: district.trim(),
+        },
+        items: [
+          {
+            productId: selectedProduct.id,
+            variantId: selectedVariant?.id || null,
+            productName: selectedProduct.name,
+            sku: selectedVariant?.sku || selectedProduct.slug.toUpperCase(),
+            unitCost,
+            minSellingPrice,
+            sellingPrice,
+            quantity,
+          },
+        ],
+      });
+
+      if (!res.success) {
+        setOrderError(res.error || "Failed to create customer order.");
+        return;
+      }
+
+      setOrderModalOpen(false);
+      setCustomerName("");
+      setCustomerPhone("");
+      setAddressLine("");
+      setDistrict("");
+      router.refresh();
+    });
   }
 
   // Unlinked Reseller State
@@ -107,10 +267,16 @@ export default function ResellerDashboardClient({
               Reseller Code: <span className="font-mono font-bold text-white">{resellerCode}</span>
             </p>
           </div>
-          <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" className="w-fit shrink-0">
-            <Wallet className="size-4 text-primary-600" aria-hidden="true" />
-            Request Withdrawal
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => setOrderModalOpen(true)} size="lg" className="bg-white text-primary-700 hover:bg-gray-100">
+              <Plus className="size-4" aria-hidden="true" />
+              New Customer Order
+            </Button>
+            <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg">
+              <Wallet className="size-4 text-primary-600" aria-hidden="true" />
+              Request Payout
+            </Button>
+          </div>
         </div>
 
         {/* Metrics Overview — Powered strictly by WalletProjectionService */}
@@ -160,53 +326,38 @@ export default function ResellerDashboardClient({
           </div>
         </div>
 
-        {/* Shareable Store Link */}
+        {/* Panel Reseller Order Workflow Banner */}
         <div className="rounded-2xl border border-primary-100 bg-primary-50/50 p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-ink-900">
-                <Share2 className="size-4 text-primary-600" aria-hidden="true" />
-                Your Marketing Link
+                <ShoppingBag className="size-4 text-primary-600" aria-hidden="true" />
+                Panel-Based Order & Dropshipping Workflow
               </h2>
               <p className="text-xs text-ink-600">
-                Share this link on Facebook, WhatsApp, or Instagram. Orders placed via your link automatically attribute profit to your wallet.
+                Acquire customers independently. Place customer orders directly from your panel using the <span className="font-semibold text-ink-900">“New Customer Order”</span> button above. Orders automatically attribute profit to your wallet upon courier delivery.
               </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={shareLink}
-                className="h-10 w-full min-w-[240px] rounded-xl border border-primary-200 bg-white px-3 font-mono text-xs text-ink-800"
-              />
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary-600 px-4 text-xs font-bold text-white transition hover:bg-primary-700"
-              >
-                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                {copied ? "Copied!" : "Copy Link"}
-              </button>
             </div>
           </div>
         </div>
 
         {/* Tables: Real Attributed Orders & Withdrawal History */}
         <div className="grid gap-8 lg:grid-cols-2">
-          {/* Attributed Orders */}
+          {/* Reseller Orders */}
           <div className="flex flex-col gap-4">
-            <h2 className="text-lg font-bold text-ink-900">Attributed Sales & Orders</h2>
+            <h2 className="text-lg font-bold text-ink-900">My Customer Orders</h2>
             <DataTable
               columns={[
                 { header: "Order", cell: (o) => <span className="font-mono text-xs text-ink-900">{o.orderNumber}</span> },
                 { header: "Customer", cell: (o) => o.customerName },
                 { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeStatus(o.status)}</Badge> },
+                { header: "Profit", align: "right", cell: (o) => <span className="font-bold text-success-600">{formatTaka(o.resellerProfit)}</span> },
                 { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
               ]}
               rows={orders}
               getRowId={(o) => o.id}
-              emptyTitle="No attributed orders yet"
-              emptyDescription="Orders attributed to your reseller code will appear here."
+              emptyTitle="No orders placed yet"
+              emptyDescription="Use the 'New Customer Order' button to place your first customer order."
             />
           </div>
 
@@ -228,6 +379,134 @@ export default function ResellerDashboardClient({
           </div>
         </div>
 
+        {/* New Customer Order Modal */}
+        {orderModalOpen && (
+          <Modal
+            open
+            onClose={() => setOrderModalOpen(false)}
+            title="Place Customer Order"
+            description="Enter customer details and select product to place an order from your reseller panel."
+            footer={
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setOrderModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleCreateOrderSubmit} disabled={isPending}>
+                  {isPending ? "Creating Order…" : "Place Order"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="flex flex-col gap-4">
+              {orderError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">
+                  {orderError}
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label="Customer Full Name"
+                  value={customerName}
+                  onChange={setCustomerName}
+                  placeholder="e.g. Abul Hasan"
+                  required
+                />
+                <TextField
+                  label="Customer Phone Number"
+                  value={customerPhone}
+                  onChange={setCustomerPhone}
+                  placeholder="e.g. 017XXXXXXXX"
+                  required
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label="Delivery Address"
+                  value={addressLine}
+                  onChange={setAddressLine}
+                  placeholder="House 12, Road 4, Sector 7"
+                  required
+                />
+                <TextField
+                  label="District / City"
+                  value={district}
+                  onChange={setDistrict}
+                  placeholder="e.g. Dhaka, Chittagong..."
+                  required
+                />
+              </div>
+
+              {/* Product Selection */}
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="reseller-product" className="text-xs font-semibold text-ink-800">
+                  Select Catalog Product
+                </label>
+                <select
+                  id="reseller-product"
+                  value={selectedProductId}
+                  onChange={(e) => handleProductSelect(e.target.value)}
+                  className="h-11 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
+                >
+                  {catalogProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — (Cost: ৳{p.cost} | Min Price: ৳{p.minSellingPrice})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Variant & Quantity */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {selectedProduct && selectedProduct.variants.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="reseller-variant" className="text-xs font-semibold text-ink-800">
+                      Product Variant
+                    </label>
+                    <select
+                      id="reseller-variant"
+                      value={selectedVariantId}
+                      onChange={(e) => setSelectedVariantId(e.target.value)}
+                      className="h-11 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
+                    >
+                      {selectedProduct.variants.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} ({v.sku}) — Stock: {v.stockQuantity}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <TextField
+                  label="Quantity"
+                  type="number"
+                  value={quantity.toString()}
+                  onChange={(val) => setQuantity(Math.max(1, Number(val)))}
+                  required
+                />
+              </div>
+
+              {/* Pricing & Margin Calculator */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <TextField
+                  label={`Your Selling Price to Customer (Min: ৳${minSellingPrice})`}
+                  type="number"
+                  value={sellingPrice.toString()}
+                  onChange={(val) => setSellingPrice(Number(val))}
+                  required
+                />
+                <div className="mt-3 flex items-center justify-between border-t border-gray-200 pt-2 text-xs">
+                  <span className="font-semibold text-ink-700">Estimated Reseller Profit:</span>
+                  <span className={`font-bold ${calculatedProfit > 0 ? "text-success-600" : "text-ink-500"}`}>
+                    {formatTaka(calculatedProfit)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        )}
+
         {/* Withdrawal Modal */}
         {withdrawModalOpen && (
           <Modal
@@ -240,11 +519,18 @@ export default function ResellerDashboardClient({
                 <Button variant="secondary" onClick={() => setWithdrawModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleRequestWithdrawal}>Submit Request</Button>
+                <Button onClick={handleRequestWithdrawal} disabled={isPending}>
+                  {isPending ? "Submitting…" : "Submit Request"}
+                </Button>
               </div>
             }
           >
             <div className="flex flex-col gap-4">
+              {withdrawError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">
+                  {withdrawError}
+                </div>
+              )}
               <TextField
                 label="Amount (BDT)"
                 type="number"
@@ -259,12 +545,12 @@ export default function ResellerDashboardClient({
                 <select
                   id="payout-method"
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as "BKASH" | "NAGAD" | "BANK")}
+                  onChange={(e) => setPaymentMethod(e.target.value as "BKASH" | "NAGAD" | "BANK_TRANSFER")}
                   className="h-11 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
                 >
                   <option value="BKASH">bKash (Mobile Wallet)</option>
                   <option value="NAGAD">Nagad (Mobile Wallet)</option>
-                  <option value="BANK">Bank Transfer</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
                 </select>
               </div>
               <TextField

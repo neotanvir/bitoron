@@ -17,7 +17,6 @@ import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { checkoutResellerOptions } from "@/lib/orders/checkoutResellers";
 import { submitStorefrontOrderAction } from "@/app/actions/storefront/checkoutActions";
 import {
   calculateDeliveryCharge,
@@ -132,20 +131,10 @@ export default function CheckoutClient() {
     setSubmitting(true);
     const order = createOrder({ form, items, subtotal, totalProfit });
 
-    const code = resellerCode.trim().toUpperCase();
-    const selected = code
-      ? checkoutResellerOptions.find(
-          (reseller) => reseller.resellerCode.toUpperCase() === code,
-        )
-      : undefined;
-    const reseller = selected
-      ? { id: selected.id, fullName: selected.fullName, resellerCode: selected.resellerCode }
-      : null;
-
     // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation
     const serverResult = await submitStorefrontOrderAction({
       userId: user?.id ?? null,
-      resellerId: reseller?.id ?? null,
+      resellerId: null,
       idempotencyKey: `ord_chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       items: items.map((item) => ({
         productId: item.product.id,
