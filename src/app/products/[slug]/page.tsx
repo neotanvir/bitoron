@@ -15,29 +15,18 @@ import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
 import ResellerOnly from "@/components/product-details/ResellerOnly";
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
-import {
-  formatCategoryLabel,
-  getProductDetail,
-} from "@/data/productDetails";
-import { allProducts } from "@/data/products";
+import { storefrontProductService } from "@/lib/services/storefrontProductService";
 import { getRelatedProducts } from "@/lib/productDetail";
-
-import { catalogService } from "@/lib/services/catalogService";
 import { cache } from "react";
 
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
 }
 
-// Catalog data is stable enough for a 60-second ISR window.
-export const revalidate = 60;
+export const revalidate = 0;
 
-/**
- * React-cached wrapper so generateMetadata and ProductDetailPage both resolve
- * from the same Prisma query within a single request — zero duplicate fetches.
- */
 const getCachedProductBySlug = cache((slug: string) =>
-  catalogService.getProductBySlug(slug),
+  storefrontProductService.getProductBySlug(slug),
 );
 
 const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
@@ -46,7 +35,7 @@ export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = (await getCachedProductBySlug(slug)) || getProductDetail(slug);
+  const product = await getCachedProductBySlug(slug);
 
   if (!product) {
     return { title: "Product Not Found | Bitoron.bd" };
@@ -64,14 +53,14 @@ export async function generateMetadata({
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = await params;
-  const dbProduct = await getCachedProductBySlug(slug);
-  const product = getProductDetail(slug) || (dbProduct ? getProductDetail(allProducts[0].id) : null);
+  const product = await getCachedProductBySlug(slug);
 
   if (!product) {
     notFound();
   }
 
-  const categoryLabel = formatCategoryLabel(product.categorySlug);
+  const allProducts = await storefrontProductService.getAllProducts();
+  const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const relatedProducts = getRelatedProducts(allProducts, product);
   const productUrl = `${SITE_ORIGIN}/products/${product.id}`;
 

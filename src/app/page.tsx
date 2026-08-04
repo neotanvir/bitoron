@@ -12,13 +12,18 @@ import {
   trendingRailProducts,
 } from "@/data/homeRails";
 
-// Below-the-fold marketing content is split into a separately-loaded chunk so
-// the hero + product rails paint first. It is still server-rendered (good for
-// SEO) — `dynamic` here only defers the JS parse/execution cost of the heavier
-// sections until after first paint.
+export const revalidate = 0;
+
 const BelowTheFold = dynamic(() => import("@/components/home/BelowTheFold"));
 
-export default function Home() {
+export default async function Home() {
+  const [trending, newArrivals, featured, bestSelling] = await Promise.all([
+    trendingRailProducts(),
+    newArrivalRailProducts(),
+    featuredRailProducts(),
+    bestSellingRailProducts(),
+  ]);
+
   return (
     <>
       <Hero />
@@ -34,21 +39,21 @@ export default function Home() {
           subtitle="What everyone is buying right now"
           accent="orange"
           eagerCount={2}
-          products={trendingRailProducts()}
+          products={trending}
         />
         <ProductRail
           title="New Arrival"
           icon={Sparkles}
           subtitle="Fresh picks just added"
           accent="sky"
-          products={newArrivalRailProducts()}
+          products={newArrivals}
         />
         <ProductRail
           title="Featured Products"
           icon={Star}
           subtitle="Top-rated by our resellers"
           accent="violet"
-          products={featuredRailProducts()}
+          products={featured}
         />
 
         {/* Promotional banners (Electronics Week, Beauty Picks) — right before Best Selling. */}
@@ -59,7 +64,7 @@ export default function Home() {
           icon={Crown}
           subtitle="Highest revenue movers"
           accent="emerald"
-          products={bestSellingRailProducts()}
+          products={bestSelling}
         />
       </Container>
 

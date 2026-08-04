@@ -13,10 +13,8 @@ import {
   CreditCard,
   RotateCcw,
 } from "lucide-react";
-import { allProducts } from "@/data/products";
 import type {
   FeatureHighlight,
-  Product,
   Stat,
   Step,
   Testimonial,
@@ -30,15 +28,6 @@ export const featureHighlights: FeatureHighlight[] = [
   { title: "Trusted Platform", description: "10,000+ Resellers", icon: Users },
   { title: "24/7 Support", description: "We are always here", icon: Headset },
 ];
-
-/**
- * Homepage "Trending" strip — top sellers from the shared demo catalog, ranked
- * by units sold. Derived rather than hand-listed so it can never drift from
- * the catalog shown on /products.
- */
-export const trendingProducts: Product[] = [...allProducts]
-  .sort((a, b) => b.soldCount - a.soldCount)
-  .slice(0, 12);
 
 export const platformStats: Stat[] = [
   { label: "Active Resellers", value: "10,000+", icon: Users },

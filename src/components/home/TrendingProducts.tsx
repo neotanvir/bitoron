@@ -6,9 +6,8 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Container from "@/components/ui/Container";
 import SectionHeading from "@/components/ui/SectionHeading";
 import ProductCard from "@/components/home/ProductCard";
-import { trendingProducts } from "@/data/home";
 import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
-import type { ProductFilter } from "@/lib/types";
+import type { Product, ProductFilter } from "@/lib/types";
 
 const allFilters: { id: ProductFilter; label: string }[] = [
   { id: "popular", label: "Popular" },
@@ -16,7 +15,11 @@ const allFilters: { id: ProductFilter; label: string }[] = [
   { id: "new-arrival", label: "New Arrival" },
 ];
 
-export default function TrendingProducts() {
+interface TrendingProductsProps {
+  products?: Product[];
+}
+
+export default function TrendingProducts({ products: initialProducts = [] }: TrendingProductsProps) {
   const canSeeResellerInfo = useCanSeeResellerInfo();
   const [activeFilter, setActiveFilter] = useState<ProductFilter>("popular");
   const scrollerRef = useRef<HTMLUListElement>(null);
@@ -26,7 +29,7 @@ export default function TrendingProducts() {
   }, [canSeeResellerInfo]);
 
   const products = useMemo(() => {
-    const list = [...trendingProducts];
+    const list = [...initialProducts];
     if (activeFilter === "best-profit") {
       return list.sort((a, b) => b.profit - a.profit);
     }
@@ -34,7 +37,7 @@ export default function TrendingProducts() {
       return list.reverse();
     }
     return list.sort((a, b) => b.soldCount - a.soldCount);
-  }, [activeFilter]);
+  }, [activeFilter, initialProducts]);
 
   function scrollByCard(direction: 1 | -1) {
     const scroller = scrollerRef.current;

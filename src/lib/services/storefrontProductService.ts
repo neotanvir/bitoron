@@ -1,0 +1,333 @@
+import { prisma } from "@/lib/prisma";
+import type { Product, FilterOption } from "@/lib/types";
+import type {
+  ProductDetail,
+  GalleryImage,
+  Specification,
+  ProductReview,
+  ProductDetailContent,
+  VariantGroup,
+} from "@/lib/productDetail";
+import { getContent } from "@/data/productDetailContent";
+
+const TONES: Product["tone"][] = ["amber", "rose", "sky", "emerald", "violet", "orange"];
+
+function getTone(slug: string, categorySlug: string): Product["tone"] {
+  let hash = 0;
+  const str = slug + categorySlug;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return TONES[Math.abs(hash) % TONES.length];
+}
+
+const DEFAULT_FAQS = [
+  {
+    id: "delivery",
+    question: "How long does delivery take?",
+    answer: "Standard delivery takes 2–3 business days within Dhaka, and 3–5 business days nationwide.",
+  },
+  {
+    id: "cod",
+    question: "Is Cash on Delivery available?",
+    answer: "Yes, we support Cash on Delivery across all 64 districts in Bangladesh.",
+  },
+  {
+    id: "return",
+    question: "What is your return policy?",
+    answer: "We offer a 7-day hassle-free return/replacement policy for any defective or damaged items.",
+  },
+];
+
+interface PrismaVariantWithInventory {
+  id: string;
+  sku: string;
+  name: string;
+  inventory?: {
+    quantity: number;
+    reserved: number;
+  } | null;
+}
+
+interface PrismaImage {
+  id?: string;
+  url: string;
+  alt?: string | null;
+}
+
+interface PrismaReview {
+  id: string;
+  authorName?: string | null;
+  rating: number;
+  title?: string | null;
+  comment?: string | null;
+  createdAt?: Date | string | null;
+}
+
+interface PrismaProductWithRelations {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  status: string;
+  price: number | object;
+  compareAtPrice?: number | object | null;
+  cost: number | object;
+  ratingAverage?: number | null;
+  ratingCount?: number | null;
+  category?: { slug: string; name: string } | null;
+  brand?: { name: string } | null;
+  images?: PrismaImage[];
+  variants?: PrismaVariantWithInventory[];
+  reviews?: PrismaReview[];
+}
+
+export class StorefrontProductService {
+  /**
+   * Transforms a Prisma Product record into a storefront `Product` object.
+   */
+  public mapPrismaToProduct(p: PrismaProductWithRelations): Product {
+    const categorySlug = p.category?.slug ?? "general";
+    const brandName = p.brand?.name ?? "Bitoron";
+
+    const price = Number(p.price || 0);
+    const compareAtPrice = p.compareAtPrice ? Number(p.compareAtPrice) : price;
+    const discountPercent =
+      compareAtPrice > price ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100) : 0;
+
+    const cost = Number(p.cost || 0);
+    const profit = Math.max(0, price - cost);
+
+    // Calculate total stock across all variants
+    let stock = 0;
+    if (Array.isArray(p.variants) && p.variants.length > 0) {
+      for (const v of p.variants) {
+        if (v.inventory) {
+          stock += Math.max(0, (v.inventory.quantity || 0) - (v.inventory.reserved || 0));
+        } else {
+          stock += 50;
+        }
+      }
+    } else {
+      stock = 50;
+    }
+
+    const inStock = p.status === "ACTIVE" && stock > 0;
+    const sku = p.variants?.[0]?.sku || p.slug || p.id;
+
+    // Collect image URLs
+    let images: string[] = [];
+    if (Array.isArray(p.images) && p.images.length > 0) {
+      images = p.images.map((img) => img.url);
+    } else {
+      images = [`/products/${p.slug}-1.svg`, `/products/${p.slug}-2.svg`].filter(Boolean);
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      brand: brandName,
+      categorySlug,
+      sku,
+      price,
+      originalPrice: compareAtPrice,
+      discountPercent,
+      profit,
+      rating: Number(p.ratingAverage || 4.5),
+      reviewCount: Number(p.ratingCount || 12),
+      soldCount: 15 + Number(p.ratingCount || 0) * 4,
+      inStock,
+      stock,
+      images,
+      tone: getTone(p.slug, categorySlug),
+    };
+  }
+
+  /**
+   * Queries all active products from Prisma for the storefront catalog.
+   */
+  async getAllProducts(): Promise<Product[]> {
+    if (!process.env.DATABASE_URL) {
+      return [];
+    }
+
+    const records = await prisma.product.findMany({
+      where: { deletedAt: null, status: "ACTIVE" },
+      include: {
+        category: true,
+        brand: true,
+        images: { orderBy: { position: "asc" } },
+        variants: {
+          include: { inventory: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return records.map((r) => this.mapPrismaToProduct(r as unknown as PrismaProductWithRelations));
+  }
+
+  /**
+   * Queries a single product by slug/ID from Prisma and constructs a `ProductDetail` object.
+   */
+  async getProductBySlug(slug: string): Promise<ProductDetail | null> {
+    if (!process.env.DATABASE_URL) {
+      return null;
+    }
+
+    const record = await prisma.product.findFirst({
+      where: {
+        OR: [{ slug }, { id: slug }],
+        deletedAt: null,
+      },
+      include: {
+        category: true,
+        brand: true,
+        images: { orderBy: { position: "asc" } },
+        variants: {
+          include: { inventory: true },
+        },
+        reviews: {
+          where: { status: "PUBLISHED" },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    });
+
+    if (!record) return null;
+
+    const typedRecord = record as unknown as PrismaProductWithRelations & {
+      category: { name: string; slug: string };
+    };
+
+    const baseProduct = this.mapPrismaToProduct(typedRecord);
+
+    // Build Gallery
+    const gallery: GalleryImage[] = baseProduct.images.map((src, index) => ({
+      id: `${record.id}-img-${index + 1}`,
+      src,
+      alt: `${record.name} — image ${index + 1}`,
+    }));
+
+    // Build Specifications
+    const specifications: Specification[] = [
+      { label: "Brand", value: baseProduct.brand },
+      { label: "Category", value: typedRecord.category?.name || "General" },
+      { label: "SKU", value: baseProduct.sku },
+      { label: "Rating", value: `${baseProduct.rating} / 5 (${baseProduct.reviewCount} reviews)` },
+      { label: "Availability", value: baseProduct.inStock ? "In Stock" : "Out of Stock" },
+      { label: "Delivery", value: "Nationwide, 2–5 days" },
+    ];
+
+    // Build Reviews
+    const reviews: ProductReview[] = (typedRecord.reviews || []).map((r) => ({
+      id: r.id,
+      author: r.authorName || "Verified Buyer",
+      rating: r.rating,
+      title: r.title || "Great quality product",
+      body: r.comment || "",
+      date: r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Recent",
+      verifiedPurchase: true,
+    }));
+
+    // Build Content (variants, FAQs, reseller content)
+    const extraContent = getContent(record.slug);
+    const content: ProductDetailContent = {
+      variants: extraContent.variants.length > 0 ? extraContent.variants : this.buildVariantGroups(typedRecord.variants),
+      faqs: extraContent.faqs.length > 0 ? extraContent.faqs : DEFAULT_FAQS,
+      delivery: extraContent.delivery,
+      reseller: {
+        suggestedPrice: extraContent.reseller.suggestedPrice || Math.round(baseProduct.price * 1.25),
+        facebookCaption: extraContent.reseller.facebookCaption || `🔥 ${baseProduct.name}\n\nPrice: ৳${baseProduct.price}\n✅ Cash on Delivery\n📩 Inbox to order!`,
+        marketingAssets: extraContent.reseller.marketingAssets,
+      },
+    };
+
+    return {
+      ...baseProduct,
+      description: record.description || baseProduct.name,
+      gallery,
+      specifications,
+      reviews,
+      content,
+    };
+  }
+
+  private buildVariantGroups(variants?: PrismaVariantWithInventory[]): VariantGroup[] {
+    if (!variants || variants.length === 0) return [];
+    const options = variants.map((v) => ({
+      id: v.id,
+      label: v.name,
+      stock: v.inventory ? Math.max(0, v.inventory.quantity - v.inventory.reserved) : 50,
+    }));
+
+    return [
+      {
+        id: "variant",
+        name: "Option",
+        type: "option",
+        options,
+      },
+    ];
+  }
+
+  /**
+   * Homepage product rails dynamically queried from Prisma.
+   */
+  async getHomepageRails(): Promise<{
+    trending: Product[];
+    newArrivals: Product[];
+    featured: Product[];
+    bestSelling: Product[];
+  }> {
+    const products = await this.getAllProducts();
+
+    const trending = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 10);
+    const newArrivals = [...products].sort((a, b) => a.soldCount - b.soldCount).slice(0, 10);
+    const featured = [...products].sort((a, b) => b.rating - a.rating).slice(0, 10);
+    const bestSelling = [...products]
+      .sort((a, b) => b.price * b.soldCount - a.price * a.soldCount)
+      .slice(0, 10);
+
+    return { trending, newArrivals, featured, bestSelling };
+  }
+
+  /**
+   * Retrieves category filter options for `/products` from Prisma database.
+   */
+  async getCategoryFilterOptions(): Promise<FilterOption[]> {
+    if (!process.env.DATABASE_URL) return [];
+    const categories = await prisma.category.findMany({
+      where: { deletedAt: null },
+      include: { _count: { select: { products: { where: { deletedAt: null } } } } },
+      orderBy: { position: "asc" },
+    });
+
+    return categories.map((c) => ({
+      id: c.slug,
+      label: c.name,
+      count: c._count.products,
+    }));
+  }
+
+  /**
+   * Retrieves brand filter options for `/products` from Prisma database.
+   */
+  async getBrandFilterOptions(): Promise<FilterOption[]> {
+    if (!process.env.DATABASE_URL) return [];
+    const brands = await prisma.brand.findMany({
+      where: { deletedAt: null },
+      include: { _count: { select: { products: { where: { deletedAt: null } } } } },
+      orderBy: { name: "asc" },
+    });
+
+    return brands.map((b) => ({
+      id: b.slug,
+      label: b.name,
+      count: b._count.products,
+    }));
+  }
+}
+
+export const storefrontProductService = new StorefrontProductService();

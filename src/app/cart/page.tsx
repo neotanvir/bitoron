@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import CartView from "@/components/cart/CartView";
+import { storefrontProductService } from "@/lib/services/storefrontProductService";
+
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Shopping Cart | Bitoron.bd",
   description: "Review the products in your Bitoron.bd cart before you order.",
 };
 
-export default function CartPage() {
+export default async function CartPage() {
+  const products = await storefrontProductService.getAllProducts();
+  const recommendations = products.slice(0, 4);
+
   return (
     <div className="py-8 sm:py-10">
       <Container className="flex flex-col gap-6">
@@ -21,7 +27,7 @@ export default function CartPage() {
           </p>
         </div>
 
-        <CartView />
+        <CartView recommendations={recommendations} />
       </Container>
     </div>
   );

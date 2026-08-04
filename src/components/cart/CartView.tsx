@@ -8,15 +8,19 @@ import CartLineItem from "@/components/cart/CartLineItem";
 import CartSummary from "@/components/cart/CartSummary";
 import EmptyCart from "@/components/cart/EmptyCart";
 import { useCart } from "@/components/cart/CartProvider";
-import { allProducts } from "@/data/products";
+import type { Product } from "@/lib/types";
 
 const RECOMMENDATION_LIMIT = 4;
 
-export default function CartView() {
+interface CartViewProps {
+  recommendations?: Product[];
+}
+
+export default function CartView({ recommendations = [] }: CartViewProps) {
   const { items, totals, isEmpty, updateQuantity, removeItem, clear } = useCart();
 
   const inCartIds = new Set(items.map((item) => item.product.id));
-  const recommendations = allProducts
+  const filteredRecs = recommendations
     .filter((product) => !inCartIds.has(product.id))
     .slice(0, RECOMMENDATION_LIMIT);
 
@@ -72,11 +76,11 @@ export default function CartView() {
         </div>
       )}
 
-      {recommendations.length > 0 && (
+      {filteredRecs.length > 0 && (
         <section aria-labelledby="cart-recommendations-heading">
           <SectionHeading title="You may also like" className="mb-6" />
           <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {recommendations.map((product) => (
+            {filteredRecs.map((product) => (
               <li key={product.id}>
                 <ProductCard product={product} showDetails className="h-full" />
               </li>

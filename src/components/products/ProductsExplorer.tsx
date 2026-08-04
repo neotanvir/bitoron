@@ -20,15 +20,8 @@ import {
   searchParamsToFilterState,
 } from "@/lib/productFilterParams";
 import { searchProducts } from "@/lib/search";
-import {
-  availabilityOptions,
-  brandOptions,
-  categoryOptions,
-  priceRanges,
-  ratingThresholds,
-  sortOptions,
-} from "@/data/products";
-import type { Product, ProductListFilterState, SortOption } from "@/lib/types";
+import { priceRanges, ratingThresholds, sortOptions } from "@/data/products";
+import type { FilterOption, Product, ProductListFilterState, SortOption } from "@/lib/types";
 
 interface ProductsExplorerProps {
   products: Product[];
@@ -38,17 +31,39 @@ const RELEVANCE_OPTION: SortOption = { id: RELEVANCE_SORT, label: "Relevance" };
 const DEFAULT_SORT = sortOptions[0].id;
 const PAGE_SIZE = 12;
 
-/**
- * URL-driven product listing. The `q`/filter/sort/view search params are the
- * single source of truth: filter state is derived from the URL each render and
- * every interaction writes back to it (shareable, bookmarkable, back-button
- * friendly). Search keyword ranking is delegated to `@/lib/search`; facet
- * filtering and sorting reuse the existing `productFilters` pipeline.
- */
 export default function ProductsExplorer({ products }: ProductsExplorerProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const categoryOptions = useMemo<FilterOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      counts.set(p.categorySlug, (counts.get(p.categorySlug) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([id, count]) => ({
+        id,
+        label: id.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "),
+        count,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [products]);
+
+  const brandOptions = useMemo<FilterOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([id, count]) => ({ id, label: id, count }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [products]);
+
+  const availabilityOptions = useMemo<FilterOption[]>(() => [
+    { id: "in-stock", label: "In Stock", count: products.filter((p) => p.inStock).length },
+    { id: "out-of-stock", label: "Out of Stock", count: products.filter((p) => !p.inStock).length },
+  ], [products]);
 
   const filters = useMemo<ProductListFilterState>(() => {
     const params = new URLSearchParams(searchParams.toString());
