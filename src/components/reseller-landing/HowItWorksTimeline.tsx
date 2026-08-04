@@ -71,7 +71,7 @@ export default function HowItWorksTimeline() {
           {steps.map((item) => (
             <div
               key={item.step}
-              className="group relative flex flex-col justify-between rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary-200 hover:shadow-md"
+              className="group relative flex flex-col justify-between rounded-2xl border border-gray-100 bg-white p-6 shadow-sm interactive-card"
             >
               <div>
                 <div className="flex items-center justify-between">

@@ -17,6 +17,7 @@ import { profitMargin, suggestedProfit } from "@/lib/productDetail";
 import type { MarketingAsset } from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 import ShareActions from "@/components/product-details/ShareActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface ResellerKitPanelProps {
   product: Product;
@@ -52,6 +53,7 @@ export default function ResellerKitPanel({
   );
   const [caption, setCaption] = useState(facebookCaption);
   const [copied, setCopied] = useState(false);
+  const { success, error } = useToast();
 
   const profit = useMemo(() => suggestedProfit(cost, sellingPrice), [cost, sellingPrice]);
   const margin = useMemo(() => profitMargin(profit, sellingPrice), [profit, sellingPrice]);
@@ -60,9 +62,11 @@ export default function ResellerKitPanel({
     try {
       await navigator.clipboard.writeText(caption);
       setCopied(true);
+      success("Facebook marketing caption copied to clipboard!");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+      error("Failed to copy caption to clipboard");
     }
   }
 

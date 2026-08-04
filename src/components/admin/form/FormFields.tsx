@@ -47,6 +47,7 @@ interface TextFieldProps {
   mono?: boolean;
   min?: number;
   autoFocus?: boolean;
+  disabled?: boolean;
 }
 
 export function TextField({
@@ -61,6 +62,7 @@ export function TextField({
   mono,
   min,
   autoFocus,
+  disabled,
 }: TextFieldProps) {
   const id = useId();
   return (
@@ -72,10 +74,11 @@ export function TextField({
         min={min}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        disabled={disabled}
         inputMode={type === "number" ? "decimal" : undefined}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
-        className={`h-11 ${controlBase} ${borderClass(error)} ${mono ? "font-mono" : ""}`}
+        className={`h-11 ${controlBase} ${borderClass(error)} ${mono ? "font-mono" : ""} ${disabled ? "bg-gray-50 text-ink-400 cursor-not-allowed" : ""}`}
       />
     </FieldShell>
   );
@@ -90,6 +93,7 @@ interface TextareaFieldProps {
   required?: boolean;
   error?: string;
   hint?: string;
+  disabled?: boolean;
 }
 
 export function TextareaField({
@@ -101,6 +105,7 @@ export function TextareaField({
   required,
   error,
   hint,
+  disabled,
 }: TextareaFieldProps) {
   const id = useId();
   return (
@@ -110,9 +115,10 @@ export function TextareaField({
         value={value}
         rows={rows}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
-        className={`py-2.5 ${controlBase} ${borderClass(error)}`}
+        className={`py-2.5 ${controlBase} ${borderClass(error)} ${disabled ? "bg-gray-50 text-ink-400 cursor-not-allowed" : ""}`}
       />
     </FieldShell>
   );
@@ -127,6 +133,7 @@ interface SelectFieldProps {
   required?: boolean;
   error?: string;
   hint?: string;
+  disabled?: boolean;
 }
 
 export function SelectField({
@@ -138,6 +145,7 @@ export function SelectField({
   required,
   error,
   hint,
+  disabled,
 }: SelectFieldProps) {
   const id = useId();
   return (
@@ -145,9 +153,10 @@ export function SelectField({
       <select
         id={id}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
-        className={`h-11 ${controlBase} ${borderClass(error)}`}
+        className={`h-11 ${controlBase} ${borderClass(error)} ${disabled ? "bg-gray-50 text-ink-400 cursor-not-allowed" : ""}`}
       >
         {placeholder && <option value="">{placeholder}</option>}
         {options.map((option) => (
@@ -165,9 +174,10 @@ interface ToggleFieldProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   hint?: string;
+  disabled?: boolean;
 }
 
-export function ToggleField({ label, checked, onChange, hint }: ToggleFieldProps) {
+export function ToggleField({ label, checked, onChange, hint, disabled }: ToggleFieldProps) {
   const id = useId();
   return (
     <div className="flex items-start justify-between gap-4">
@@ -180,10 +190,11 @@ export function ToggleField({ label, checked, onChange, hint }: ToggleFieldProps
         type="button"
         role="switch"
         aria-checked={checked}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 ${
           checked ? "bg-primary-600" : "bg-gray-200"
-        }`}
+        } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
       >
         <span
           className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${

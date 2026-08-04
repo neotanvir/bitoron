@@ -2,6 +2,7 @@
 
 import { ShoppingCart, Zap } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { useToast } from "@/components/ui/ToastProvider";
 import type { Product } from "@/lib/types";
 
 interface ProductCardActionsProps {
@@ -17,12 +18,14 @@ interface ProductCardActionsProps {
  */
 export default function ProductCardActions({ product }: ProductCardActionsProps) {
   const { addItem, openCart } = useCart();
+  const { success } = useToast();
   const { name, inStock } = product;
 
   function handleAddToCart(event: React.MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     addItem(product);
+    success(`Added "${name}" to cart`);
     openCart();
   }
 

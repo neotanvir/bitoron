@@ -16,6 +16,7 @@ import {
   deleteCategoryAction,
 } from "@/app/actions/admin/catalogActions";
 import type { CategoryInput } from "@/lib/admin/store";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const EMPTY: CategoryInput = {
   name: "",
@@ -41,6 +42,7 @@ interface CategoriesManagerProps {
 }
 
 export default function CategoriesManager({ initialCategories = [] }: CategoriesManagerProps) {
+  const { success, error } = useToast();
   const [categories, setCategories] = useState<AdminCategoryRow[]>(initialCategories);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<AdminCategoryRow | null>(null);
@@ -115,15 +117,21 @@ export default function CategoriesManager({ initialCategories = [] }: Categories
     if (editing) {
       const res = await updateCategoryAction(editing.id, draft);
       if (!res.success) {
-        setErrors({ global: "error" in res ? res.error : "Failed to update category" });
+        const errMsg = "error" in res ? res.error : "Failed to update category";
+        setErrors({ global: errMsg });
+        error(errMsg);
         return;
       }
+      success("Category updated successfully");
     } else {
       const res = await createCategoryAction(draft);
       if (!res.success) {
-        setErrors({ global: "error" in res ? res.error : "Failed to create category" });
+        const errMsg = "error" in res ? res.error : "Failed to create category";
+        setErrors({ global: errMsg });
+        error(errMsg);
         return;
       }
+      success("Category created successfully");
     }
     await refreshCategories();
     closeModal();
@@ -135,8 +143,18 @@ export default function CategoriesManager({ initialCategories = [] }: Categories
     if (target < 0 || target >= sorted.length) return;
     const targetCategory = sorted[target];
 
-    await updateCategoryAction(category.id, { position: targetCategory.position ?? target });
-    await updateCategoryAction(targetCategory.id, { position: category.position ?? index });
+    try {
+      const res1 = await updateCategoryAction(category.id, { position: targetCategory.position ?? target });
+      const res2 = await updateCategoryAction(targetCategory.id, { position: category.position ?? index });
+      
+      if (res1.success && res2.success) {
+        success("Category order updated successfully");
+      } else {
+        error("Failed to update category order");
+      }
+    } catch {
+      error("Failed to update category order");
+    }
     await refreshCategories();
   }
 
@@ -299,8 +317,13 @@ export default function CategoriesManager({ initialCategories = [] }: Categories
         danger
         onConfirm={async () => {
           if (deleteTarget) {
-            await deleteCategoryAction(deleteTarget.id);
-            await refreshCategories();
+            const res = await deleteCategoryAction(deleteTarget.id);
+            if (res.success) {
+              success("Category deleted successfully");
+              await refreshCategories();
+            } else {
+              error(res.error ?? "Failed to delete category");
+            }
           }
           setDeleteTarget(null);
         }}

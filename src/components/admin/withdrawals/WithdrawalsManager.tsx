@@ -14,6 +14,7 @@ import {
   type AdminWithdrawalRow,
 } from "@/app/actions/admin/financeActions";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface WithdrawalsManagerProps {
   initialWithdrawals?: AdminWithdrawalRow[];
@@ -24,6 +25,7 @@ export default function WithdrawalsManager({
 }: WithdrawalsManagerProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const { success, error } = useToast();
 
   const [withdrawals, setWithdrawals] = useState<AdminWithdrawalRow[]>(initialWithdrawals);
   const [search, setSearch] = useState("");
@@ -56,10 +58,12 @@ export default function WithdrawalsManager({
     if (!selectedWithdrawal || !actionModal) return;
     setActionError(null);
 
+    const actionType = actionModal;
+
     startTransition(async () => {
       let result: { success: boolean; error?: string };
 
-      if (actionModal === "APPROVE") {
+      if (actionType === "APPROVE") {
         result = await approveWithdrawalAction({
           withdrawalId: selectedWithdrawal.id,
           notes,
@@ -72,18 +76,26 @@ export default function WithdrawalsManager({
       }
 
       if (!result.success) {
-        setActionError(result.error ?? "Action failed.");
+        const errMsg = result.error ?? "Action failed.";
+        setActionError(errMsg);
+        error(errMsg);
         return;
       }
 
       // Optimistically update local state; server revalidation will sync on next nav
-      const newStatus = actionModal === "APPROVE" ? "Paid" : "Rejected";
+      const newStatus = actionType === "APPROVE" ? "Paid" : "Rejected";
       setWithdrawals((prev) =>
         prev.map((w) =>
           w.id === selectedWithdrawal.id
             ? { ...w, status: newStatus, remarks: notes || w.remarks }
             : w,
         ),
+      );
+
+      success(
+        actionType === "APPROVE"
+          ? "Withdrawal request approved successfully"
+          : "Withdrawal request rejected successfully"
       );
 
       setActionModal(null);

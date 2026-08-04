@@ -9,6 +9,7 @@ import CartSummary from "@/components/cart/CartSummary";
 import EmptyCart from "@/components/cart/EmptyCart";
 import { useCart } from "@/components/cart/CartProvider";
 import type { Product } from "@/lib/types";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const RECOMMENDATION_LIMIT = 4;
 
@@ -18,6 +19,7 @@ interface CartViewProps {
 
 export default function CartView({ recommendations = [] }: CartViewProps) {
   const { items, totals, isEmpty, updateQuantity, removeItem, clear } = useCart();
+  const { success } = useToast();
 
   const inCartIds = new Set(items.map((item) => item.product.id));
   const filteredRecs = recommendations
@@ -37,7 +39,10 @@ export default function CartView({ recommendations = [] }: CartViewProps) {
               </p>
               <button
                 type="button"
-                onClick={clear}
+                onClick={() => {
+                  clear();
+                  success("Cart cleared successfully");
+                }}
                 className="text-xs font-semibold text-ink-500 hover:text-accent-500"
               >
                 Clear cart
@@ -50,7 +55,10 @@ export default function CartView({ recommendations = [] }: CartViewProps) {
                   <CartLineItem
                     item={item}
                     onQuantityChange={(quantity) => updateQuantity(item.product.id, quantity)}
-                    onRemove={() => removeItem(item.product.id)}
+                    onRemove={() => {
+                      removeItem(item.product.id);
+                      success(`Removed "${item.product.name}" from cart`);
+                    }}
                   />
                 </li>
               ))}

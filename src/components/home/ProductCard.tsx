@@ -17,6 +17,8 @@ interface ProductCardProps {
   showWishlist?: boolean;
   /** Preloads image artwork for above-the-fold cards. */
   priority?: boolean;
+  /** Shows a loading state shimmer overlay on the card. */
+  loading?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export default function ProductCard({
   showDetails = false,
   showWishlist = false,
   priority = false,
+  loading = false,
 }: ProductCardProps) {
   const isList = layout === "list";
   const href = productDetailHref(product);
@@ -49,16 +52,21 @@ export default function ProductCard({
 
   return (
     <div
-      className={`group relative flex h-full overflow-hidden rounded-2xl border border-gray-100 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-primary-100 hover:shadow-xl ${isList ? "flex-row" : "flex-col"} ${className}`}
+      className={`group relative flex h-full overflow-hidden rounded-2xl border border-gray-100 bg-white interactive-card ${
+        loading ? "loading" : ""
+      } ${isList ? "flex-row" : "flex-col"} ${className}`}
+      aria-busy={loading}
     >
       {/* Stretched link: covers the whole card so any non-interactive area
           navigates to the product. Interactive children below use
           `pointer-events-none`/`pointer-events-auto` to sit above it. */}
-      <Link
-        href={href}
-        aria-label={`View ${product.name}`}
-        className="absolute inset-0 z-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-      />
+      {!loading && (
+        <Link
+          href={href}
+          aria-label={`View ${product.name}`}
+          className="absolute inset-0 z-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        />
+      )}
 
       <div className={`pointer-events-none relative z-10 shrink-0 ${isList ? "w-32 sm:w-48" : "w-full"}`}>
         <ProductImage

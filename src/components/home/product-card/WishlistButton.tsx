@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
+import { useToast } from "@/components/ui/ToastProvider";
 import type { Product } from "@/lib/types";
 
 interface WishlistButtonProps {
@@ -12,12 +13,20 @@ interface WishlistButtonProps {
 
 export default function WishlistButton({ productName, product }: WishlistButtonProps) {
   const { isWishlisted, toggle } = useWishlist();
+  const { success, error } = useToast();
   const wishlisted = isWishlisted(product.id);
 
   return (
     <button
       type="button"
-      onClick={() => toggle(product)}
+      onClick={() => {
+        toggle(product);
+        if (wishlisted) {
+          error(`Removed "${productName}" from wishlist`);
+        } else {
+          success(`Added "${productName}" to wishlist`);
+        }
+      }}
       aria-pressed={wishlisted}
       aria-label={
         wishlisted ? `Remove ${productName} from wishlist` : `Add ${productName} to wishlist`

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Share2, Link2, Check, MessageCircle, ThumbsUp, Send } from "lucide-react";
+import { useToast } from "@/components/ui/ToastProvider";
 import {
   buildWhatsAppUrl,
   buildMessengerUrl,
@@ -29,6 +30,7 @@ function openShare(url: string) {
  */
 export default function ShareActions({ share, compact = false }: ShareActionsProps) {
   const [copied, setCopied] = useState(false);
+  const { success, error } = useToast();
 
   async function handleNativeShare() {
     const text = buildCopyText(share);
@@ -48,9 +50,11 @@ export default function ShareActions({ share, compact = false }: ShareActionsPro
     try {
       await navigator.clipboard.writeText(buildCopyText(share));
       setCopied(true);
+      success("Product info & link copied to clipboard!");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+      error("Failed to copy link to clipboard");
     }
   }
 

@@ -18,6 +18,7 @@ import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { submitStorefrontOrderAction } from "@/app/actions/storefront/checkoutActions";
+import { useToast } from "@/components/ui/ToastProvider";
 import {
   calculateDeliveryCharge,
   getStoredDeliveryConfig,
@@ -62,6 +63,7 @@ export default function CheckoutClient() {
   const router = useRouter();
   const { items, totals, isEmpty, hydrated, clear } = useCart();
   const { user } = useAuth();
+  const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
 
   const [form, setForm] = useState<CheckoutFormState>(createInitialForm);
@@ -160,8 +162,12 @@ export default function CheckoutClient() {
 
     if (!serverResult.success) {
       console.warn("[Checkout] Server Action warning:", serverResult.error);
+      error(serverResult.error ?? "Failed to place order. Please try again.");
+      setSubmitting(false);
+      return;
     }
 
+    success("Order placed successfully!");
     orderStorageRef.current.saveLast(order);
     clear();
     router.push("/checkout/success");

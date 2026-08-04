@@ -10,6 +10,7 @@ import ResellerFormModal from "@/components/admin/resellers/ResellerFormModal";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
 import type { ResellerStatus } from "@prisma/client";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const PAGE_SIZE = 8;
 
@@ -38,6 +39,7 @@ interface ResellersManagerProps {
 }
 
 export default function ResellersManager({ initialResellers = [] }: ResellersManagerProps) {
+  const { success, error } = useToast();
   const [resellers, setResellers] = useState<AdminResellerListItem[]>(initialResellers);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | ResellerStatus>("");
@@ -95,8 +97,14 @@ export default function ResellersManager({ initialResellers = [] }: ResellersMan
 
   async function handleToggleStatus(reseller: AdminResellerListItem) {
     const nextStatus: ResellerStatus = reseller.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
-    await toggleResellerStatusAction(reseller.id, nextStatus);
-    refreshData();
+    const res = await toggleResellerStatusAction(reseller.id, nextStatus);
+    
+    if (res.success) {
+      success(`Reseller status updated to ${nextStatus.toLowerCase()} successfully`);
+      refreshData();
+    } else {
+      error(res.error ?? "Failed to update reseller status");
+    }
   }
 
   const columns: Column<AdminResellerListItem>[] = [

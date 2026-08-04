@@ -5,6 +5,7 @@ import StorefrontFrame from "@/components/layout/StorefrontFrame";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
+import { ToastProvider } from "@/components/ui/ToastProvider";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 const geistSans = Geist({
@@ -36,11 +37,13 @@ export default async function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider initialUser={initialUser}>
-          <CartProvider>
-            <WishlistProvider>
-              <StorefrontFrame>{children}</StorefrontFrame>
-            </WishlistProvider>
-          </CartProvider>
+          <ToastProvider>
+            <CartProvider>
+              <WishlistProvider>
+                <StorefrontFrame>{children}</StorefrontFrame>
+              </WishlistProvider>
+            </CartProvider>
+          </ToastProvider>
         </AuthProvider>
       </body>
     </html>

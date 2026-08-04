@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import Modal from "@/components/admin/Modal";
@@ -16,6 +16,7 @@ import {
   deleteBrandAction,
 } from "@/app/actions/admin/catalogActions";
 import type { BrandInput } from "@/lib/admin/store";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const EMPTY: BrandInput = { name: "", slug: "", description: "", logoUrl: null };
 
@@ -41,6 +42,9 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
   const [errors, setErrors] = useState<{ name?: string; slug?: string; global?: string }>({});
   const [slugTouched, setSlugTouched] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminBrandRow | null>(null);
+
+  const [isPending, startTransition] = useTransition();
+  const { success, error } = useToast();
 
   const refreshBrands = async () => {
     const res = await getAdminBrandsAction();
@@ -80,6 +84,7 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
   }
 
   function closeModal() {
+    if (isPending) return;
     setCreating(false);
     setEditing(null);
   }
@@ -99,21 +104,29 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    if (editing) {
-      const res = await updateBrandAction(editing.id, draft);
-      if (!res.success) {
-        setErrors({ global: "error" in res ? res.error : "Failed to update brand" });
-        return;
+    startTransition(async () => {
+      if (editing) {
+        const res = await updateBrandAction(editing.id, draft);
+        if (!res.success) {
+          const errMsg = "error" in res ? res.error : "Failed to update brand";
+          setErrors({ global: errMsg });
+          error(errMsg);
+          return;
+        }
+        success("Brand updated successfully");
+      } else {
+        const res = await createBrandAction(draft);
+        if (!res.success) {
+          const errMsg = "error" in res ? res.error : "Failed to create brand";
+          setErrors({ global: errMsg });
+          error(errMsg);
+          return;
+        }
+        success("Brand created successfully");
       }
-    } else {
-      const res = await createBrandAction(draft);
-      if (!res.success) {
-        setErrors({ global: "error" in res ? res.error : "Failed to create brand" });
-        return;
-      }
-    }
-    await refreshBrands();
-    closeModal();
+      await refreshBrands();
+      closeModal();
+    });
   }
 
   const columns: Column<AdminBrandRow>[] = [
@@ -190,10 +203,12 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
         title={editing ? "Edit brand" : "Add brand"}
         footer={
           <>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button variant="secondary" onClick={closeModal} disabled={isPending}>
               Cancel
             </Button>
-            <Button onClick={save}>{editing ? "Save changes" : "Create brand"}</Button>
+            <Button onClick={save} disabled={isPending}>
+              {editing ? (isPending ? "Saving..." : "Save changes") : (isPending ? "Creating..." : "Create brand")}
+            </Button>
           </>
         }
       >
@@ -205,6 +220,7 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
             onChange={handleNameChange}
             error={errors.name}
             autoFocus
+            disabled={isPending}
           />
           <TextField
             label="Slug"
@@ -216,18 +232,21 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
               patch({ slug });
             }}
             error={errors.slug}
+            disabled={isPending}
           />
           <TextField
             label="Logo URL"
             value={draft.logoUrl ?? ""}
             onChange={(value) => patch({ logoUrl: value || null })}
             placeholder="https://…"
+            disabled={isPending}
           />
           <TextareaField
             label="Description"
             value={draft.description}
             onChange={(description) => patch({ description })}
             rows={3}
+            disabled={isPending}
           />
         </div>
       </Modal>
@@ -237,15 +256,23 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
         title={deleteTarget ? `Delete “${deleteTarget.name}”?` : ""}
         description="Products from this brand won't be deleted, but they'll lose their brand."
         confirmLabel="Delete"
+        loading={isPending}
         danger
         onConfirm={async () => {
           if (deleteTarget) {
-            await deleteBrandAction(deleteTarget.id);
-            await refreshBrands();
+            startTransition(async () => {
+              const res = await deleteBrandAction(deleteTarget.id);
+              if (res.success) {
+                success("Brand deleted successfully");
+                await refreshBrands();
+              } else {
+                error(res.error ?? "Failed to delete brand");
+              }
+              setDeleteTarget(null);
+            });
           }
-          setDeleteTarget(null);
         }}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => !isPending && setDeleteTarget(null)}
       />
     </div>
   );

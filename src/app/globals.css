@@ -111,6 +111,87 @@ body {
 .card-heart-pop { animation: card-heart-pop 0.35s ease-out; }
 .card-badge-in { animation: card-badge-in 0.3s ease-out both; }
 
+/* Global Link Enhancements */
+a {
+  transition: color 0.2s ease-in-out, opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+}
+a:active {
+  opacity: 0.8;
+}
+a:focus-visible {
+  outline: 2px solid var(--color-primary-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+a[aria-disabled="true"],
+a.disabled {
+  pointer-events: none !important;
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+a.loading {
+  pointer-events: none !important;
+  opacity: 0.7 !important;
+  cursor: wait !important;
+}
+
+/* Card Interaction Styles */
+.interactive-card {
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+.interactive-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--color-primary-200) !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.08) !important;
+}
+.interactive-card:active {
+  transform: translateY(-1px) scale(0.99);
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.06) !important;
+}
+.interactive-card:focus-within {
+  outline: none;
+  border-color: var(--color-primary-500) !important;
+  box-shadow: 0 0 0 3px rgba(242, 113, 29, 0.15), 0 4px 12px -2px rgba(0, 0, 0, 0.06) !important;
+}
+.interactive-card.disabled,
+.interactive-card[aria-disabled="true"] {
+  pointer-events: none !important;
+  opacity: 0.5 !important;
+  filter: grayscale(1);
+  cursor: not-allowed !important;
+}
+.interactive-card.loading {
+  pointer-events: none !important;
+  position: relative;
+}
+.interactive-card.loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  background-size: 200% 100%;
+  animation: card-shimmer 1.5s infinite;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 20;
+}
+@keyframes card-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    #f3f4f6 25%,
+    #e5e7eb 50%,
+    #f3f4f6 75%
+  );
+  background-size: 200% 100%;
+  animation: card-shimmer 1.6s infinite linear;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -121,3 +202,4 @@ body {
     scroll-behavior: auto !important;
   }
 }
+

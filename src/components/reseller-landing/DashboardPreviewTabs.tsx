@@ -105,7 +105,7 @@ export default function DashboardPreviewTabs() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all ${
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 outline-none ${
                   isActive
                     ? "bg-primary-600 text-white shadow-md"
                     : "bg-gray-100 text-ink-600 hover:bg-gray-200"

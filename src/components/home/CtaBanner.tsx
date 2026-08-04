@@ -15,10 +15,20 @@ export default function CtaBanner() {
               Join thousands of successful resellers and start earning today!
             </p>
             <div className="mt-6 flex flex-wrap gap-4">
-              <Button href="/become-a-reseller" variant="dark" size="lg">
+              <Button
+                href="/become-a-reseller"
+                variant="dark"
+                size="lg"
+                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
                 Join Now &ndash; It&rsquo;s Free
               </Button>
-              <Button href="/#how-it-works" variant="outline-white" size="lg">
+              <Button
+                href="/#how-it-works"
+                variant="outline-white"
+                size="lg"
+                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
                 Learn More
               </Button>
             </div>

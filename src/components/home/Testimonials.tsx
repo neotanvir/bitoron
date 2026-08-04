@@ -27,7 +27,7 @@ export default function Testimonials() {
                 key={testimonial.name}
                 className="w-[85%] shrink-0 snap-start sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]"
               >
-                <figure className="flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                <figure className="flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-6 shadow-sm interactive-card">
                   <Quote className="size-7 text-primary-200" aria-hidden="true" />
                   <blockquote className="mt-3 flex-1 text-sm leading-relaxed text-ink-600">
                     &ldquo;{testimonial.quote}&rdquo;

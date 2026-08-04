@@ -69,7 +69,7 @@ export default function MarketingResources() {
           {resourceCards.map((item) => (
             <div
               key={item.title}
-              className="group relative flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary-300 hover:shadow-lg"
+              className="group relative flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-white p-6 shadow-sm interactive-card"
             >
               <div>
                 <div className="flex items-center justify-between">

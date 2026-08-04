@@ -71,9 +71,18 @@ export default function DataTable<T>({
             <tr
               key={getRowId(row)}
               {...(onRowClick
-                ? { onClick: (event: React.MouseEvent) => handleRowClick(event, row) }
+                ? {
+                    onClick: (event: React.MouseEvent) => handleRowClick(event, row),
+                    tabIndex: 0,
+                    onKeyDown: (event: React.KeyboardEvent) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onRowClick(row);
+                      }
+                    },
+                  }
                 : {})}
-              className={`transition-colors hover:bg-gray-50/60 ${
+              className={`transition-colors hover:bg-gray-50/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-600 focus-visible:bg-gray-50/80 outline-none ${
                 onRowClick ? "cursor-pointer" : ""
               }`}
             >

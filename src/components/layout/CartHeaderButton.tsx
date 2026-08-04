@@ -17,7 +17,7 @@ export default function CartHeaderButton() {
       type="button"
       onClick={openCart}
       aria-label={`Open cart (${count} ${count === 1 ? "item" : "items"})`}
-      className="group relative flex flex-col items-center gap-0.5 text-ink-700 transition-colors hover:text-primary-600"
+      className="group relative flex flex-col items-center gap-0.5 text-ink-700 transition-colors hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-600 rounded-lg outline-none"
     >
       <span className="relative">
         <ShoppingCart className="size-5" aria-hidden="true" />

@@ -95,10 +95,10 @@ export default function MembershipPlans() {
           {plans.map((plan) => (
             <div
               key={plan.name}
-              className={`relative flex flex-col justify-between rounded-3xl bg-white p-8 shadow-sm transition-all duration-300 ${
+              className={`relative flex flex-col justify-between rounded-3xl bg-white p-8 shadow-sm interactive-card ${
                 plan.highlighted
                   ? "border-2 border-primary-500 shadow-xl ring-4 ring-primary-500/10 lg:-translate-y-2"
-                  : "border border-gray-200 hover:shadow-md"
+                  : "border border-gray-200"
               }`}
             >
               {plan.badge && (
