@@ -18,6 +18,16 @@ export function emailError(value: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Email validation for the optional-email case (customer registration).
+ * Empty is allowed; when present it must be well-formed.
+ */
+export function optionalEmailError(value: string): string | undefined {
+  if (!value.trim()) return undefined;
+  if (!EMAIL_PATTERN.test(value.trim())) return "Enter a valid email address.";
+  return undefined;
+}
+
 export function passwordError(value: string): string | undefined {
   if (!value) return "Password is required.";
   if (value.length < PASSWORD_MIN_LENGTH) {
@@ -33,11 +43,50 @@ export function requiredError(value: string, label: string): string | undefined 
 // Bangladeshi mobile numbers: optional +880/880/0 prefix, then 1[3-9] + 8 digits.
 const PHONE_PATTERN = /^(?:\+?880|0)1[3-9]\d{8}$/;
 
+/**
+ * Canonical local form of a Bangladeshi mobile number: leading +880/880 stripped
+ * to a single leading 0 (e.g. "+8801711..." -> "01711..."). Returns "" for empty
+ * input. Used for DB uniqueness and to derive the email-less login sentinel.
+ */
+export function normalizePhone(value: string): string {
+  const digits = value.replace(/[\s-]/g, "").trim();
+  if (!digits) return "";
+  if (PHONE_PATTERN.test(digits)) {
+    // +8801... or 8801... -> 01...
+    return digits.replace(/^\+?880/, "0");
+  }
+  return digits;
+}
+
 export function phoneError(value: string): string | undefined {
   const normalized = value.replace(/[\s-]/g, "").trim();
   if (!normalized) return "Phone number is required.";
   if (!PHONE_PATTERN.test(normalized)) return "Enter a valid phone number (e.g. 01712345678).";
   return undefined;
+}
+
+// --- Email-less (phone-only) customer support -----------------------------
+//
+// Better Auth's email/password flow needs an email-shaped, unique identifier.
+// A customer who registers without an email is given a synthetic internal id of
+// the form `{normalizedPhone}@phone.bitoron.bd`. This sentinel is NEVER shown to
+// the user and MUST be excluded from any real email sending / marketing / public
+// display / exports. `PHONE_EMAIL_DOMAIN` is the single source of truth for that
+// domain; use `isPhoneEmail` everywhere a real-email-vs-sentinel decision is made.
+
+export const PHONE_EMAIL_DOMAIN = "@phone.bitoron.bd";
+
+/**
+ * Build the internal sentinel identifier for a phone-only customer. `phone`
+ * should already be normalized (see `normalizePhone`).
+ */
+export function createPhoneEmail(normalizedPhone: string): string {
+  return `${normalizedPhone}${PHONE_EMAIL_DOMAIN}`;
+}
+
+/** True when an email is an internal phone-derived sentinel id. */
+export function isPhoneEmail(email: string | null | undefined): boolean {
+  return !!email && email.endsWith(PHONE_EMAIL_DOMAIN);
 }
 
 export function matchError(value: string, other: string): string | undefined {
@@ -61,11 +110,22 @@ export function validateLogin(values: LoginCredentials): FieldErrors<LoginCreden
   return errors;
 }
 
-export function validateRegister(values: RegisterInput): FieldErrors<RegisterInput> {
+export interface RegisterValidationOptions {
+  /**
+   * When true, email is mandatory (reseller registration).
+   * When false (default), email is optional (customer registration).
+   */
+  requireEmail?: boolean;
+}
+
+export function validateRegister(
+  values: RegisterInput,
+  options: RegisterValidationOptions = {},
+): FieldErrors<RegisterInput> {
   const errors: FieldErrors<RegisterInput> = {};
   const name = requiredError(values.name, "Full name");
   if (name) errors.name = name;
-  const email = emailError(values.email);
+  const email = options.requireEmail ? emailError(values.email) : optionalEmailError(values.email);
   if (email) errors.email = email;
   const phone = phoneError(values.phone);
   if (phone) errors.phone = phone;

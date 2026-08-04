@@ -38,7 +38,7 @@ export default function ResellerHero() {
             </p>
 
             <div className="mt-2 flex flex-col gap-3.5 sm:flex-row sm:justify-center lg:justify-start">
-              <Button href="/register" size="lg" className="w-full sm:w-auto shadow-lg shadow-primary-500/20 hover:shadow-xl hover:shadow-primary-500/30 transition-all">
+              <Button href="/register?role=reseller" size="lg" className="w-full sm:w-auto shadow-lg shadow-primary-500/20 hover:shadow-xl hover:shadow-primary-500/30 transition-all">
                 Become a Reseller
               </Button>
               <Button

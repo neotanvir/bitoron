@@ -30,7 +30,7 @@ export default function ResellerFinalCta() {
             </p>
 
             <div className="mt-2">
-              <Button href="/register" variant="dark" size="lg">
+              <Button href="/register?role=reseller" variant="dark" size="lg">
                 Become a Reseller Today
               </Button>
             </div>

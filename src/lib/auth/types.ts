@@ -3,7 +3,14 @@ export type UserRole = "ADMIN" | "RESELLER" | "CUSTOMER" | "STAFF";
 export interface User {
   id: string;
   name: string;
-  email: string;
+  /**
+   * `null` when the customer registered without an email. In that case Better
+   * Auth stores an internal sentinel id (`{phone}@phone.bitoron.bd`) in the
+   * `User.email` DB column; callers must use `isPhoneEmail(...)` to distinguish a
+   * real email from a sentinel and exclude sentinels from any real email sending.
+   * This client-side type exposes the logical value (`null`) instead.
+   */
+  email: string | null;
   role?: UserRole;
   /** Required at registration; optional here for sessions created before it existed. */
   phone?: string;

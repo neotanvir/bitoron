@@ -18,9 +18,14 @@ import {
 
 interface RegisterFormProps {
   redirectTo: string;
+  /**
+   * When true, email is mandatory (reseller registration via /register?role=reseller).
+   * When false (default), email is optional (customer registration).
+   */
+  requireEmail?: boolean;
 }
 
-export default function RegisterForm({ redirectTo }: RegisterFormProps) {
+export default function RegisterForm({ redirectTo, requireEmail = false }: RegisterFormProps) {
   const router = useRouter();
   const { register } = useAuth();
   const termsId = useId();
@@ -42,7 +47,7 @@ export default function RegisterForm({ redirectTo }: RegisterFormProps) {
   }
 
   async function handleSubmit() {
-    const fieldErrors = validateRegister(values);
+    const fieldErrors = validateRegister(values, { requireEmail });
     setErrors(fieldErrors);
     if (!hasNoErrors(fieldErrors)) return;
 
@@ -88,14 +93,14 @@ export default function RegisterForm({ redirectTo }: RegisterFormProps) {
         required
       />
       <TextField
-        label="Email"
+        label={requireEmail ? "Email" : "Email (optional)"}
         type="email"
         inputMode="email"
         value={values.email}
         onChange={(email) => update({ email })}
         error={errors.email}
         autoComplete="email"
-        required
+        required={requireEmail}
       />
       <TextField
         label="Phone Number"
