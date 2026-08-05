@@ -40,6 +40,7 @@ async function runEndToEndMarketplaceIntegrationTest() {
       { productId: "prd_shirt", productName: "Casual Shirt", unitPrice: 1200, unitCost: 800, quantity: 2 },
     ],
     shippingAddressId: "addr_dhaka_e2e",
+    shippingTotal: 60, // fixture value — this test covers settlement/reconciliation, not delivery pricing
   });
 
   assert.strictEqual(order.status, "HOLD_APPLIED", "Order status initialized to HOLD_APPLIED");

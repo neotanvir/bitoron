@@ -9,6 +9,7 @@ import type { AdminOrder, AdminOrderStatus } from "@/lib/admin/store";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { formatDate } from "@/lib/admin/format";
+import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
@@ -206,6 +207,13 @@ export async function createAdminOrderAction(
       },
     });
 
+    // Same shared calculator storefront checkout uses — an admin-created
+    // order must charge the same district-based fee a customer would see.
+    const { fee: shippingTotal } = await calculateDeliveryFee(
+      input.shippingAddress.district,
+      input.shippingAddress.city,
+    );
+
     const result = await orderService.placeOrder({
       userId: resolvedUserId,
       resellerId: input.resellerId ?? undefined,
@@ -217,6 +225,7 @@ export async function createAdminOrderAction(
         quantity: i.quantity,
       })),
       shippingAddressId: address.id,
+      shippingTotal,
     });
 
     await AuditLogService.logAction({

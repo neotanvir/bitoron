@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 
 export interface ResellerOrderItemInput {
   productId: string;
@@ -161,6 +162,13 @@ export async function createResellerOrderAction(
       }
     }
 
+    // Same shared calculator storefront checkout and admin orders use —
+    // resolved once, before the transaction, since it only reads settings.
+    const { fee: deliveryFee } = await calculateDeliveryFee(
+      input.shippingAddress.district,
+      input.shippingAddress.city,
+    );
+
     const { orderId, orderNumber } = await prisma.$transaction(async (tx) => {
       // 1. Create Customer Address
       const address = await tx.address.create({
@@ -232,7 +240,6 @@ export async function createResellerOrderAction(
       });
       const generatedOrderNumber = `BTR-${year}-${String(seq.current).padStart(6, "0")}`;
 
-      const deliveryFee = 100; // Standard delivery fee
       const grandTotal = subtotal + deliveryFee;
 
       // Create Order

@@ -57,6 +57,7 @@ async function runAdminWorkflowTests() {
       { productId: "prd_1", productName: "Premium Shirt", unitPrice: 500, unitCost: 350, quantity: 2 },
     ],
     shippingAddressId: "addr_dhaka_1",
+    shippingTotal: 60, // fixture value — this test covers wallet/deposit behavior, not delivery pricing
   });
 
   assert(order.status === "HOLD_APPLIED", "Order placed with HOLD_APPLIED status");

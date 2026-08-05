@@ -51,8 +51,14 @@ export class OrderService {
     billingAddressId?: string;
     couponId?: string;
     discountTotal?: number;
-    /** Server-resolved delivery fee (BDT). Never trust a client-submitted value here. */
-    shippingTotal?: number;
+    /**
+     * Delivery fee (BDT), resolved by the caller via
+     * `calculateDeliveryFee()` (`@/lib/delivery/calculator`) — the single
+     * shared delivery calculator every order-creation path must use.
+     * Required, with no fallback here, so a caller can never silently ship
+     * an order with a stale or hardcoded amount.
+     */
+    shippingTotal: number;
     /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
     idempotencyKey?: string;
   }): Promise<{ order: Order; timeline: OrderTimeline }> {
@@ -64,7 +70,7 @@ export class OrderService {
       billingAddressId,
       couponId,
       discountTotal = 0,
-      shippingTotal = 60,
+      shippingTotal,
       idempotencyKey,
     } = params;
 
@@ -428,7 +434,8 @@ export interface PlaceOrderInput {
   billingAddressId?: string;
   couponId?: string;
   discountTotal?: number;
-  shippingTotal?: number;
+  /** Resolved via `calculateDeliveryFee()` — see `@/lib/delivery/calculator`. */
+  shippingTotal: number;
   idempotencyKey?: string;
 }
 

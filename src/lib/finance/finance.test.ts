@@ -67,6 +67,7 @@ async function runFinanceTests() {
       { productId: "prd_1", productName: "Product 1", unitPrice: 200, unitCost: 150, quantity: 2 },
     ],
     shippingAddressId: "addr_1",
+    shippingTotal: 60, // fixture value — this test covers settlement/ledger behavior, not delivery pricing
   });
 
   assert(order1.financialStatus === "HELD", "Order 1 - financial status is HELD");
