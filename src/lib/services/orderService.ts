@@ -7,10 +7,13 @@ import type {
   SettlementRecord,
 } from "@/lib/database";
 import { WalletService } from "@/lib/finance/WalletService";
+import { PrismaWalletRepository } from "@/lib/finance/PrismaWalletRepository";
 import { NotificationService } from "./NotificationService";
 import { AuditLogService } from "./AuditLogService";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { prisma } from "@/lib/prisma";
+
+const walletRepository = new PrismaWalletRepository();
 
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: ["HOLD_APPLIED", "CONFIRMED", "CANCELLED"],
@@ -43,12 +46,13 @@ export class OrderService {
   public static async placeOrder(params: {
     userId: string;
     resellerId?: string;
-    items: Array<{ productId: string; productName: string; sku?: string | null; unitPrice: number; unitCost: number; quantity: number }>;
+    items: Array<{ productId: string; variantId?: string | null; productName: string; sku?: string | null; unitPrice: number; unitCost: number; quantity: number }>;
     shippingAddressId: string;
     billingAddressId?: string;
     couponId?: string;
+    discountTotal?: number;
   }): Promise<{ order: Order; timeline: OrderTimeline }> {
-    const { userId, resellerId, items, shippingAddressId, billingAddressId, couponId } = params;
+    const { userId, resellerId, items, shippingAddressId, billingAddressId, couponId, discountTotal = 0 } = params;
 
     // Security deposit & wallet check only applies to reseller-sourced orders.
     // Direct storefront customers (COD) are not subject to the wallet requirement.
@@ -65,7 +69,14 @@ export class OrderService {
     const productIds = items.map((i) => i.productId);
     const dbProducts = await prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, name: true, minSellingPrice: true, basePrice: true, cost: true },
+      select: {
+        id: true,
+        name: true,
+        minSellingPrice: true,
+        basePrice: true,
+        cost: true,
+        variants: { orderBy: { position: "asc" }, take: 1, select: { id: true } },
+      },
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
@@ -83,8 +94,14 @@ export class OrderService {
       const baseCost = product ? Number(product.basePrice || product.cost || i.unitCost) : i.unitCost;
       const unitProfit = Math.max(0, i.unitPrice - baseCost);
       const lineProfit = unitProfit * i.quantity;
+      // The storefront cart doesn't track variants, so resolve the product's
+      // primary variant here — the same one used for stock/SKU elsewhere
+      // (see storefrontProductService.ts) — so checkout can enforce the same
+      // per-variant inventory rule the reseller panel already does.
+      const variantId = i.variantId ?? product?.variants[0]?.id ?? null;
       return {
         ...i,
+        variantId,
         unitCost: baseCost,
         unitProfit,
         lineProfit,
@@ -95,7 +112,7 @@ export class OrderService {
     const resellerProfit = itemsWithProfit.reduce((sum, item) => sum + item.lineProfit, 0);
 
     const shippingTotal = 60;
-    const grandTotal = subtotal + shippingTotal;
+    const grandTotal = subtotal + shippingTotal - discountTotal;
     const now = new Date();
     const orderNumber = `ORD-${Date.now()}`;
 
@@ -107,12 +124,14 @@ export class OrderService {
       billingAddressId: billingAddressId ?? null,
       subtotal,
       shippingTotal,
+      discountTotal,
       grandTotal,
       securityDeposit,
       resellerProfit,
       couponId: couponId ?? null,
       items: itemsWithProfit.map((i) => ({
         productId: i.productId,
+        variantId: i.variantId,
         productName: i.productName,
         sku: i.sku ?? null,
         unitPrice: i.unitPrice,
@@ -189,20 +208,18 @@ export class OrderService {
         },
       });
 
-      if (newStatus === "SHIPPED" && existing.resellerId) {
-        WalletService.consumeHold(existing.userId, Number(existing.securityDeposit), {
-          orderId,
-          remarks: `Courier pickup confirmed. Security deposit consumed for order #${existing.orderNumber}`,
-          createdBy: updatedBy,
-          tx,
-        });
-      } else if (newStatus === "CANCELLED" && existing.resellerId && !existing.handedToCourierAt) {
-        WalletService.releaseHold(existing.userId, Number(existing.securityDeposit), {
-          orderId,
-          remarks: `Pre-pickup cancellation: Release BDT ${existing.securityDeposit} hold back to reseller balance.`,
-          createdBy: updatedBy,
-          tx,
-        });
+      // Security deposit hold/release lives entirely in the WalletTransaction
+      // ledger (via WalletProjectionService downstream) — never the in-memory
+      // WalletService. Skip when there's nothing held: an order only ever
+      // gets a real "hold" ledger entry if a security deposit was actually
+      // charged at placement time, and most orders today have none.
+      const depositAmount = Number(existing.securityDeposit);
+      if (depositAmount > 0 && existing.resellerId) {
+        if (newStatus === "SHIPPED") {
+          await walletRepository.transitionLedgerHoldStatus(orderId, "CONSUMED", tx);
+        } else if (newStatus === "CANCELLED" && !existing.handedToCourierAt) {
+          await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
+        }
       }
 
       return order;
@@ -386,6 +403,7 @@ export interface PlaceOrderInput {
   resellerId?: string;
   items: Array<{
     productId: string;
+    variantId?: string | null;
     productName: string;
     sku?: string | null;
     unitPrice: number;
@@ -395,6 +413,7 @@ export interface PlaceOrderInput {
   shippingAddressId: string;
   billingAddressId?: string;
   couponId?: string;
+  discountTotal?: number;
 }
 
 export const orderService = OrderService;

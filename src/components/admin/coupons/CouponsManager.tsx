@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
@@ -9,8 +9,13 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import CouponFormModal from "@/components/admin/coupons/CouponFormModal";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { useAdminService, useCoupons } from "@/lib/admin/store";
-import type { AdminCoupon } from "@/lib/admin/store";
+import {
+  getAdminCouponsAction,
+  deleteAdminCouponAction,
+  toggleAdminCouponAction,
+  type AdminCouponRow,
+} from "@/app/actions/admin/couponActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const PAGE_SIZE = 8;
 
@@ -18,25 +23,34 @@ const selectClass =
   "h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600";
 
 /** Formats a coupon's discount value depending on its type. */
-function formatDiscount(coupon: AdminCoupon): string {
+function formatDiscount(coupon: AdminCouponRow): string {
   return coupon.type === "PERCENTAGE" ? `${coupon.value}%` : formatTaka(coupon.value);
 }
 
-/**
- * Client-side coupon list with search, active/inactive filter, pagination, and
- * full CRUD (create/edit/delete/toggle). Reads from the shared admin store and
- * mutates via the admin service — the same pattern as Orders/Products/Resellers.
- */
-export default function CouponsManager() {
-  const coupons = useCoupons();
-  const service = useAdminService();
+interface CouponsManagerProps {
+  initialCoupons: AdminCouponRow[];
+}
 
+/**
+ * Coupon list with search, active/inactive filter, pagination, and full
+ * CRUD (create/edit/delete/toggle) — backed by the real Prisma `Coupon`
+ * table, the same one checkout validates codes against.
+ */
+export default function CouponsManager({ initialCoupons }: CouponsManagerProps) {
+  const [coupons, setCoupons] = useState<AdminCouponRow[]>(initialCoupons);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<AdminCoupon | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminCoupon | null>(null);
+  const [editing, setEditing] = useState<AdminCouponRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCouponRow | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const { success, error } = useToast();
+
+  async function refreshCoupons() {
+    const res = await getAdminCouponsAction();
+    if (res.success) setCoupons(res.coupons);
+  }
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -59,12 +73,39 @@ export default function CouponsManager() {
     setFormOpen(true);
   }
 
-  function openEdit(coupon: AdminCoupon) {
+  function openEdit(coupon: AdminCouponRow) {
     setEditing(coupon);
     setFormOpen(true);
   }
 
-  const columns: Column<AdminCoupon>[] = [
+  function toggleActive(coupon: AdminCouponRow) {
+    startTransition(async () => {
+      const res = await toggleAdminCouponAction(coupon.id, !coupon.active);
+      if (!res.success) {
+        error(res.error);
+        return;
+      }
+      await refreshCoupons();
+    });
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    startTransition(async () => {
+      const res = await deleteAdminCouponAction(target.id);
+      if (!res.success) {
+        error(res.error ?? "Failed to delete coupon.");
+        setDeleteTarget(null);
+        return;
+      }
+      success("Coupon deleted successfully");
+      await refreshCoupons();
+      setDeleteTarget(null);
+    });
+  }
+
+  const columns: Column<AdminCouponRow>[] = [
     {
       header: "Code",
       cell: (coupon) => (
@@ -116,7 +157,7 @@ export default function CouponsManager() {
             { label: "Edit", onSelect: () => openEdit(coupon) },
             {
               label: coupon.active ? "Deactivate" : "Activate",
-              onSelect: () => service.coupons.toggle(coupon.id, !coupon.active),
+              onSelect: () => toggleActive(coupon),
             },
             { label: "Delete", danger: true, onSelect: () => setDeleteTarget(coupon) },
           ]}
@@ -156,7 +197,8 @@ export default function CouponsManager() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
+            disabled={isPending}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-60"
           >
             <Plus className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">Add coupon</span>
@@ -207,19 +249,17 @@ export default function CouponsManager() {
           key={editing?.id ?? "new"}
           coupon={editing}
           onClose={() => setFormOpen(false)}
+          onSaved={refreshCoupons}
         />
       )}
 
       <ConfirmDialog
         open={deleteTarget !== null}
         title={deleteTarget ? `Delete ${deleteTarget.code}?` : ""}
-        description="This permanently removes the coupon."
+        description="This deactivates the coupon so it can no longer be used at checkout."
         confirmLabel="Delete"
         danger
-        onConfirm={() => {
-          if (deleteTarget) service.coupons.remove(deleteTarget.id);
-          setDeleteTarget(null);
-        }}
+        onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
     </div>

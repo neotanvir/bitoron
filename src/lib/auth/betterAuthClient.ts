@@ -8,6 +8,7 @@ import {
   isPhoneEmail,
   normalizePhone,
 } from "./validation";
+import { completeResellerRegistrationAction } from "@/lib/actions/sessionActions";
 
 // When NEXT_PUBLIC_APP_URL is set, use it; otherwise let Better Auth resolve
 // the origin from `window.location` in the browser. This avoids baking
@@ -111,12 +112,22 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           return { ok: false, error: res.error.message || "Registration failed." };
         }
 
+        if (input.role === "reseller") {
+          // Best-effort: the Better Auth account already exists at this point.
+          // A failure here shouldn't strand the user with no account at all —
+          // it's logged so it can be retried/fixed rather than silently lost.
+          const result = await completeResellerRegistrationAction();
+          if (!result.success) {
+            console.error("[register] Failed to complete reseller registration:", result.error);
+          }
+        }
+
         const user = {
           id: res.data.user.id,
           name: res.data.user.name,
           email: logicalEmail(res.data.user.email),
           emailVerified: res.data.user.emailVerified,
-          role: ((res.data.user as { role?: string }).role ?? "CUSTOMER") as import("./types").UserRole,
+          role: (input.role === "reseller" ? "RESELLER" : "CUSTOMER") as import("./types").UserRole,
           phone: normalizedPhone,
         };
 

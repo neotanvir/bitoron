@@ -1,6 +1,6 @@
 "use server";
 
-import { OrderService } from "@/lib/services";
+import { OrderService, orderService } from "@/lib/services";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import { eventBus } from "@/lib/events/eventBus";
 import { requireRole } from "@/lib/auth/serverAuth";
@@ -8,6 +8,7 @@ import type { OrderStatus } from "@/lib/database";
 import type { AdminOrder, AdminOrderStatus } from "@/lib/admin/store";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { formatDate } from "@/lib/admin/format";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
@@ -22,6 +23,14 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
         .filter(Boolean)
         .join(", ")
     : "No address provided";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const latestTracking = (o.courierTrackings || [])[0] as any;
+  const noteLines: string[] = (o.notes || []).map(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (n: any) => `[${formatDate(new Date(n.createdAt))}] ${n.note}`,
+  );
+  if (o.couponId) noteLines.push(`Coupon: ${o.couponId}`);
 
   return {
     id: o.id,
@@ -44,13 +53,12 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
       discount: 0,
     })),
     shippingCharge: Number(o.shippingTotal || 0),
-    // No courier is ever actually assigned yet (courier integration is out of
-    // scope) — leave blank rather than claim a specific fake courier.
-    courier: "",
+    courier: latestTracking?.courierName ?? "",
+    trackingNumber: latestTracking?.trackingNumber ?? undefined,
     paymentMethod: "COD",
     paymentStatus: o.status === "DELIVERED" ? "PAID" : "PENDING",
     status: (o.status as AdminOrderStatus) || "PENDING",
-    notes: o.couponId ? `Coupon: ${o.couponId}` : "",
+    notes: noteLines.join("\n"),
     resellerId: o.resellerId || null,
     resellerName: o.reseller?.user?.name || o.reseller?.storeName || null,
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
@@ -58,6 +66,15 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
     updatedAt: (o.updatedAt || new Date()).toISOString(),
   };
 }
+
+const ORDER_INCLUDE = {
+  items: true,
+  user: { select: { id: true, name: true, email: true, phone: true } },
+  shippingAddress: true,
+  reseller: { include: { user: { select: { name: true } } } },
+  courierTrackings: { orderBy: { createdAt: "desc" as const }, take: 1 },
+  notes: { orderBy: { createdAt: "desc" as const } },
+};
 
 export async function getAdminOrdersAction(filter?: {
   resellerId?: string;
@@ -73,12 +90,7 @@ export async function getAdminOrdersAction(filter?: {
 
   const dbOrders = await prisma.order.findMany({
     where,
-    include: {
-      items: true,
-      user: { select: { id: true, name: true, email: true, phone: true } },
-      shippingAddress: true,
-      reseller: { include: { user: { select: { name: true } } } },
-    },
+    include: ORDER_INCLUDE,
     orderBy: { createdAt: "desc" },
   });
 
@@ -111,5 +123,206 @@ export async function updateOrderStatusAction(input: {
   revalidatePath("/admin");
   revalidatePath("/reseller");
   return result.order;
+}
+
+export interface CreateAdminOrderInput {
+  customerId?: string | null;
+  customerName: string;
+  phone: string;
+  email?: string | null;
+  shippingAddress: {
+    line1: string;
+    line2?: string | null;
+    city: string;
+    district: string;
+    postcode: string;
+  };
+  items: Array<{
+    productId: string;
+    productName: string;
+    unitPrice: number;
+    quantity: number;
+  }>;
+  /** Real Reseller.id — attributes the order and applies MSP/security-deposit rules, same as the reseller panel. */
+  resellerId?: string | null;
+}
+
+/**
+ * Creates an order from the admin panel. Deliberately thin: it only resolves
+ * the customer and shipping address, then hands off to the exact same
+ * orderService.placeOrder pipeline customer and reseller checkout already
+ * use — so MSP floor checks and atomic inventory deduction apply identically
+ * here, with no separate "admin" code path to drift out of sync.
+ */
+export async function createAdminOrderAction(
+  input: CreateAdminOrderInput,
+): Promise<{ success: boolean; orderId?: string; orderNumber?: string; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (!input.customerName?.trim() || !input.phone?.trim()) {
+      return { success: false, error: "Customer name and phone are required." };
+    }
+    if (!input.shippingAddress?.line1?.trim() || !input.shippingAddress?.district?.trim()) {
+      return { success: false, error: "Shipping address and district are required." };
+    }
+    if (!input.items || input.items.length === 0) {
+      return { success: false, error: "At least one item is required." };
+    }
+
+    let resolvedUserId: string;
+    if (input.customerId) {
+      const existing = await prisma.user.findUnique({ where: { id: input.customerId } });
+      if (!existing) return { success: false, error: "Selected customer not found." };
+      resolvedUserId = existing.id;
+    } else {
+      const normalizedPhone = input.phone.trim();
+      const existingByPhone = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
+      resolvedUserId = existingByPhone
+        ? existingByPhone.id
+        : (
+            await prisma.user.create({
+              data: {
+                name: input.customerName.trim(),
+                phone: normalizedPhone,
+                email: input.email?.trim() || null,
+                status: "ACTIVE",
+              },
+            })
+          ).id;
+    }
+
+    const address = await prisma.address.create({
+      data: {
+        userId: resolvedUserId,
+        fullName: input.customerName.trim(),
+        phone: input.phone.trim(),
+        line1: input.shippingAddress.line1.trim(),
+        line2: input.shippingAddress.line2?.trim() || null,
+        city: input.shippingAddress.city.trim() || input.shippingAddress.district.trim(),
+        district: input.shippingAddress.district.trim(),
+        postcode: input.shippingAddress.postcode?.trim() || "1000",
+        type: "SHIPPING",
+      },
+    });
+
+    const result = await orderService.placeOrder({
+      userId: resolvedUserId,
+      resellerId: input.resellerId ?? undefined,
+      items: input.items.map((i) => ({
+        productId: i.productId,
+        productName: i.productName,
+        unitPrice: i.unitPrice,
+        unitCost: 0,
+        quantity: i.quantity,
+      })),
+      shippingAddressId: address.id,
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "ORDER_CREATED_BY_ADMIN",
+      targetType: "Order",
+      targetId: result.order.id,
+      remarks: `Order ${result.order.orderNumber} created by admin for ${input.customerName}`,
+    });
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+    if (input.resellerId) revalidatePath("/reseller");
+
+    return { success: true, orderId: result.order.id, orderNumber: result.order.orderNumber };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to create order.";
+    return { success: false, error: message };
+  }
+}
+
+export interface UpdateAdminOrderDetailsInput {
+  orderId: string;
+  status?: OrderStatus;
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  note?: string | null;
+}
+
+/**
+ * Updates only what's safe to change after an order exists: status, courier
+ * assignment, tracking number, and internal notes. Items, prices, and the
+ * customer are immutable once an order is created.
+ */
+export async function updateAdminOrderDetailsAction(
+  input: UpdateAdminOrderDetailsInput,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const existing = await prisma.order.findUnique({ where: { id: input.orderId } });
+    if (!existing) {
+      return { success: false, error: "Order not found." };
+    }
+
+    if (input.status && input.status !== existing.status) {
+      // Reuses updateOrderStatusAction so the state-machine validation,
+      // ledger consume/release, audit log, and notifications all run exactly
+      // as they do everywhere else — no separate status-change logic here.
+      await updateOrderStatusAction({ orderId: input.orderId, newStatus: input.status });
+    }
+
+    const courierName = input.courierName?.trim();
+    const trackingNumber = input.trackingNumber?.trim();
+    if (courierName || trackingNumber) {
+      const latest = await prisma.courierTracking.findFirst({
+        where: { orderId: input.orderId },
+        orderBy: { createdAt: "desc" },
+      });
+      if (latest) {
+        await prisma.courierTracking.update({
+          where: { id: latest.id },
+          data: {
+            courierName: courierName || latest.courierName,
+            trackingNumber: trackingNumber || latest.trackingNumber,
+          },
+        });
+      } else {
+        await prisma.courierTracking.create({
+          data: {
+            orderId: input.orderId,
+            courierName: courierName || "Not assigned",
+            trackingNumber: trackingNumber || "",
+            status: "Assigned",
+          },
+        });
+      }
+    }
+
+    const note = input.note?.trim();
+    if (note) {
+      await prisma.orderNote.create({
+        data: {
+          orderId: input.orderId,
+          note,
+          isPrivate: true,
+          createdBy: admin.id,
+        },
+      });
+    }
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "ORDER_DETAILS_UPDATED",
+      targetType: "Order",
+      targetId: input.orderId,
+      remarks: "Updated courier/tracking/notes",
+    });
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update order.";
+    return { success: false, error: message };
+  }
 }
 

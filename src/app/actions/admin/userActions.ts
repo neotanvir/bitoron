@@ -2,6 +2,22 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
+import { AuthService } from "@/lib/auth/AuthService";
+import { AuditLogService } from "@/lib/services/AuditLogService";
+import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
+
+function handleActionError(error: unknown, fallbackMessage: string): { success: false; error: string } {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    const target = error.meta?.target;
+    const targetStr = Array.isArray(target) ? target.join(",") : String(target || "");
+    if (targetStr.includes("email")) return { success: false, error: "Email already in use." };
+    if (targetStr.includes("phone")) return { success: false, error: "Phone number already in use." };
+    return { success: false, error: "A user with these unique details already exists." };
+  }
+  const message = error instanceof Error ? error.message : fallbackMessage;
+  return { success: false, error: message };
+}
 
 export interface AdminUserRow {
   id: string;
@@ -84,5 +100,86 @@ export async function getAdminUsersAction(params?: {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to fetch users.";
     return { success: false, users: [], error: message };
+  }
+}
+
+export interface UpdateAdminUserInput {
+  userId: string;
+  name?: string;
+  email?: string | null;
+  phone?: string;
+}
+
+/** Updates a customer/reseller's core profile fields. */
+export async function updateAdminUserAction(
+  input: UpdateAdminUserInput,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const existing = await prisma.user.findUnique({ where: { id: input.userId } });
+    if (!existing) {
+      return { success: false, error: "User not found." };
+    }
+
+    await prisma.user.update({
+      where: { id: input.userId },
+      data: {
+        name: input.name !== undefined ? input.name.trim() : existing.name,
+        email: input.email !== undefined ? input.email?.trim() || null : existing.email,
+        phone: input.phone !== undefined ? input.phone.trim() : existing.phone,
+      },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "USER_UPDATED",
+      targetType: "User",
+      targetId: input.userId,
+      remarks: `Updated profile for ${existing.name}`,
+    });
+
+    revalidatePath("/admin/customers");
+    return { success: true };
+  } catch (error) {
+    return handleActionError(error, "Failed to update user.");
+  }
+}
+
+/**
+ * Suspends (revoking all active sessions) or reactivates a user. There is no
+ * hard-delete path for user accounts — "Delete" in the admin UI maps to this
+ * suspend action, never to removing the database row.
+ */
+export async function setUserStatusAction(
+  userId: string,
+  status: "ACTIVE" | "SUSPENDED",
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const existing = await prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) {
+      return { success: false, error: "User not found." };
+    }
+
+    if (status === "SUSPENDED") {
+      // Updates status AND revokes all active sessions in one transaction.
+      await AuthService.suspendUser(userId, admin.id);
+    } else {
+      await prisma.user.update({ where: { id: userId }, data: { status: "ACTIVE" } });
+      await AuditLogService.logAction({
+        actorId: admin.id,
+        action: "USER_REACTIVATED",
+        targetType: "User",
+        targetId: userId,
+        remarks: `Reactivated ${existing.name}`,
+      });
+    }
+
+    revalidatePath("/admin/customers");
+    return { success: true };
+  } catch (error) {
+    return handleActionError(error, "Failed to update user status.");
   }
 }

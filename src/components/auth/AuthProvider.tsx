@@ -59,21 +59,31 @@ export function AuthProvider({
   initialUser?: AuthenticatedUser | null;
 }) {
   const router = useRouter();
-  const [client] = useState<AuthClient>(() =>
-    createBetterAuthClient(createLocalSessionStorage()),
-  );
+  const [storage] = useState(() => createLocalSessionStorage());
+  const [client] = useState<AuthClient>(() => createBetterAuthClient(storage));
   const [session, setSession] = useState<Session | null>(null);
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(initialUser ?? null);
   const [hydrated, setHydrated] = useState(Boolean(initialUser));
 
+  // The locally cached session (localStorage) is only a hydration shortcut. If the
+  // server no longer recognizes the session (expired, user deleted, DB reset), the
+  // stale cache must be dropped too — otherwise `activeUser` keeps falling back to a
+  // User.id that no longer exists in the database, which breaks any FK-constrained
+  // write (orders, addresses, wallet actions, ...) made "as" that phantom user.
   const refreshSession = useCallback(async () => {
     try {
       const serverUser = await getSessionUserAction();
       setAuthUser(serverUser);
+      if (!serverUser) {
+        storage.clear();
+        setSession(null);
+      }
     } catch {
       setAuthUser(null);
+      storage.clear();
+      setSession(null);
     }
-  }, []);
+  }, [storage]);
 
   useEffect(() => {
     const localSession = client.getSession();
@@ -93,11 +103,19 @@ export function AuthProvider({
         await setSessionCookieAction();
         setSession(result.session);
         await refreshSession();
-        router.refresh();
+        // No router.refresh() here: every caller (LoginForm, AdminLogin)
+        // already navigates or re-renders off the updated `status`/`user`
+        // once refreshSession() resolves. Calling refresh() here used to race
+        // LoginForm's own post-login router.replace() — refresh() could fire
+        // while that replace was still in flight and cancel it, stranding the
+        // user on a blank, already-authenticated /login (GuestOnly hides the
+        // form but the redirect never completed). AdminLogin — which stays on
+        // the same URL and relies on a refresh to swap in the dashboard —
+        // triggers its own refresh() explicitly instead.
       }
       return result;
     },
-    [client, refreshSession, router],
+    [client, refreshSession],
   );
 
   const register = useCallback(

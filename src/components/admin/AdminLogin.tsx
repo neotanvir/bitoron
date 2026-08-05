@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Lock, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { resolveAdminRole } from "@/lib/admin/rbac";
@@ -13,6 +14,7 @@ import { emailError } from "@/lib/auth";
  */
 export default function AdminLogin() {
   const { login } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -40,8 +42,13 @@ export default function AdminLogin() {
     setError(null);
     const result = await login({ email, password, rememberMe: remember });
     setLoading(false);
-    if (!result.ok) setError(result.error);
-    // On success the guard re-renders into the dashboard automatically.
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    // Stays on the same URL — refresh so the guard re-renders into the
+    // dashboard with the now-authenticated session.
+    router.refresh();
   }
 
   return (

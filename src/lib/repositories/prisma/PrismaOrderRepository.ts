@@ -101,6 +101,37 @@ export class PrismaOrderRepository implements OrderRepository {
     } = input;
 
     const record = await prisma.$transaction(async (tx) => {
+      if (couponId) {
+        await tx.coupon.update({
+          where: { id: couponId },
+          data: { usageCount: { increment: 1 } },
+        });
+      }
+
+      // Atomic stock deduction with oversell protection — same rule the
+      // reseller panel already enforces (src/app/actions/reseller/orderActions.ts).
+      // Items with no resolvable variant (no Inventory row to guard) are left
+      // alone, matching that existing behavior.
+      for (const item of items) {
+        if (!item.variantId) continue;
+
+        const updatedInv = await tx.inventory.updateMany({
+          where: {
+            variantId: item.variantId,
+            quantity: { gte: item.quantity },
+          },
+          data: {
+            quantity: { decrement: item.quantity },
+          },
+        });
+
+        if (updatedInv.count === 0) {
+          throw new Error(
+            `Insufficient stock available for ${item.productName}. Requested: ${item.quantity}.`,
+          );
+        }
+      }
+
       return tx.order.create({
         data: {
           orderNumber,

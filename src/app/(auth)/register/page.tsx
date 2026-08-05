@@ -43,7 +43,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
                 : "Join Bitoron and start shopping"
             }
           />
-          <RegisterForm redirectTo={redirectTo} requireEmail={requireEmail} />
+          <RegisterForm redirectTo={redirectTo} requireEmail={requireEmail} role={role ?? undefined} />
         </AuthCard>
       </AuthLayout>
     </GuestOnly>

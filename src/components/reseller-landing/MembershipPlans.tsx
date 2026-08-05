@@ -5,13 +5,12 @@ import { Check, X, Sparkles } from "lucide-react";
 const plans = [
   {
     name: "Starter",
-    price: "FREE",
-    period: "forever",
-    /** Helper line under the price (empty for the free tier). */
-    billingNote: "",
+    price: "৳999",
+    period: "/year",
+    billingNote: "Billed annually",
     description: "Ideal for beginners starting their online business with zero capital.",
     highlighted: true,
-    badge: "100% Free Forever",
+    badge: "",
     features: [
       "Free Account Registration",
       "Access to 5,000+ Products",
@@ -25,12 +24,12 @@ const plans = [
       "No Custom Brand Logo",
       "No Premium Asset Access",
     ],
-    ctaText: "Join Free & Start Selling",
-    ctaHref: "/register",
+    ctaText: "Choose Starter",
+    ctaHref: "/register?role=reseller",
   },
   {
     name: "Premium",
-    price: "৳999",
+    price: "৳1,999",
     period: "/year",
     billingNote: "Billed annually",
     description: "Build your personal brand with customized logo branding and priority support.",
@@ -47,11 +46,11 @@ const plans = [
     ],
     restrictions: [],
     ctaText: "Choose Premium",
-    ctaHref: "/register?plan=premium",
+    ctaHref: "/register?role=reseller&plan=premium",
   },
   {
     name: "Business Pro",
-    price: "৳2,499",
+    price: "৳2,999",
     period: "/year",
     billingNote: "Billed annually",
     description: "For serious entrepreneurs and teams scaling a full-fledged brand.",
@@ -68,7 +67,7 @@ const plans = [
     ],
     restrictions: [],
     ctaText: "Get Business Pro",
-    ctaHref: "/register?plan=pro",
+    ctaHref: "/register?role=reseller&plan=pro",
   },
 ];
 

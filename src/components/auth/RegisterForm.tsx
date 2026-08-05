@@ -23,9 +23,11 @@ interface RegisterFormProps {
    * When false (default), email is optional (customer registration).
    */
   requireEmail?: boolean;
+  /** Set for reseller registration — creates a Reseller profile + role after signup. */
+  role?: "reseller";
 }
 
-export default function RegisterForm({ redirectTo, requireEmail = false }: RegisterFormProps) {
+export default function RegisterForm({ redirectTo, requireEmail = false, role }: RegisterFormProps) {
   const router = useRouter();
   const { register } = useAuth();
   const termsId = useId();
@@ -37,6 +39,7 @@ export default function RegisterForm({ redirectTo, requireEmail = false }: Regis
     password: "",
     confirmPassword: "",
     acceptTerms: false,
+    role,
   });
   const [errors, setErrors] = useState<FieldErrors<RegisterInput>>({});
   const [formError, setFormError] = useState<string | null>(null);

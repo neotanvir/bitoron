@@ -8,27 +8,33 @@ import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import OrderFormModal from "@/components/admin/orders/OrderFormModal";
+import OrderEditModal from "@/components/admin/orders/OrderEditModal";
 import OrderDetailModal from "@/components/admin/orders/OrderDetailModal";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
 import { canCreateOrders, canDeleteOrder, canEditOrders } from "@/lib/admin/rbac";
-import { orderGrandTotal, useAdminService, useOrders } from "@/lib/admin/store";
+import { orderGrandTotal } from "@/lib/admin/store";
 import type { AdminOrder } from "@/lib/admin/store";
+import { getAdminOrdersAction, updateOrderStatusAction } from "@/app/actions/admin/orderActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const PAGE_SIZE = 8;
 
-const SOURCE_FILTERS = ["WEBSITE", "ADMIN", "RESELLER", "FACEBOOK", "WHATSAPP", "PHONE"];
+const SOURCE_FILTERS = ["WEBSITE", "RESELLER"];
+// Matches the real Prisma OrderStatus enum exactly (see schema.prisma) — not
+// the drifted AdminOrderStatus mock type, which includes CONFIRMED/PACKED
+// values no real order can ever have.
 const STATUS_FILTERS = [
   "PENDING",
-  "CONFIRMED",
+  "HOLD_APPLIED",
   "PROCESSING",
-  "PACKED",
   "SHIPPED",
   "DELIVERED",
   "CANCELLED",
   "RETURNED",
   "REFUNDED",
+  "CLOSED",
 ];
 
 const selectClass =
@@ -39,20 +45,27 @@ export default function OrdersManager({
 }: {
   initialOrders?: AdminOrder[];
 } = {}) {
-  const hookOrders = useOrders();
-  const orders = initialOrders ?? hookOrders;
-  const service = useAdminService();
+  const [orders, setOrders] = useState<AdminOrder[]>(initialOrders ?? []);
   const role = useAdminRole();
   const searchParams = useSearchParams();
+  const { success, error: toastError } = useToast();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [formOpen, setFormOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<AdminOrder | null>(null);
   const [viewing, setViewing] = useState<AdminOrder | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminOrder | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AdminOrder | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  async function refreshOrders() {
+    const fresh = await getAdminOrdersAction();
+    setOrders(fresh);
+    // Keep the currently open detail/edit view in sync with the refetch.
+    setViewing((prev) => (prev ? fresh.find((o) => o.id === prev.id) ?? null : prev));
+  }
 
   // Deep-link support: /admin/orders?orderId=... opens that order's detail
   // view directly (used by the dashboard's Recent Orders widget).
@@ -82,14 +95,19 @@ export default function OrdersManager({
   const currentPage = Math.min(page, totalPages);
   const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  function openCreate() {
-    setEditing(null);
-    setFormOpen(true);
-  }
-
-  function openEdit(order: AdminOrder) {
-    setEditing(order);
-    setFormOpen(true);
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      await updateOrderStatusAction({ orderId: cancelTarget.id, newStatus: "CANCELLED" });
+      success(`Order ${cancelTarget.orderNumber} cancelled`);
+      await refreshOrders();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Failed to cancel order.");
+    } finally {
+      setCancelling(false);
+      setCancelTarget(null);
+    }
   }
 
   const columns: Column<AdminOrder>[] = [
@@ -149,12 +167,12 @@ export default function OrdersManager({
         <ActionMenu
           items={[
             { label: "View", onSelect: () => setViewing(order) },
-            { label: "Edit", onSelect: () => openEdit(order), disabled: !canEditOrders(role) },
+            { label: "Edit", onSelect: () => setEditing(order), disabled: !canEditOrders(role) },
             {
-              label: "Delete",
+              label: "Cancel order",
               danger: true,
-              onSelect: () => setDeleteTarget(order),
-              disabled: !canDeleteOrder(role, order.status),
+              onSelect: () => setCancelTarget(order),
+              disabled: !canDeleteOrder(role, order.status) || order.status === "CANCELLED",
             },
           ]}
         />
@@ -212,7 +230,7 @@ export default function OrdersManager({
           {canCreateOrders(role) && (
             <button
               type="button"
-              onClick={openCreate}
+              onClick={() => setCreateOpen(true)}
               className="flex h-10 items-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -267,11 +285,14 @@ export default function OrdersManager({
         )}
       </div>
 
-      {formOpen && (
-        <OrderFormModal
-          key={editing?.id ?? "new"}
+      {createOpen && <OrderFormModal onClose={() => setCreateOpen(false)} onCreated={refreshOrders} />}
+
+      {editing && (
+        <OrderEditModal
+          key={`edit-${editing.id}`}
           order={editing}
-          onClose={() => setFormOpen(false)}
+          onClose={() => setEditing(null)}
+          onSaved={refreshOrders}
         />
       )}
 
@@ -283,22 +304,19 @@ export default function OrdersManager({
           onEdit={() => {
             const target = viewing;
             setViewing(null);
-            openEdit(target);
+            setEditing(target);
           }}
         />
       )}
 
       <ConfirmDialog
-        open={deleteTarget !== null}
-        title={deleteTarget ? `Delete ${deleteTarget.orderNumber}?` : ""}
-        description="This permanently removes the order from the mock data."
-        confirmLabel="Delete"
+        open={cancelTarget !== null}
+        title={cancelTarget ? `Cancel ${cancelTarget.orderNumber}?` : ""}
+        description="This marks the order as Cancelled. Orders are permanent financial records and are never deleted."
+        confirmLabel={cancelling ? "Cancelling…" : "Cancel order"}
         danger
-        onConfirm={() => {
-          if (deleteTarget) service.orders.remove(deleteTarget.id);
-          setDeleteTarget(null);
-        }}
-        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmCancel}
+        onCancel={() => setCancelTarget(null)}
       />
     </div>
   );

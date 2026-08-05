@@ -40,6 +40,8 @@ export interface RegisterInput {
   password: string;
   confirmPassword: string;
   acceptTerms: boolean;
+  /** Set when registering via "Become a Reseller" — creates a Reseller profile + role. */
+  role?: "reseller";
 }
 
 export interface ResellerRegisterInput {

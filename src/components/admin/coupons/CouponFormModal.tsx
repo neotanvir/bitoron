@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import type { CouponType } from "@prisma/client";
 import Modal from "@/components/admin/Modal";
 import Button from "@/components/ui/Button";
 import { TextField, SelectField } from "@/components/admin/form";
-import { useAdminService, useCoupons } from "@/lib/admin/store";
-import type { AdminCoupon, CouponInput, CouponType } from "@/lib/admin/store";
+import {
+  createAdminCouponAction,
+  updateAdminCouponAction,
+  type AdminCouponInput,
+  type AdminCouponRow,
+} from "@/app/actions/admin/couponActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const TYPE_OPTIONS: { value: CouponType; label: string }[] = [
   { value: "PERCENTAGE", label: "Percentage (%)" },
@@ -17,7 +23,7 @@ function toNumber(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function initialInput(coupon: AdminCoupon | null): CouponInput {
+function initialInput(coupon: AdminCouponRow | null): AdminCouponInput {
   if (coupon) {
     return {
       code: coupon.code,
@@ -41,18 +47,19 @@ function initialInput(coupon: AdminCoupon | null): CouponInput {
 }
 
 interface CouponFormModalProps {
-  coupon: AdminCoupon | null;
+  coupon: AdminCouponRow | null;
   onClose: () => void;
+  onSaved: () => void;
 }
 
-/** Create/edit coupon form. Mount with a fresh `key` per open so state resets. */
-export default function CouponFormModal({ coupon, onClose }: CouponFormModalProps) {
-  const service = useAdminService();
-  const existingCoupons = useCoupons();
-  const [draft, setDraft] = useState<CouponInput>(() => initialInput(coupon));
+/** Create/edit coupon form, backed by real Prisma-persisted coupons. */
+export default function CouponFormModal({ coupon, onClose, onSaved }: CouponFormModalProps) {
+  const [draft, setDraft] = useState<AdminCouponInput>(() => initialInput(coupon));
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const { success, error: toastError } = useToast();
 
-  function patch(update: Partial<CouponInput>) {
+  function patch(update: Partial<AdminCouponInput>) {
     setDraft((current) => ({ ...current, ...update }));
   }
 
@@ -60,14 +67,6 @@ export default function CouponFormModal({ coupon, onClose }: CouponFormModalProp
     const formattedCode = draft.code.trim().toUpperCase();
     if (!formattedCode) {
       setError("Coupon code is required.");
-      return;
-    }
-
-    const isDuplicate = existingCoupons.some(
-      (c) => c.code.toUpperCase() === formattedCode && c.id !== coupon?.id,
-    );
-    if (isDuplicate) {
-      setError(`Coupon code "${formattedCode}" already exists.`);
       return;
     }
 
@@ -83,7 +82,7 @@ export default function CouponFormModal({ coupon, onClose }: CouponFormModalProp
 
     setError(null);
 
-    const input: CouponInput = {
+    const input: AdminCouponInput = {
       ...draft,
       code: formattedCode,
       value: Math.max(0, toNumber(String(draft.value))),
@@ -91,9 +90,21 @@ export default function CouponFormModal({ coupon, onClose }: CouponFormModalProp
       usageLimit: Math.max(0, toNumber(String(draft.usageLimit))),
     };
 
-    if (coupon) service.coupons.update(coupon.id, input);
-    else service.coupons.create(input);
-    onClose();
+    startTransition(async () => {
+      const result = coupon
+        ? await updateAdminCouponAction(coupon.id, input)
+        : await createAdminCouponAction(input);
+
+      if (!result.success) {
+        setError(result.error);
+        toastError(result.error);
+        return;
+      }
+
+      success(coupon ? "Coupon updated successfully" : "Coupon created successfully");
+      onSaved();
+      onClose();
+    });
   }
 
   return (
@@ -105,10 +116,12 @@ export default function CouponFormModal({ coupon, onClose }: CouponFormModalProp
       description="Set the discount, rules, and validity."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={isPending}>
             Cancel
           </Button>
-          <Button onClick={save}>{coupon ? "Save coupon" : "Create coupon"}</Button>
+          <Button onClick={save} disabled={isPending}>
+            {isPending ? "Saving…" : coupon ? "Save coupon" : "Create coupon"}
+          </Button>
         </>
       }
     >

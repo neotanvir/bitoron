@@ -1,39 +1,33 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import Modal from "@/components/admin/Modal";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { statusTone, humanizeStatus } from "@/components/admin/Badge";
 import Button from "@/components/ui/Button";
-import { TextField, SelectField } from "@/components/admin/form";
+import { TextField } from "@/components/admin/form";
 import { formatDate } from "@/lib/admin";
-import type { AdminUserRow } from "@/app/actions/admin/userActions";
-import type { UserRole, UserStatus, UserInput } from "@/lib/admin/store";
+import {
+  getAdminUsersAction,
+  updateAdminUserAction,
+  setUserStatusAction,
+  type AdminUserRow,
+} from "@/app/actions/admin/userActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
-const STATUS_OPTIONS: { value: UserStatus; label: string }[] = [
+const STATUS_OPTIONS = [
   { value: "ACTIVE", label: "Active" },
   { value: "INACTIVE", label: "Inactive" },
   { value: "SUSPENDED", label: "Suspended" },
 ];
 
-const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: "SUPER_ADMIN", label: "Super Admin" },
-  { value: "ADMIN", label: "Admin" },
-  { value: "MANAGER", label: "Manager" },
-  { value: "RESELLER", label: "Reseller" },
-  { value: "CUSTOMER", label: "Customer" },
-];
-
-const EMPTY: UserInput = {
-  name: "",
-  email: "",
-  phone: "",
-  status: "ACTIVE",
-  role: "CUSTOMER",
-};
+interface EditDraft {
+  name: string;
+  email: string;
+  phone: string;
+}
 
 interface UsersManagerProps {
   initialUsers?: AdminUserRow[];
@@ -41,14 +35,21 @@ interface UsersManagerProps {
 
 export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
+  const { success, error: toastError } = useToast();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [editing, setEditing] = useState<AdminUserRow | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<UserInput>(EMPTY);
+  const [draft, setDraft] = useState<EditDraft>({ name: "", email: "", phone: "" });
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
-  const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<AdminUserRow | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  async function refreshUsers() {
+    const res = await getAdminUsersAction();
+    if (res.success) setUsers(res.users);
+  }
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -62,55 +63,65 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
     });
   }, [users, search, statusFilter]);
 
-  const modalOpen = creating || editing !== null;
-
-  function openCreate() {
-    setDraft(EMPTY);
-    setErrors({});
-    setCreating(true);
-    setEditing(null);
-  }
-
   function openEdit(user: AdminUserRow) {
-    setDraft({
-      name: user.name,
-      email: user.email ?? "",
-      phone: user.phone ?? "",
-      status: user.status as UserStatus,
-      role: user.role as UserRole,
-    });
+    setDraft({ name: user.name, email: user.email ?? "", phone: user.phone ?? "" });
     setErrors({});
     setEditing(user);
-    setCreating(false);
   }
 
   function closeModal() {
-    setCreating(false);
+    if (saving) return;
     setEditing(null);
   }
 
-  function patch(update: Partial<UserInput>) {
+  function patch(update: Partial<EditDraft>) {
     setDraft((current) => ({ ...current, ...update }));
   }
 
-  function save() {
+  async function save() {
+    if (!editing) return;
     const nextErrors: typeof errors = {};
     if (!draft.name.trim()) nextErrors.name = "Name is required";
-    if (!draft.email.trim()) nextErrors.email = "Email is required";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    // TODO: Wire to a real updateAdminUserAction / createAdminUserAction (Phase 3.2.3)
-    if (editing) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === editing.id
-            ? { ...u, name: draft.name, email: draft.email, phone: draft.phone, status: draft.status, role: draft.role }
-            : u,
-        ),
-      );
+    setSaving(true);
+    const result = await updateAdminUserAction({
+      userId: editing.id,
+      name: draft.name,
+      email: draft.email || null,
+      phone: draft.phone,
+    });
+    setSaving(false);
+
+    if (!result.success) {
+      toastError(result.error ?? "Failed to update user.");
+      return;
     }
-    closeModal();
+    success("User updated successfully");
+    await refreshUsers();
+    setEditing(null);
+  }
+
+  async function confirmStatusChange() {
+    if (!statusTarget) return;
+    const nextStatus = statusTarget.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+    setUpdatingStatus(true);
+    const result = await setUserStatusAction(statusTarget.id, nextStatus);
+    setUpdatingStatus(false);
+
+    if (!result.success) {
+      toastError(result.error ?? "Failed to update user status.");
+      setStatusTarget(null);
+      return;
+    }
+    success(
+      nextStatus === "SUSPENDED"
+        ? `${statusTarget.name} suspended and signed out of all sessions`
+        : `${statusTarget.name} reactivated`,
+    );
+    await refreshUsers();
+    setStatusTarget(null);
   }
 
   const columns: Column<AdminUserRow>[] = [
@@ -144,18 +155,14 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
             {
               label: user.status === "SUSPENDED" ? "Reactivate" : "Suspend",
               danger: user.status !== "SUSPENDED",
-              // TODO: Wire to real setUserStatusAction (Phase 3.2.3)
-              onSelect: () => {
-                setUsers((prev) =>
-                  prev.map((u) =>
-                    u.id === user.id
-                      ? { ...u, status: user.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED" }
-                      : u,
-                  ),
-                );
-              },
+              onSelect: () => setStatusTarget(user),
             },
-            { label: "Delete", danger: true, onSelect: () => setDeleteTarget(user) },
+            {
+              label: "Delete",
+              danger: true,
+              disabled: user.status === "SUSPENDED",
+              onSelect: () => setStatusTarget(user),
+            },
           ]}
         />
       ),
@@ -173,29 +180,19 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
           aria-label="Search users"
           className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 sm:w-64"
         />
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Filter by status"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-          >
-            <option value="">All statuses</option>
-            {STATUS_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Add User
-          </button>
-        </div>
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          className="h-10 rounded-lg border border-gray-200 bg-white px-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          <option value="">All statuses</option>
+          {STATUS_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <DataTable
@@ -207,15 +204,17 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
       />
 
       <Modal
-        open={modalOpen}
+        open={editing !== null}
         onClose={closeModal}
-        title={editing ? "Edit user" : "Add user"}
+        title="Edit user"
         footer={
           <>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button variant="secondary" onClick={closeModal} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={save}>{editing ? "Save changes" : "Create user"}</Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
           </>
         }
       >
@@ -230,7 +229,6 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
           />
           <TextField
             label="Email"
-            required
             type="email"
             value={draft.email}
             onChange={(email) => patch({ email })}
@@ -242,37 +240,27 @@ export default function UsersManager({ initialUsers = [] }: UsersManagerProps) {
             value={draft.phone}
             onChange={(phone) => patch({ phone })}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              label="Role"
-              value={draft.role}
-              onChange={(role) => patch({ role: role as UserRole })}
-              options={ROLE_OPTIONS}
-            />
-            <SelectField
-              label="Status"
-              value={draft.status}
-              onChange={(status) => patch({ status: status as UserStatus })}
-              options={STATUS_OPTIONS}
-            />
-          </div>
         </div>
       </Modal>
 
       <ConfirmDialog
-        open={deleteTarget !== null}
-        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : ""}
-        description="This will permanently remove the user account."
-        confirmLabel="Delete"
-        danger
-        onConfirm={() => {
-          if (deleteTarget) {
-            // TODO: Wire to real deleteAdminUserAction (Phase 3.2.3)
-            setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
-          }
-          setDeleteTarget(null);
-        }}
-        onCancel={() => setDeleteTarget(null)}
+        open={statusTarget !== null}
+        title={
+          statusTarget
+            ? statusTarget.status === "SUSPENDED"
+              ? `Reactivate "${statusTarget.name}"?`
+              : `Suspend "${statusTarget.name}"?`
+            : ""
+        }
+        description={
+          statusTarget?.status === "SUSPENDED"
+            ? "This restores account access."
+            : "This suspends the account and signs it out of every active session. Accounts are never deleted from the database — this can be reversed at any time."
+        }
+        confirmLabel={updatingStatus ? "Working…" : statusTarget?.status === "SUSPENDED" ? "Reactivate" : "Suspend"}
+        danger={statusTarget?.status !== "SUSPENDED"}
+        onConfirm={confirmStatusChange}
+        onCancel={() => setStatusTarget(null)}
       />
     </div>
   );

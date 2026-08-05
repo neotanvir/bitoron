@@ -1,170 +1,180 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Modal from "@/components/admin/Modal";
 import Button from "@/components/ui/Button";
-import { TextField, TextareaField, SelectField } from "@/components/admin/form";
-import ListEditor from "@/components/admin/homepage/ListEditor";
+import { TextField, SelectField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
-import { COURIER_COMPANIES } from "@/lib/admin";
-import {
-  createId,
-  orderItemTotal,
-  orderSubtotal,
-  useAdminService,
-  useProducts,
-  useUsers,
-} from "@/lib/admin/store";
-import type {
-  AdminOrder,
-  AdminOrderItem,
-  AdminOrderStatus,
-  OrderInput,
-  OrderPaymentMethod,
-  OrderPaymentStatus,
-  OrderSource,
-} from "@/lib/admin/store";
+import { createAdminOrderAction } from "@/app/actions/admin/orderActions";
+import { getAdminUsersAction, type AdminUserRow } from "@/app/actions/admin/userActions";
+import { getAdminProductsAction, type AdminProductListItem } from "@/app/actions/admin/catalogActions";
+import { getAdminResellersAction, type AdminResellerListItem } from "@/app/actions/admin/resellerAdminActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
-const SOURCE_OPTIONS: { value: OrderSource; label: string }[] = [
-  { value: "ADMIN", label: "Admin" },
-  { value: "WEBSITE", label: "Website" },
-  { value: "RESELLER", label: "Reseller" },
-  { value: "FACEBOOK", label: "Facebook" },
-  { value: "WHATSAPP", label: "WhatsApp" },
-  { value: "PHONE", label: "Phone" },
-];
-
-const PAYMENT_METHOD_OPTIONS: { value: OrderPaymentMethod; label: string }[] = [
-  { value: "COD", label: "Cash on Delivery" },
-  { value: "BKASH", label: "bKash" },
-  { value: "NAGAD", label: "Nagad" },
-  { value: "CARD", label: "Card" },
-  { value: "BANK", label: "Bank Transfer" },
-];
-
-const PAYMENT_STATUS_OPTIONS: { value: OrderPaymentStatus; label: string }[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "PAID", label: "Paid" },
-  { value: "FAILED", label: "Failed" },
-  { value: "REFUNDED", label: "Refunded" },
-];
-
-const ORDER_STATUS_OPTIONS: { value: AdminOrderStatus; label: string }[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "CONFIRMED", label: "Confirmed" },
-  { value: "PROCESSING", label: "Processing" },
-  { value: "PACKED", label: "Packed" },
-  { value: "SHIPPED", label: "Shipped" },
-  { value: "DELIVERED", label: "Delivered" },
-  { value: "CANCELLED", label: "Cancelled" },
-  { value: "RETURNED", label: "Returned" },
-  { value: "REFUNDED", label: "Refunded" },
-];
-
-function newItem(): AdminOrderItem {
-  return { id: createId("item"), productId: null, name: "", quantity: 1, price: 0, discount: 0 };
+interface DraftItem {
+  key: string;
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  quantity: number;
 }
 
-function initialInput(order: AdminOrder | null): OrderInput {
-  if (order) {
-    return {
-      source: order.source,
-      customerId: order.customerId,
-      customerName: order.customerName,
-      phone: order.phone,
-      address: order.address,
-      items: order.items.map((item) => ({ ...item })),
-      shippingCharge: order.shippingCharge,
-      courier: order.courier,
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.paymentStatus,
-      status: order.status,
-      notes: order.notes,
-    };
-  }
-  return {
-    source: "ADMIN",
-    customerId: null,
-    customerName: "",
-    phone: "",
-    address: "",
-    items: [newItem()],
-    shippingCharge: 60,
-    courier: "",
-    paymentMethod: "COD",
-    paymentStatus: "PENDING",
-    status: "PENDING",
-    notes: "",
-  };
+function emptyItem(): DraftItem {
+  return { key: `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, productId: "", productName: "", unitPrice: 0, quantity: 1 };
 }
 
 interface OrderFormModalProps {
-  order: AdminOrder | null;
   onClose: () => void;
+  onCreated: () => void;
 }
 
-/** Create/edit order form. Mount with a fresh `key` per open so state resets. */
-export default function OrderFormModal({ order, onClose }: OrderFormModalProps) {
-  const users = useUsers();
-  const products = useProducts();
-  const service = useAdminService();
+/**
+ * Create-only order form. Reuses orderService.placeOrder via
+ * createAdminOrderAction, so inventory/MSP rules match customer and
+ * reseller checkout exactly — no separate "admin" pricing/stock logic.
+ * Existing orders are never edited here (see OrderEditModal for that).
+ */
+export default function OrderFormModal({ onClose, onCreated }: OrderFormModalProps) {
+  const { success, error: toastError } = useToast();
 
-  const [draft, setDraft] = useState<OrderInput>(() => initialInput(order));
+  const [customers, setCustomers] = useState<AdminUserRow[]>([]);
+  const [products, setProducts] = useState<AdminProductListItem[]>([]);
+  const [resellers, setResellers] = useState<AdminResellerListItem[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(true);
+
+  const [customerId, setCustomerId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [line1, setLine1] = useState("");
+  const [line2, setLine2] = useState("");
+  const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
+  const [postcode, setPostcode] = useState("");
+  const [resellerId, setResellerId] = useState("");
+  const [items, setItems] = useState<DraftItem[]>([emptyItem()]);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getAdminUsersAction(), getAdminProductsAction(), getAdminResellersAction()]).then(
+      ([usersRes, productsRes, resellersRes]) => {
+        if (!active) return;
+        if (usersRes.success) setCustomers(usersRes.users);
+        if (productsRes.success) setProducts(productsRes.products);
+        if (resellersRes.success) setResellers(resellersRes.resellers.filter((r) => r.status === "ACTIVE"));
+        setLoadingOptions(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const customerOptions = useMemo(
+    () => [
+      { value: "", label: "New customer (enter details below)" },
+      ...customers.map((u) => ({ value: u.id, label: `${u.name}${u.phone ? ` · ${u.phone}` : ""}` })),
+    ],
+    [customers],
+  );
 
   const productOptions = useMemo(
     () => [
-      { value: "", label: "Custom item" },
-      ...products.map((product) => ({ value: product.id, label: product.name })),
+      { value: "", label: "Select a product…" },
+      ...products.map((p) => ({ value: p.id, label: `${p.name} (${formatTaka(p.price)}, ${p.stockQuantity} in stock)` })),
     ],
     [products],
   );
 
-  const customerOptions = useMemo(
+  const resellerOptions = useMemo(
     () => [
-      { value: "", label: "Guest customer" },
-      ...users.map((user) => ({ value: user.id, label: `${user.name}${user.phone ? ` · ${user.phone}` : ""}` })),
+      { value: "", label: "None (direct order)" },
+      ...resellers.map((r) => ({ value: r.id, label: `${r.fullName}${r.resellerCode ? ` · ${r.resellerCode}` : ""}` })),
     ],
-    [users],
+    [resellers],
   );
 
-  const subtotal = orderSubtotal(draft.items);
-  const grandTotal = subtotal + draft.shippingCharge;
-
-  function patch(update: Partial<OrderInput>) {
-    setDraft((current) => ({ ...current, ...update }));
-  }
+  const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
   function handleCustomerChange(value: string) {
-    if (!value) {
-      patch({ customerId: null });
-      return;
+    setCustomerId(value);
+    if (!value) return;
+    const user = customers.find((u) => u.id === value);
+    if (user) {
+      setCustomerName(user.name);
+      setPhone(user.phone ?? "");
+      setEmail(user.email ?? "");
     }
-    const user = users.find((u) => u.id === value);
-    patch({
-      customerId: value,
-      customerName: user?.name ?? draft.customerName,
-      phone: user?.phone ?? draft.phone,
+  }
+
+  function updateItem(key: string, patch: Partial<DraftItem>) {
+    setItems((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+  }
+
+  function setItemProduct(key: string, productId: string) {
+    const product = products.find((p) => p.id === productId);
+    updateItem(key, {
+      productId,
+      productName: product?.name ?? "",
+      unitPrice: product?.price ?? 0,
     });
   }
 
-  function save() {
-    if (!draft.customerName.trim()) {
-      setError("Customer name is required.");
+  function addItem() {
+    setItems((prev) => [...prev, emptyItem()]);
+  }
+
+  function removeItem(key: string) {
+    setItems((prev) => (prev.length > 1 ? prev.filter((item) => item.key !== key) : prev));
+  }
+
+  async function save() {
+    if (!customerName.trim() || !phone.trim()) {
+      setError("Customer name and phone are required.");
       return;
     }
-    if (!draft.phone.trim()) {
-      setError("Phone number is required.");
+    if (!line1.trim() || !district.trim()) {
+      setError("Shipping address and district are required.");
       return;
     }
-    if (draft.items.length === 0 || draft.items.some((item) => !item.name.trim())) {
-      setError("Add at least one item, and give every item a name.");
+    if (items.some((item) => !item.productId)) {
+      setError("Select a product for every item.");
       return;
     }
     setError(null);
+    setSaving(true);
 
-    if (order) service.orders.update(order.id, draft);
-    else service.orders.create(draft);
+    const result = await createAdminOrderAction({
+      customerId: customerId || null,
+      customerName: customerName.trim(),
+      phone: phone.trim(),
+      email: email.trim() || null,
+      shippingAddress: {
+        line1: line1.trim(),
+        line2: line2.trim() || null,
+        city: city.trim(),
+        district: district.trim(),
+        postcode: postcode.trim(),
+      },
+      items: items.map((item) => ({
+        productId: item.productId,
+        productName: item.productName,
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+      })),
+      resellerId: resellerId || null,
+    });
+
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error ?? "Failed to create order.");
+      toastError(result.error ?? "Failed to create order.");
+      return;
+    }
+    success(`Order ${result.orderNumber} created`);
+    onCreated();
     onClose();
   }
 
@@ -173,14 +183,16 @@ export default function OrderFormModal({ order, onClose }: OrderFormModalProps) 
       open
       onClose={onClose}
       size="lg"
-      title={order ? `Edit ${order.orderNumber}` : "Create order"}
-      description="Add customer, products, and delivery details."
+      title="Create order"
+      description="Add customer, products, and delivery details. Stock is checked and deducted the same way customer checkout works."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={save}>{order ? "Save order" : "Create order"}</Button>
+          <Button onClick={save} disabled={saving || loadingOptions}>
+            {saving ? "Creating…" : "Create order"}
+          </Button>
         </>
       }
     >
@@ -192,161 +204,87 @@ export default function OrderFormModal({ order, onClose }: OrderFormModalProps) 
         )}
 
         <section className="grid gap-4 sm:grid-cols-2">
+          <SelectField label="Customer" value={customerId} onChange={handleCustomerChange} options={customerOptions} />
           <SelectField
-            label="Order source"
-            value={draft.source}
-            onChange={(value) => patch({ source: value as OrderSource })}
-            options={SOURCE_OPTIONS}
-          />
-          <SelectField
-            label="Customer"
-            value={draft.customerId ?? ""}
-            onChange={handleCustomerChange}
-            options={customerOptions}
+            label="Attribute to reseller (optional)"
+            value={resellerId}
+            onChange={setResellerId}
+            options={resellerOptions}
           />
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Customer name"
-            required
-            value={draft.customerName}
-            onChange={(customerName) => patch({ customerName })}
-          />
-          <TextField
-            label="Phone"
-            required
-            type="tel"
-            value={draft.phone}
-            onChange={(phone) => patch({ phone })}
-          />
+          <TextField label="Customer name" required value={customerName} onChange={setCustomerName} />
+          <TextField label="Phone" required type="tel" value={phone} onChange={setPhone} />
+          <TextField label="Email (optional)" type="email" value={email} onChange={setEmail} />
+        </section>
+
+        <section className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <TextareaField
-              label="Delivery address"
-              value={draft.address}
-              rows={2}
-              onChange={(address) => patch({ address })}
-            />
+            <TextField label="Address" required value={line1} onChange={setLine1} placeholder="House, road, area" />
           </div>
+          <TextField label="Address line 2 (optional)" value={line2} onChange={setLine2} />
+          <TextField label="City" value={city} onChange={setCity} />
+          <TextField label="District" required value={district} onChange={setDistrict} />
+          <TextField label="Postcode" value={postcode} onChange={setPostcode} />
         </section>
 
         <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-bold text-ink-900">Items</h3>
-          <ListEditor<AdminOrderItem>
-            items={draft.items}
-            onChange={(items) => patch({ items })}
-            createItem={newItem}
-            addLabel="Add item"
-            emptyLabel="No items yet."
-            itemLabel={(item, index) => item.name || `Item ${index + 1}`}
-            renderItem={(item, update) => (
-              <div className="flex flex-col gap-3">
-                <SelectField
-                  label="Product"
-                  value={item.productId ?? ""}
-                  onChange={(value) => {
-                    if (!value) {
-                      update({ productId: null });
-                      return;
-                    }
-                    const product = products.find((p) => p.id === value);
-                    update({ productId: value, name: product?.name ?? "", price: product?.price ?? 0 });
-                  }}
-                  options={productOptions}
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-ink-900">Items</h3>
+            <button
+              type="button"
+              onClick={addItem}
+              className="text-xs font-semibold text-primary-600 hover:text-primary-700"
+            >
+              + Add item
+            </button>
+          </div>
+          {items.map((item) => (
+            <div key={item.key} className="flex flex-col gap-3 rounded-lg border border-gray-100 p-3">
+              <SelectField
+                label="Product"
+                value={item.productId}
+                onChange={(value) => setItemProduct(item.key, value)}
+                options={productOptions}
+              />
+              <div className="grid grid-cols-3 gap-3">
+                <TextField
+                  label="Qty"
+                  type="number"
+                  min={1}
+                  value={String(item.quantity)}
+                  onChange={(value) => updateItem(item.key, { quantity: Math.max(1, Math.round(Number(value) || 1)) })}
                 />
-                {item.productId === null && (
-                  <TextField
-                    label="Item name"
-                    value={item.name}
-                    onChange={(name) => update({ name })}
-                  />
-                )}
-                <div className="grid grid-cols-3 gap-3">
-                  <TextField
-                    label="Qty"
-                    type="number"
-                    min={1}
-                    value={String(item.quantity)}
-                    onChange={(value) => update({ quantity: Math.max(1, Math.round(Number(value) || 1)) })}
-                  />
-                  <TextField
-                    label="Unit price"
-                    type="number"
-                    min={0}
-                    value={String(item.price)}
-                    onChange={(value) => update({ price: Math.max(0, Number(value) || 0) })}
-                  />
-                  <TextField
-                    label="Discount"
-                    type="number"
-                    min={0}
-                    value={String(item.discount)}
-                    onChange={(value) => update({ discount: Math.max(0, Number(value) || 0) })}
-                  />
+                <TextField
+                  label="Unit price"
+                  type="number"
+                  min={0}
+                  value={String(item.unitPrice)}
+                  onChange={(value) => updateItem(item.key, { unitPrice: Math.max(0, Number(value) || 0) })}
+                />
+                <div className="flex items-end">
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.key)}
+                      className="h-11 text-xs font-semibold text-accent-500 hover:text-accent-600"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
-                <p className="text-right text-xs font-medium text-ink-500">
-                  Line total: {formatTaka(orderItemTotal(item))}
-                </p>
               </div>
-            )}
-          />
+            </div>
+          ))}
         </section>
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Shipping charge (৳)"
-            type="number"
-            min={0}
-            value={String(draft.shippingCharge)}
-            onChange={(value) => patch({ shippingCharge: Math.max(0, Number(value) || 0) })}
-          />
-          <SelectField
-            label="Courier"
-            value={draft.courier}
-            onChange={(courier) => patch({ courier })}
-            placeholder="Not assigned"
-            options={COURIER_COMPANIES.map((courier) => ({ value: courier.id, label: courier.name }))}
-          />
-          <SelectField
-            label="Payment method"
-            value={draft.paymentMethod}
-            onChange={(value) => patch({ paymentMethod: value as OrderPaymentMethod })}
-            options={PAYMENT_METHOD_OPTIONS}
-          />
-          <SelectField
-            label="Payment status"
-            value={draft.paymentStatus}
-            onChange={(value) => patch({ paymentStatus: value as OrderPaymentStatus })}
-            options={PAYMENT_STATUS_OPTIONS}
-          />
-          <SelectField
-            label="Order status"
-            value={draft.status}
-            onChange={(value) => patch({ status: value as AdminOrderStatus })}
-            options={ORDER_STATUS_OPTIONS}
-          />
-        </section>
-
-        <TextareaField
-          label="Internal notes"
-          value={draft.notes}
-          rows={2}
-          onChange={(notes) => patch({ notes })}
-        />
 
         <section className="flex flex-col gap-1 rounded-xl border border-gray-100 bg-gray-50/70 p-4 text-sm">
-          <div className="flex justify-between text-ink-600">
+          <div className="flex justify-between text-base font-bold text-ink-900">
             <span>Subtotal</span>
             <span>{formatTaka(subtotal)}</span>
           </div>
-          <div className="flex justify-between text-ink-600">
-            <span>Shipping</span>
-            <span>{formatTaka(draft.shippingCharge)}</span>
-          </div>
-          <div className="mt-1 flex justify-between border-t border-gray-200 pt-2 text-base font-bold text-ink-900">
-            <span>Total</span>
-            <span>{formatTaka(grandTotal)}</span>
-          </div>
+          <p className="text-xs text-ink-400">Shipping and final total are calculated on save.</p>
         </section>
       </div>
     </Modal>

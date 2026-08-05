@@ -22,7 +22,7 @@ function getDashboardHref(user: AuthContextUser): string {
   if (roles.includes("RESELLER")) {
     return "/reseller";
   }
-  return "/account";
+  return "/";
 }
 
 export default function AccountMenu() {
