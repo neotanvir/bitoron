@@ -5,7 +5,7 @@ import { calculateDeliveryCharge } from "./index";
  */
 export function runDeliveryZoneTests() {
   const testCases = [
-    { district: "Dhaka", upazila: "Dhaka City (North)", expectedCharge: 60, expectedZone: "insideDhaka", name: "Dhaka City" },
+    { district: "Dhaka", upazila: "Dhaka City (North)", expectedCharge: 70, expectedZone: "insideDhaka", name: "Dhaka City" },
     { district: "Dhaka", upazila: "Savar", expectedCharge: 100, expectedZone: "dhakaPeripheral", name: "Savar" },
     { district: "Dhaka", upazila: "Keraniganj", expectedCharge: 100, expectedZone: "dhakaPeripheral", name: "Keraniganj" },
     { district: "Narayanganj", upazila: "Narayanganj Sadar", expectedCharge: 100, expectedZone: "dhakaPeripheral", name: "Narayanganj" },

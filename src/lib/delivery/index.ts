@@ -17,7 +17,7 @@ export interface DeliveryConfig {
 export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
   insideDhaka: {
     name: "Inside Dhaka City",
-    charge: 60,
+    charge: 70,
     eta: "1–2 days",
   },
   dhakaPeripheral: {
@@ -128,4 +128,32 @@ export function saveDeliveryConfig(config: DeliveryConfig): void {
   } catch {
     // Ignore quota errors
   }
+}
+
+/** The three admin-editable delivery rates — the DB-backed source of truth (see ./settings). */
+export interface DeliveryCharges {
+  insideDhaka: number;
+  dhakaPeripheral: number;
+  outsideDhaka: number;
+}
+
+export const DEFAULT_DELIVERY_CHARGES: DeliveryCharges = {
+  insideDhaka: DEFAULT_DELIVERY_CONFIG.insideDhaka.charge,
+  dhakaPeripheral: DEFAULT_DELIVERY_CONFIG.dhakaPeripheral.charge,
+  outsideDhaka: DEFAULT_DELIVERY_CONFIG.outsideDhaka.charge,
+};
+
+/**
+ * Builds a `DeliveryConfig` from DB-sourced charges, keeping the static
+ * name/ETA text but overriding the fee per zone. Pure and client-safe — the
+ * actual DB read lives in `./settings` (server-only).
+ */
+export function mergeDeliveryCharges(charges: DeliveryCharges): DeliveryConfig {
+  return {
+    insideDhaka: { ...DEFAULT_DELIVERY_CONFIG.insideDhaka, charge: charges.insideDhaka },
+    dhakaPeripheral: { ...DEFAULT_DELIVERY_CONFIG.dhakaPeripheral, charge: charges.dhakaPeripheral },
+    outsideDhaka: { ...DEFAULT_DELIVERY_CONFIG.outsideDhaka, charge: charges.outsideDhaka },
+    sameDayAvailable: DEFAULT_DELIVERY_CONFIG.sameDayAvailable,
+    sameDayEta: DEFAULT_DELIVERY_CONFIG.sameDayEta,
+  };
 }

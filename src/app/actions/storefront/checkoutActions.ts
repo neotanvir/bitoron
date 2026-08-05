@@ -5,6 +5,8 @@ import { eventBus } from "@/lib/events/eventBus";
 import type { PaymentMethod } from "@/lib/database";
 import { prisma } from "@/lib/prisma";
 import type { PlacedOrder } from "@/lib/checkout";
+import { resolveDeliveryZone } from "@/lib/delivery";
+import { getDeliveryCharges } from "@/lib/delivery/settings";
 
 export interface StorefrontCheckoutInput {
   userId?: string | null;
@@ -111,6 +113,14 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     });
     const shippingAddressId: string = addressRecord.id;
 
+    // Authoritative delivery fee: resolved from the address just persisted and
+    // the current admin-configured rates, never from a client-submitted number.
+    // Any fee shown during checkout is only an estimate — this is the value
+    // that actually gets charged.
+    const deliveryZone = resolveDeliveryZone(input.shippingAddress.district, input.shippingAddress.city);
+    const deliveryCharges = await getDeliveryCharges();
+    const shippingTotal = deliveryCharges[deliveryZone];
+
     const orderInput: PlaceOrderInput = {
       userId: resolvedUserId,
       resellerId: input.resellerId ?? undefined,
@@ -126,6 +136,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       shippingAddressId: shippingAddressId,
       couponId,
       discountTotal,
+      shippingTotal,
     };
 
     const result = await orderService.placeOrder(orderInput);

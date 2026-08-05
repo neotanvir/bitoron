@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import CheckoutClient from "@/components/checkout/CheckoutClient";
+import { getDeliveryCharges } from "@/lib/delivery/settings";
 
 export const metadata: Metadata = {
   title: "Checkout | Bitoron.bd",
   description: "Complete your Bitoron.bd order — contact, shipping, delivery, and payment.",
 };
 
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  const deliveryCharges = await getDeliveryCharges();
+
   return (
     <div className="py-8 sm:py-10">
       <Container className="flex flex-col gap-6">
@@ -27,7 +30,7 @@ export default function CheckoutPage() {
           </p>
         </div>
 
-        <CheckoutClient />
+        <CheckoutClient deliveryCharges={deliveryCharges} />
       </Container>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
@@ -155,23 +156,16 @@ export default function SettingsManager() {
 
       <Card title="Delivery configuration">
         <p className="mb-3 text-sm text-ink-500">
-          Set charges and estimated delivery times per zone. Checkout calculates delivery dynamically based on customer location.
+          Set estimated delivery times per zone. Checkout calculates delivery dynamically based on customer location.
+        </p>
+        <p className="mb-3 rounded-xl border border-primary-100 bg-primary-50/50 p-3 text-xs text-ink-600">
+          Delivery <span className="font-semibold text-primary-900">fees</span> are managed on a
+          dedicated page now, so checkout and order creation always use the same database value.{" "}
+          <Link href="/admin/settings/delivery" className="font-semibold text-primary-700 underline">
+            Manage delivery charges →
+          </Link>
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Inside Dhaka City — charge (৳)"
-            type="number"
-            min={0}
-            value={String(draft.delivery.insideDhaka?.charge ?? 60)}
-            onChange={(v) =>
-              patch({
-                delivery: {
-                  ...draft.delivery,
-                  insideDhaka: { ...(draft.delivery.insideDhaka || { name: "Inside Dhaka City", eta: "1–2 days" }), charge: Math.max(0, Number(v) || 0) },
-                },
-              })
-            }
-          />
           <TextField
             label="Inside Dhaka City — ETA"
             value={draft.delivery.insideDhaka?.eta ?? "1–2 days"}
@@ -179,7 +173,7 @@ export default function SettingsManager() {
               patch({
                 delivery: {
                   ...draft.delivery,
-                  insideDhaka: { ...(draft.delivery.insideDhaka || { name: "Inside Dhaka City", charge: 60 }), eta: v },
+                  insideDhaka: { ...(draft.delivery.insideDhaka || { name: "Inside Dhaka City", charge: 70 }), eta: v },
                 },
               })
             }
@@ -198,20 +192,6 @@ export default function SettingsManager() {
           </div>
 
           <TextField
-            label="Dhaka Surrounding Area — charge (৳)"
-            type="number"
-            min={0}
-            value={String(draft.delivery.dhakaPeripheral?.charge ?? 100)}
-            onChange={(v) =>
-              patch({
-                delivery: {
-                  ...draft.delivery,
-                  dhakaPeripheral: { ...(draft.delivery.dhakaPeripheral || { name: "Dhaka Surrounding Area", eta: "2–3 days" }), charge: Math.max(0, Number(v) || 0) },
-                },
-              })
-            }
-          />
-          <TextField
             label="Dhaka Surrounding Area — ETA"
             value={draft.delivery.dhakaPeripheral?.eta ?? "2–3 days"}
             onChange={(v) =>
@@ -224,20 +204,6 @@ export default function SettingsManager() {
             }
           />
 
-          <TextField
-            label="Outside Dhaka — charge (৳)"
-            type="number"
-            min={0}
-            value={String(draft.delivery.outsideDhaka?.charge ?? 130)}
-            onChange={(v) =>
-              patch({
-                delivery: {
-                  ...draft.delivery,
-                  outsideDhaka: { ...(draft.delivery.outsideDhaka || { name: "Outside Dhaka", eta: "3–5 days" }), charge: Math.max(0, Number(v) || 0) },
-                },
-              })
-            }
-          />
           <TextField
             label="Outside Dhaka — ETA"
             value={draft.delivery.outsideDhaka?.eta ?? "3–5 days"}

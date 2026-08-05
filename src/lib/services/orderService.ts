@@ -51,8 +51,10 @@ export class OrderService {
     billingAddressId?: string;
     couponId?: string;
     discountTotal?: number;
+    /** Server-resolved delivery fee (BDT). Never trust a client-submitted value here. */
+    shippingTotal?: number;
   }): Promise<{ order: Order; timeline: OrderTimeline }> {
-    const { userId, resellerId, items, shippingAddressId, billingAddressId, couponId, discountTotal = 0 } = params;
+    const { userId, resellerId, items, shippingAddressId, billingAddressId, couponId, discountTotal = 0, shippingTotal = 60 } = params;
 
     // Security deposit & wallet check only applies to reseller-sourced orders.
     // Direct storefront customers (COD) are not subject to the wallet requirement.
@@ -111,7 +113,6 @@ export class OrderService {
     const subtotal = itemsWithProfit.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const resellerProfit = itemsWithProfit.reduce((sum, item) => sum + item.lineProfit, 0);
 
-    const shippingTotal = 60;
     const grandTotal = subtotal + shippingTotal - discountTotal;
     const now = new Date();
     const orderNumber = `ORD-${Date.now()}`;
@@ -414,6 +415,7 @@ export interface PlaceOrderInput {
   billingAddressId?: string;
   couponId?: string;
   discountTotal?: number;
+  shippingTotal?: number;
 }
 
 export const orderService = OrderService;
