@@ -1,29 +1,17 @@
 "use server";
 
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
-import { randomUUID } from "crypto";
 import { requireRole } from "@/lib/auth/serverAuth";
+import { cloudinary } from "@/lib/cloudinary";
 
-const UPLOAD_SUBDIR = path.join("uploads", "media");
 const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8MB
-
-function safeExtension(filename: string): string {
-  const ext = path.extname(filename).toLowerCase();
-  return /^\.(jpg|jpeg|png|gif|webp|avif|svg)$/.test(ext) ? ext : ".jpg";
-}
+const UPLOAD_FOLDER = "bitoron/media";
 
 /**
- * Persists an admin-uploaded image to the server's local filesystem
- * (public/uploads/media) and returns its real, reloadable URL — replacing
- * the previous behavior of storing a browser-only `blob:` object URL, which
- * broke as soon as the page was reloaded or reopened in a new session.
- *
- * Known limitation: on Hostinger, `public/` is part of the git-built
- * filesystem, so files written here persist only until the next deploy
- * (a fresh `git push` rebuild replaces the filesystem). Durable storage
- * across deploys would need an external object store (S3/Supabase Storage);
- * out of scope without those credentials — flagged, not silently hidden.
+ * Persists an admin-uploaded image to Cloudinary and returns its real,
+ * durable URL — replacing the previous behavior of storing a browser-only
+ * `blob:` object URL (broke on reload) and, before that, writing to the
+ * local filesystem (wiped on every Hostinger redeploy, since `public/` is
+ * part of the git-built output). Cloudinary storage survives both.
  */
 export async function uploadMediaFileAction(
   formData: FormData,
@@ -43,12 +31,14 @@ export async function uploadMediaFileAction(
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
-    const filename = `${Date.now()}-${randomUUID()}${safeExtension(file.name)}`;
-    const uploadDir = path.join(process.cwd(), "public", UPLOAD_SUBDIR);
-    await mkdir(uploadDir, { recursive: true });
-    await writeFile(path.join(uploadDir, filename), bytes);
+    const dataUri = `data:${file.type};base64,${bytes.toString("base64")}`;
 
-    return { success: true, url: `/${UPLOAD_SUBDIR.replace(/\\/g, "/")}/${filename}`, name: file.name };
+    const result = await cloudinary.uploader.upload(dataUri, {
+      folder: UPLOAD_FOLDER,
+      resource_type: "image",
+    });
+
+    return { success: true, url: result.secure_url, name: file.name };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to upload image.";
     return { success: false, error: message };

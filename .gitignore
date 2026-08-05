@@ -56,7 +56,3 @@ next-env.d.ts
 /playwright/.cache/
 
 migration_seoul_*.dump
-
-# Admin-uploaded media (written to disk at runtime, not part of the build —
-# see docs/architecture.md note on Hostinger filesystem durability)
-/public/uploads/
