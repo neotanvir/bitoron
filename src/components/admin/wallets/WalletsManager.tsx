@@ -1,14 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DataTable from "@/components/admin/DataTable";
+import Modal from "@/components/admin/Modal";
+import ActionMenu from "@/components/admin/ActionMenu";
+import Button from "@/components/ui/Button";
+import { TextField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import type {
-  AdminWalletRow,
-  AdminWalletTransactionRow,
+import {
+  addWalletBalanceAction,
+  getAdminWalletsAction,
+  getAdminWalletTransactionsAction,
+  type AdminWalletRow,
+  type AdminWalletTransactionRow,
 } from "@/app/actions/admin/financeActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface WalletsManagerProps {
   initialWallets?: AdminWalletRow[];
@@ -20,20 +28,69 @@ export default function WalletsManager({
   initialTransactions = [],
 }: WalletsManagerProps) {
   const [activeTab, setActiveTab] = useState<"WALLETS" | "LEDGER">("WALLETS");
+  const [wallets, setWallets] = useState(initialWallets);
+  const [transactions, setTransactions] = useState(initialTransactions);
+  const [addBalanceTarget, setAddBalanceTarget] = useState<AdminWalletRow | null>(null);
+  const [amount, setAmount] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const { success, error } = useToast();
+
+  async function refresh() {
+    const [walletsRes, txRes] = await Promise.all([
+      getAdminWalletsAction(),
+      getAdminWalletTransactionsAction(),
+    ]);
+    if (walletsRes.success) setWallets(walletsRes.wallets);
+    if (txRes.success) setTransactions(txRes.transactions);
+  }
+
+  function openAddBalance(wallet: AdminWalletRow) {
+    setAddBalanceTarget(wallet);
+    setAmount("");
+    setRemarks("");
+    setFormError(null);
+  }
+
+  function submitAddBalance() {
+    if (!addBalanceTarget) return;
+    const parsed = Number(amount);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setFormError("Enter an amount greater than 0.");
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await addWalletBalanceAction({
+        walletId: addBalanceTarget.walletId,
+        amount: parsed,
+        remarks: remarks.trim() || undefined,
+      });
+      if (!result.success) {
+        setFormError(result.error ?? "Failed to add balance.");
+        error(result.error ?? "Failed to add balance.");
+        return;
+      }
+      success(`Added ${formatTaka(parsed)} to ${addBalanceTarget.resellerName}'s wallet`);
+      setAddBalanceTarget(null);
+      await refresh();
+    });
+  }
 
   const totalAvailableBalance = useMemo(
-    () => initialWallets.reduce((sum, w) => sum + (w.availableBalance || 0), 0),
-    [initialWallets],
+    () => wallets.reduce((sum, w) => sum + (w.availableBalance || 0), 0),
+    [wallets],
   );
 
   const totalHeldBalance = useMemo(
-    () => initialWallets.reduce((sum, w) => sum + (w.heldBalance || 0), 0),
-    [initialWallets],
+    () => wallets.reduce((sum, w) => sum + (w.heldBalance || 0), 0),
+    [wallets],
   );
 
   const totalLifetimeWithdrawn = useMemo(
-    () => initialWallets.reduce((sum, w) => sum + (w.totalWithdrawn || 0), 0),
-    [initialWallets],
+    () => wallets.reduce((sum, w) => sum + (w.totalWithdrawn || 0), 0),
+    [wallets],
   );
 
   return (
@@ -74,7 +131,7 @@ export default function WalletsManager({
                 : "border-transparent text-ink-500 hover:text-ink-900"
             }`}
           >
-            Reseller Wallets ({initialWallets.length})
+            Reseller Wallets ({wallets.length})
           </button>
           <button
             type="button"
@@ -85,7 +142,7 @@ export default function WalletsManager({
                 : "border-transparent text-ink-500 hover:text-ink-900"
             }`}
           >
-            Transaction Ledger ({initialTransactions.length})
+            Transaction Ledger ({transactions.length})
           </button>
         </div>
       </div>
@@ -133,8 +190,17 @@ export default function WalletsManager({
               hideOnMobile: true,
               cell: (w) => formatTaka(w.totalWithdrawn),
             },
+            {
+              header: "",
+              align: "right",
+              cell: (w) => (
+                <ActionMenu
+                  items={[{ label: "Add balance", onSelect: () => openAddBalance(w) }]}
+                />
+              ),
+            },
           ]}
-          rows={initialWallets}
+          rows={wallets}
           getRowId={(w) => w.walletId}
           emptyTitle="No reseller wallets found"
         />
@@ -175,11 +241,50 @@ export default function WalletsManager({
               cell: (t) => formatDate(new Date(t.createdAt)),
             },
           ]}
-          rows={initialTransactions}
+          rows={transactions}
           getRowId={(t) => t.id}
           emptyTitle="No transaction records found"
         />
       )}
+
+      <Modal
+        open={addBalanceTarget !== null}
+        onClose={() => (isPending ? undefined : setAddBalanceTarget(null))}
+        title={addBalanceTarget ? `Add balance — ${addBalanceTarget.resellerName}` : ""}
+        description="Credits the reseller's available balance via a ledger entry."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAddBalanceTarget(null)} disabled={isPending}>
+              Cancel
+            </Button>
+            <Button onClick={submitAddBalance} disabled={isPending}>
+              {isPending ? "Adding…" : "Add balance"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {formError && (
+            <p role="alert" className="rounded-lg bg-accent-500/10 px-3 py-2 text-sm font-medium text-accent-500">
+              {formError}
+            </p>
+          )}
+          <TextField
+            label="Amount (৳)"
+            type="number"
+            min={0}
+            value={amount}
+            onChange={setAmount}
+            autoFocus
+          />
+          <TextField
+            label="Remarks (optional)"
+            value={remarks}
+            onChange={setRemarks}
+            placeholder="e.g. Manual top-up per phone request"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

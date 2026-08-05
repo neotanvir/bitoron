@@ -44,13 +44,15 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
       discount: 0,
     })),
     shippingCharge: Number(o.shippingTotal || 0),
-    courier: "Steadfast",
+    // No courier is ever actually assigned yet (courier integration is out of
+    // scope) — leave blank rather than claim a specific fake courier.
+    courier: "",
     paymentMethod: "COD",
     paymentStatus: o.status === "DELIVERED" ? "PAID" : "PENDING",
     status: (o.status as AdminOrderStatus) || "PENDING",
     notes: o.couponId ? `Coupon: ${o.couponId}` : "",
     resellerId: o.resellerId || null,
-    resellerName: o.reseller?.fullName || null,
+    resellerName: o.reseller?.user?.name || o.reseller?.storeName || null,
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
@@ -75,7 +77,7 @@ export async function getAdminOrdersAction(filter?: {
       items: true,
       user: { select: { id: true, name: true, email: true, phone: true } },
       shippingAddress: true,
-      reseller: true,
+      reseller: { include: { user: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
   });

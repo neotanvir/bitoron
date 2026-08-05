@@ -5,10 +5,12 @@ import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ResellerStatus } from "@prisma/client";
 import { randomBytes } from "crypto";
+import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 
 export interface AdminResellerListItem {
   id: string;
   userId: string;
+  walletId: string | null;
   fullName: string;
   email: string;
   phone: string;
@@ -127,28 +129,34 @@ export async function getAdminResellersAction(params?: {
       orderBy: { createdAt: "desc" },
     });
 
-    const resellers: AdminResellerListItem[] = dbResellers.map((r) => {
-      const walletBalance = Number(r.wallet?.availableBalance ?? 0);
-      const totalSales = r.orders.reduce((sum, o) => sum + Number(o.grandTotal), 0);
-      const totalEarnings = r.orders.reduce((sum, o) => sum + Number(o.resellerProfit), 0);
+    // Wallet balance must come from the same ledger projection /admin/wallets
+    // uses — Wallet.availableBalance is not kept in sync with WalletTransaction
+    // entries, so reading it directly here showed stale figures.
+    const resellers: AdminResellerListItem[] = await Promise.all(
+      dbResellers.map(async (r) => {
+        const projection = await walletProjectionService.getProjectedBalance(r.userId);
+        const totalSales = r.orders.reduce((sum, o) => sum + Number(o.grandTotal), 0);
+        const totalEarnings = r.orders.reduce((sum, o) => sum + Number(o.resellerProfit), 0);
 
-      return {
-        id: r.id,
-        userId: r.userId,
-        fullName: r.user.name || "Unnamed Reseller",
-        email: r.user.email || "",
-        phone: r.user.phone || "",
-        storeName: r.storeName,
-        storeSlug: r.storeSlug,
-        resellerCode: r.referralCode || r.referralNumber || r.storeSlug || "UNASSIGNED",
-        status: r.status,
-        verificationStatus: r.verificationStatus,
-        walletBalance,
-        totalSales,
-        totalEarnings,
-        createdAt: r.createdAt.toISOString(),
-      };
-    });
+        return {
+          id: r.id,
+          userId: r.userId,
+          walletId: r.wallet?.id ?? null,
+          fullName: r.user.name || "Unnamed Reseller",
+          email: r.user.email || "",
+          phone: r.user.phone || "",
+          storeName: r.storeName,
+          storeSlug: r.storeSlug,
+          resellerCode: r.referralCode || r.referralNumber || r.storeSlug || "UNASSIGNED",
+          status: r.status,
+          verificationStatus: r.verificationStatus,
+          walletBalance: projection.availableBalance,
+          totalSales,
+          totalEarnings,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    );
 
     return { success: true, resellers };
   } catch (error) {

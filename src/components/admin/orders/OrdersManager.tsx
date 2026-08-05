@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
@@ -42,6 +43,7 @@ export default function OrdersManager({
   const orders = initialOrders ?? hookOrders;
   const service = useAdminService();
   const role = useAdminRole();
+  const searchParams = useSearchParams();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -51,6 +53,15 @@ export default function OrdersManager({
   const [editing, setEditing] = useState<AdminOrder | null>(null);
   const [viewing, setViewing] = useState<AdminOrder | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminOrder | null>(null);
+
+  // Deep-link support: /admin/orders?orderId=... opens that order's detail
+  // view directly (used by the dashboard's Recent Orders widget).
+  useEffect(() => {
+    const orderId = searchParams.get("orderId");
+    if (!orderId) return;
+    const match = orders.find((order) => order.id === orderId);
+    if (match) setViewing(match);
+  }, [searchParams, orders]);
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();

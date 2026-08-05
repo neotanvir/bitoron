@@ -380,3 +380,65 @@ export async function rejectWithdrawalAction(input: {
     return { success: false, error: message };
   }
 }
+
+/**
+ * Manually credits a reseller wallet (e.g. an off-platform top-up) by
+ * appending a `deposit` entry to the immutable ledger — the same source of
+ * truth WalletProjectionService reads from. Never mutates a stored balance
+ * directly.
+ */
+export async function addWalletBalanceAction(input: {
+  walletId: string;
+  amount: number;
+  remarks?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+      return { success: false, error: "Amount must be greater than zero." };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const wallet = await tx.wallet.findUnique({ where: { id: input.walletId } });
+      if (!wallet) {
+        throw new Error("Wallet not found.");
+      }
+
+      const projection = await walletProjectionService.getProjectedBalance(wallet.userId, tx);
+
+      await tx.walletTransaction.create({
+        data: {
+          walletId: wallet.id,
+          type: "deposit",
+          status: "COMPLETED",
+          amount: input.amount,
+          balanceBefore: projection.availableBalance,
+          balanceAfter: projection.availableBalance + input.amount,
+          remarks: input.remarks ?? "Manual balance credit by admin",
+          description: input.remarks ?? "Manual balance credit by admin",
+          createdBy: admin.id,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "WALLET_BALANCE_ADDED",
+          entityType: "Wallet",
+          entityId: wallet.id,
+          details: { amount: input.amount, remarks: input.remarks ?? null },
+        },
+      });
+    });
+
+    revalidatePath("/admin/wallets");
+    revalidatePath("/admin/resellers");
+    revalidatePath("/reseller");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to add balance.";
+    return { success: false, error: message };
+  }
+}

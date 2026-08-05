@@ -10,6 +10,7 @@ import {
   updateAdminResellerAction,
   type AdminResellerListItem,
 } from "@/app/actions/admin/resellerAdminActions";
+import { addWalletBalanceAction } from "@/app/actions/admin/financeActions";
 
 export interface ResellerFormInput {
   fullName: string;
@@ -92,6 +93,33 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
 
     try {
       if (reseller) {
+        // Wallet balance isn't a plain reseller field — it's an append-only
+        // ledger, so an increase here is applied as a credit transaction via
+        // the same action /admin/wallets uses. Decreases aren't supported
+        // from this field (the ledger has no debit-adjustment entry type).
+        // Run this before updateAdminResellerAction: that action's
+        // revalidatePath triggers an automatic route refresh as soon as it
+        // resolves, which was cancelling this second request when it ran
+        // after — the balance credit silently never happened.
+        const delta = draft.walletBalance - reseller.walletBalance;
+        if (delta > 0) {
+          if (!reseller.walletId) {
+            setError("This reseller has no wallet yet — approve them first.");
+            setSaving(false);
+            return;
+          }
+          const balanceRes = await addWalletBalanceAction({
+            walletId: reseller.walletId,
+            amount: delta,
+            remarks: "Adjusted via reseller profile",
+          });
+          if (!balanceRes.success) {
+            setError(balanceRes.error || "Failed to update wallet balance.");
+            setSaving(false);
+            return;
+          }
+        }
+
         const res = await updateAdminResellerAction({
           resellerId: reseller.id,
           fullName: draft.fullName,
@@ -206,6 +234,8 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
             min={0}
             value={String(draft.walletBalance)}
             onChange={(value) => patch({ walletBalance: toNumber(value) })}
+            disabled={!reseller}
+            hint={reseller ? "Increasing this credits the wallet. Decreases are not applied here." : "Set after the reseller is created."}
           />
           <TextField
             label="Total sales (৳)"
