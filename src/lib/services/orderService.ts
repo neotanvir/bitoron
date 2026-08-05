@@ -53,8 +53,20 @@ export class OrderService {
     discountTotal?: number;
     /** Server-resolved delivery fee (BDT). Never trust a client-submitted value here. */
     shippingTotal?: number;
+    /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
+    idempotencyKey?: string;
   }): Promise<{ order: Order; timeline: OrderTimeline }> {
-    const { userId, resellerId, items, shippingAddressId, billingAddressId, couponId, discountTotal = 0, shippingTotal = 60 } = params;
+    const {
+      userId,
+      resellerId,
+      items,
+      shippingAddressId,
+      billingAddressId,
+      couponId,
+      discountTotal = 0,
+      shippingTotal = 60,
+      idempotencyKey,
+    } = params;
 
     // Security deposit & wallet check only applies to reseller-sourced orders.
     // Direct storefront customers (COD) are not subject to the wallet requirement.
@@ -119,6 +131,7 @@ export class OrderService {
 
     const created = await repository.createOrder({
       orderNumber,
+      idempotencyKey,
       userId,
       resellerId: resellerId ?? null,
       shippingAddressId,
@@ -416,6 +429,7 @@ export interface PlaceOrderInput {
   couponId?: string;
   discountTotal?: number;
   shippingTotal?: number;
+  idempotencyKey?: string;
 }
 
 export const orderService = OrderService;

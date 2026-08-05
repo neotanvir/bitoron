@@ -101,26 +101,11 @@ export function calculateDeliveryCharge(
   };
 }
 
-/** Reads stored delivery configuration from localStorage with fallback. */
-export function getStoredDeliveryConfig(): DeliveryConfig {
-  if (typeof window === "undefined") return DEFAULT_DELIVERY_CONFIG;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_DELIVERY_CONFIG;
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_DELIVERY_CONFIG,
-      ...parsed,
-      insideDhaka: { ...DEFAULT_DELIVERY_CONFIG.insideDhaka, ...parsed.insideDhaka },
-      dhakaPeripheral: { ...DEFAULT_DELIVERY_CONFIG.dhakaPeripheral, ...parsed.dhakaPeripheral },
-      outsideDhaka: { ...DEFAULT_DELIVERY_CONFIG.outsideDhaka, ...parsed.outsideDhaka },
-    };
-  } catch {
-    return DEFAULT_DELIVERY_CONFIG;
-  }
-}
-
-/** Saves updated delivery configuration to localStorage. */
+/**
+ * Saves ETA/same-day display config to localStorage. Note this covers only
+ * the informational ETA text and same-day toggle — actual delivery *charges*
+ * are database-backed (see `./settings`), not read from here.
+ */
 export function saveDeliveryConfig(config: DeliveryConfig): void {
   if (typeof window === "undefined") return;
   try {

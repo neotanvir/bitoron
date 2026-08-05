@@ -1,5 +1,6 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { orderService, type PlaceOrderInput } from "@/lib/services";
 import { eventBus } from "@/lib/events/eventBus";
 import type { PaymentMethod } from "@/lib/database";
@@ -7,6 +8,29 @@ import { prisma } from "@/lib/prisma";
 import type { PlacedOrder } from "@/lib/checkout";
 import { resolveDeliveryZone } from "@/lib/delivery";
 import { getDeliveryCharges } from "@/lib/delivery/settings";
+import { resolveCoupon } from "@/lib/checkout/couponServer";
+import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
+
+const orderRepository = new PrismaOrderRepository();
+
+/** Looks up the order already created for this idempotency key, if any. */
+async function findOrderByIdempotencyKey(idempotencyKey: string) {
+  const existing = await prisma.order.findUnique({
+    where: { idempotencyKey },
+    select: { id: true },
+  });
+  if (!existing) return null;
+  return orderRepository.findById(existing.id);
+}
+
+function isIdempotencyKeyConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002" &&
+    Array.isArray((error.meta as { target?: unknown })?.target) &&
+    (error.meta!.target as string[]).includes("idempotencyKey")
+  );
+}
 
 export interface StorefrontCheckoutInput {
   userId?: string | null;
@@ -38,6 +62,16 @@ import { revalidatePath } from "next/cache";
 
 export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput) {
   try {
+    // Idempotent replay: if this exact submission already created an order
+    // (double-click, client retry after a dropped response, etc.), return
+    // that order instead of creating a second one or erroring.
+    if (input.idempotencyKey) {
+      const existing = await findOrderByIdempotencyKey(input.idempotencyKey);
+      if (existing) {
+        return { success: true as const, order: existing, orderNumber: existing.orderNumber };
+      }
+    }
+
     // Resolve a real, persisted User.id for this checkout. Order.userId and
     // Address.userId are both FK-constrained to User.id, so every checkout path
     // (guest, logged-in customer, logged-in reseller) must end up with an actual
@@ -71,31 +105,12 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     if (input.couponCode) {
       const subtotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-      const coupon = await prisma.coupon.findUnique({
-        where: { code: input.couponCode.trim().toUpperCase() },
-      });
-
-      const now = new Date();
-      const isValid =
-        !!coupon &&
-        coupon.isActive &&
-        (!coupon.startsAt || coupon.startsAt <= now) &&
-        (!coupon.expiresAt || coupon.expiresAt >= now) &&
-        (!coupon.minSubtotal || subtotal >= Number(coupon.minSubtotal)) &&
-        (coupon.usageLimit == null || coupon.usageCount < coupon.usageLimit);
-
-      if (!isValid) {
-        return {
-          success: false as const,
-          error: coupon ? "This coupon is no longer valid." : "This coupon code is not valid.",
-        };
+      const resolution = await resolveCoupon(input.couponCode, subtotal);
+      if (!resolution.ok) {
+        return { success: false as const, error: resolution.error };
       }
-
-      const rawDiscount =
-        coupon.type === "PERCENTAGE" ? (subtotal * Number(coupon.value)) / 100 : Number(coupon.value);
-      const cap = coupon.maxDiscount ? Math.min(Number(coupon.maxDiscount), subtotal) : subtotal;
-      discountTotal = Math.min(Math.round(rawDiscount), cap);
-      couponId = coupon.id;
+      couponId = resolution.coupon.couponId;
+      discountTotal = resolution.coupon.discount;
     }
 
     const addressRecord = await prisma.address.create({
@@ -124,6 +139,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     const orderInput: PlaceOrderInput = {
       userId: resolvedUserId,
       resellerId: input.resellerId ?? undefined,
+      idempotencyKey: input.idempotencyKey ?? undefined,
       items: input.items.map((i) => ({
         productId: i.productId,
         variantId: i.variantId ?? null,
@@ -162,6 +178,17 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       orderNumber: result.order.orderNumber,
     };
   } catch (error: unknown) {
+    // A concurrent duplicate submission (e.g. a double-click that raced past
+    // the pre-check above) hits the DB's unique constraint on idempotencyKey
+    // instead of erroring twice — recover by returning the order the other
+    // request already created.
+    if (input.idempotencyKey && isIdempotencyKeyConflict(error)) {
+      const existing = await findOrderByIdempotencyKey(input.idempotencyKey);
+      if (existing) {
+        return { success: true as const, order: existing, orderNumber: existing.orderNumber };
+      }
+    }
+
     const errMessage = error instanceof Error ? error.message : "Failed to place order. Please try again.";
     console.error("[submitStorefrontOrderAction] Error:", errMessage);
     return {
@@ -169,6 +196,11 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       error: errMessage,
     };
   }
+}
+
+/** Validates a coupon against the real Coupon table for the current cart subtotal. */
+export async function validateCouponAction(code: string, subtotal: number) {
+  return resolveCoupon(code, subtotal);
 }
 
 export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null> {

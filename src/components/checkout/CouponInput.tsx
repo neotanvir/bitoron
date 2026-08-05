@@ -1,23 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, Tag, X } from "lucide-react";
+import { BadgeCheck, Loader2, Tag, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { formatTaka } from "@/lib/format";
 import type { AppliedCoupon, CouponResult } from "@/lib/checkout";
 
 interface CouponInputProps {
   coupon: AppliedCoupon | null;
-  onApply: (code: string) => CouponResult;
+  onApply: (code: string) => Promise<CouponResult>;
   onRemove: () => void;
 }
 
 export default function CouponInput({ coupon, onApply, onRemove }: CouponInputProps) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
-  function handleApply() {
-    const result = onApply(code);
+  async function handleApply() {
+    if (checking || !code.trim()) return;
+    setChecking(true);
+    const result = await onApply(code);
+    setChecking(false);
     if (result.ok) {
       setError(null);
       setCode("");
@@ -65,11 +69,12 @@ export default function CouponInput({ coupon, onApply, onRemove }: CouponInputPr
             }}
             placeholder="Coupon code"
             aria-label="Coupon code"
+            disabled={checking}
             className="h-11 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-ink-900 uppercase placeholder:normal-case placeholder:text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
           />
         </div>
-        <Button type="button" variant="secondary" onClick={handleApply}>
-          Apply
+        <Button type="button" variant="secondary" onClick={handleApply} disabled={checking}>
+          {checking ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : "Apply"}
         </Button>
       </div>
       {error && <p className="text-xs font-medium text-accent-500">{error}</p>}

@@ -11,12 +11,26 @@ import type { DeliveryCharges } from "@/lib/delivery";
 
 interface DeliveryChargesFormProps {
   initialCharges: DeliveryCharges;
+  initialUpdatedAt: string | null;
 }
 
-export default function DeliveryChargesForm({ initialCharges }: DeliveryChargesFormProps) {
+function formatUpdatedAt(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export default function DeliveryChargesForm({ initialCharges, initialUpdatedAt }: DeliveryChargesFormProps) {
   const { success, error } = useToast();
   const [draft, setDraft] = useState<DeliveryCharges>(initialCharges);
   const [saving, setSaving] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(initialUpdatedAt);
 
   function patch(field: keyof DeliveryCharges, value: string) {
     setDraft((prev) => ({ ...prev, [field]: Math.max(0, Number(value) || 0) }));
@@ -32,6 +46,7 @@ export default function DeliveryChargesForm({ initialCharges }: DeliveryChargesF
       return;
     }
     setDraft(result.charges);
+    setUpdatedAt(new Date().toISOString());
     success("Delivery charges updated.");
   }
 
@@ -45,6 +60,9 @@ export default function DeliveryChargesForm({ initialCharges }: DeliveryChargesF
             charges the matching fee — the same calculation runs again on the server when the
             order is placed, so this is the single source of truth for shipping cost.
           </p>
+          {updatedAt && (
+            <p className="mt-2 text-xs text-ink-400">Last updated {formatUpdatedAt(updatedAt)}</p>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">

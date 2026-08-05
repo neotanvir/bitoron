@@ -63,6 +63,12 @@ Future (not yet added — see `docs/database.md` / `docs/api.md`): Prisma + Post
 - Never edit the server/build filesystem directly and expect it to persist
   or reflect in production — all changes go through GitHub.
 - Do not modify deployment configuration without explicit approval.
+- Standing authorization: once a change passes `npm run lint`,
+  `npx tsc --noEmit`, and `npm run build`, push it to `main` and let it
+  deploy without asking for confirmation first — the user has pre-approved
+  this for every session (confirmed 2026-08-05). This does not cover
+  destructive git operations (force-push, hard reset, branch deletion),
+  which still require explicit approval each time.
 
 ## Performance Rules
 

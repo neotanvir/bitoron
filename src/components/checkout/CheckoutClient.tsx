@@ -15,8 +15,9 @@ import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
+import { formatTaka } from "@/lib/format";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { submitStorefrontOrderAction } from "@/app/actions/storefront/checkoutActions";
+import { submitStorefrontOrderAction, validateCouponAction } from "@/app/actions/storefront/checkoutActions";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   calculateDeliveryCharge,
@@ -24,7 +25,6 @@ import {
   type DeliveryCharges,
 } from "@/lib/delivery";
 import {
-  applyCoupon,
   computeOrderTotals,
   couponDiscountFor,
   createOrder,
@@ -41,6 +41,10 @@ import {
   type FieldErrors,
   type ShippingAddress,
 } from "@/lib/checkout";
+
+function createIdempotencyKey(): string {
+  return `ord_chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function createInitialForm(): CheckoutFormState {
   return {
@@ -64,6 +68,11 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
   const informationSectionRef = useRef<HTMLDivElement>(null);
+  // Generated once per checkout attempt and reused across retries, so a
+  // dropped-response retry or an accidental double-click resolves to the
+  // same order server-side instead of creating a duplicate.
+  const idempotencyKeyRef = useRef(createIdempotencyKey());
+  const submittingRef = useRef(false);
 
   const [form, setForm] = useState<CheckoutFormState>(createInitialForm);
   const [contactErrors, setContactErrors] = useState<FieldErrors<ContactInfo>>({});
@@ -95,8 +104,8 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     setForm((prev) => ({ ...prev, paymentMethodId: id }));
   }
 
-  function handleApplyCoupon(code: string): CouponResult {
-    const result = applyCoupon(code, subtotal);
+  async function handleApplyCoupon(code: string): Promise<CouponResult> {
+    const result = await validateCouponAction(code, subtotal);
     if (result.ok) {
       setForm((prev) => ({ ...prev, coupon: result.coupon }));
     }
@@ -108,6 +117,10 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   }
 
   async function placeOrder() {
+    // Synchronous re-entrancy guard: `submitting` state updates are async, so
+    // a fast double-click could invoke this twice before the button disables.
+    if (submittingRef.current) return;
+
     const validation = validateInformationStep(form.contact, form.address);
     setContactErrors(validation.contact);
     setAddressErrors(validation.address);
@@ -116,6 +129,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const order = createOrder({ form, items, subtotal, totalProfit });
@@ -124,7 +138,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       const serverResult = await submitStorefrontOrderAction({
         userId: user?.id ?? null,
         resellerId: null,
-        idempotencyKey: `ord_chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        idempotencyKey: idempotencyKeyRef.current,
         items: items.map((item) => ({
           productId: item.product.id,
           variantId: null,
@@ -160,6 +174,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     } catch {
       error("Failed to place order. Please try again.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -185,7 +200,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-8 pb-20 lg:grid-cols-[1fr_360px] lg:pb-0">
       <div className="flex flex-col gap-6">
         <div ref={informationSectionRef} className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6">
           <div className="flex flex-col gap-6">
@@ -248,6 +263,14 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       <div className="flex flex-col gap-6 lg:sticky lg:top-6 lg:self-start">
         <CouponInput coupon={form.coupon} onApply={handleApplyCoupon} onRemove={handleRemoveCoupon} />
         <OrderSummary items={items} totals={orderTotals} deliveryLabel={deliveryInfo.label} />
+      </div>
+
+      {/* Mobile-only: keeps the running total visible while scrolling a long form — desktop already has the sticky sidebar. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-100 bg-white/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium text-ink-500">Total ({items.length} {items.length === 1 ? "item" : "items"})</span>
+          <span className="text-base font-bold text-ink-900">{formatTaka(orderTotals.total)}</span>
+        </div>
       </div>
     </div>
   );

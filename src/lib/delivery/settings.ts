@@ -27,6 +27,24 @@ export async function getDeliveryCharges(): Promise<DeliveryCharges> {
   };
 }
 
+/** Same as `getDeliveryCharges`, plus when the rates were last saved (for the admin UI). */
+export async function getDeliveryChargesWithMeta(): Promise<{
+  charges: DeliveryCharges;
+  updatedAt: Date | null;
+}> {
+  const setting = await repository.findByKey(DELIVERY_CHARGES_SETTING_KEY);
+  const stored = isDeliveryCharges(setting?.value) ? setting.value : {};
+
+  return {
+    charges: {
+      insideDhaka: Number(stored.insideDhaka ?? DEFAULT_DELIVERY_CHARGES.insideDhaka),
+      dhakaPeripheral: Number(stored.dhakaPeripheral ?? DEFAULT_DELIVERY_CHARGES.dhakaPeripheral),
+      outsideDhaka: Number(stored.outsideDhaka ?? DEFAULT_DELIVERY_CHARGES.outsideDhaka),
+    },
+    updatedAt: setting?.updatedAt ?? null,
+  };
+}
+
 /**
  * Persists admin-edited delivery charges as the single source of truth.
  * Who made the change is recorded separately via `AuditLogService`, matching

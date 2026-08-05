@@ -216,6 +216,34 @@ All notable changes to this project are documented here. Format follows
 - Moved `TextField` to `src/components/ui/` so it is shared by the checkout and
   auth forms; header account control now reflects auth state (name + logout when
   signed in, login link otherwise).
+- **Checkout is now single-page** (`/checkout`, `CheckoutClient.tsx`): the
+  3-step wizard and its progress indicator are gone — Contact, Shipping
+  Address, Delivery, and Payment all render on one scroll, with a single
+  submit-time validation pass that scrolls to the first invalid field.
+  Mobile gets a sticky bottom bar showing the running total; desktop keeps
+  the sticky order-summary sidebar. Removed the now-unused `CheckoutProgress`
+  component and the `localStorage`-based delivery-config reader.
+- **Delivery charges are now dashboard-adjustable**
+  (`/admin/settings/delivery`): admins edit the Dhaka City, Dhaka Peripheral,
+  and Outside Dhaka fees (defaults ৳70 / ৳100 / ৳130), stored in
+  `SystemSetting` (key `delivery_charges`) as the single source of truth —
+  no more hardcoded rates. Checkout shows the live rate for display, and the
+  server independently re-resolves the fee from the customer's address at
+  order-creation time (`submitStorefrontOrderAction`); the client-displayed
+  amount is never trusted for the charged total. The old 3-zone charge
+  inputs on the main Settings page were replaced with a link to the new
+  page; the ETA text fields and same-day toggle there are unchanged.
+- Coupons applied at checkout are now validated against the real `Coupon`
+  table (new `validateCouponAction`, backed by a shared `resolveCoupon`
+  helper also used at order-creation time) instead of a hardcoded
+  client-side coupon list — a code that "applies" during checkout is now
+  guaranteed to still be honored when the order is placed.
+- Order creation is now idempotent: a client-generated key is threaded
+  through to `Order.idempotencyKey` (a unique column that existed in the
+  schema but was previously never populated). A retried or double-submitted
+  checkout — whether caught before the request or racing past that check —
+  returns the order already created instead of creating a duplicate or
+  double-deducting inventory.
 
 ## [0.1.0] — Homepage
 
