@@ -28,7 +28,13 @@ function generateVariantsFromAttributes(
   basePrice: number,
   baseSku: string,
 ): ProductVariant[] {
-  const active = attributes.filter((a) => a.name.trim() && a.options.length > 0);
+  // Options are cleaned (trimmed, deduped, blanks dropped) here rather than
+  // while typing — see updateAttributeOptions for why.
+  const cleaned = attributes.map((a) => ({
+    ...a,
+    options: Array.from(new Set(a.options.map((o) => o.trim()).filter(Boolean))),
+  }));
+  const active = cleaned.filter((a) => a.name.trim() && a.options.length > 0);
   if (active.length === 0) return [];
 
   let combinations: Record<string, string>[] = [{}];
@@ -36,7 +42,7 @@ function generateVariantsFromAttributes(
     const temp: Record<string, string>[] = [];
     for (const combo of combinations) {
       for (const option of attr.options) {
-        temp.push({ ...combo, [attr.name.trim()]: option.trim() });
+        temp.push({ ...combo, [attr.name.trim()]: option });
       }
     }
     combinations = temp;
@@ -110,14 +116,13 @@ export default function ProductForm({
   }
 
   function updateAttributeOptions(index: number, rawOptions: string) {
-    const options = Array.from(
-      new Set(
-        rawOptions
-          .split(",")
-          .map((o) => o.trim())
-          .filter(Boolean),
-      ),
-    );
+    // Deliberately does NOT filter empty segments or dedupe here: the
+    // displayed value is `options.join(", ")`, so stripping a trailing
+    // empty segment (from a just-typed comma) on every keystroke would
+    // erase the comma the user just typed before they can type the next
+    // option. Cleanup happens once, at generation time, in
+    // generateVariantsFromAttributes.
+    const options = rawOptions.split(",").map((o) => o.trimStart());
     const updated = [...values.attributes];
     updated[index] = { ...updated[index], options };
     patch({ attributes: updated });

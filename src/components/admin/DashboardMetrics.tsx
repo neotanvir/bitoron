@@ -71,6 +71,9 @@ export default function DashboardMetrics({
         deltaLabel: revenueDelta.label,
         trend: revenueDelta.trend,
         icon: Wallet,
+        // No dedicated reports/sales page exists yet — orders is where
+        // revenue is actually generated and reviewed today.
+        href: "/admin/orders",
       },
       {
         id: "orders",
@@ -79,6 +82,7 @@ export default function DashboardMetrics({
         deltaLabel: ordersDelta.label,
         trend: ordersDelta.trend,
         icon: ShoppingBag,
+        href: "/admin/orders",
       },
       {
         id: "aov",
@@ -87,6 +91,7 @@ export default function DashboardMetrics({
         deltaLabel: aovDelta.label,
         trend: aovDelta.trend,
         icon: TrendingUp,
+        href: "/admin/orders",
       },
       {
         id: "customers",
@@ -95,6 +100,7 @@ export default function DashboardMetrics({
         deltaLabel: customersDelta.label,
         trend: customersDelta.trend,
         icon: Users,
+        href: "/admin/customers",
       },
     ];
   }, [orders, range]);

@@ -8,6 +8,7 @@ import type { ResellerStatus } from "@prisma/client";
 import {
   createAdminResellerAction,
   updateAdminResellerAction,
+  ensureResellerWalletAction,
   type AdminResellerListItem,
 } from "@/app/actions/admin/resellerAdminActions";
 import { addWalletBalanceAction } from "@/app/actions/admin/financeActions";
@@ -103,13 +104,20 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
         // after — the balance credit silently never happened.
         const delta = draft.walletBalance - reseller.walletBalance;
         if (delta > 0) {
-          if (!reseller.walletId) {
-            setError("This reseller has no wallet yet — approve them first.");
-            setSaving(false);
-            return;
+          let walletId = reseller.walletId;
+          if (!walletId) {
+            // No wallet yet (e.g. approved before wallet auto-provisioning
+            // existed) — initialize one now rather than blocking the admin.
+            const walletRes = await ensureResellerWalletAction(reseller.id);
+            if (!walletRes.success || !walletRes.walletId) {
+              setError(walletRes.error || "Failed to initialize wallet for this reseller.");
+              setSaving(false);
+              return;
+            }
+            walletId = walletRes.walletId;
           }
           const balanceRes = await addWalletBalanceAction({
-            walletId: reseller.walletId,
+            walletId,
             amount: delta,
             remarks: "Adjusted via reseller profile",
           });

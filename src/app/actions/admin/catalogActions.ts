@@ -27,6 +27,16 @@ export interface AdminProductListItem {
   createdAt: string;
 }
 
+export interface AdminVariantInput {
+  sku: string;
+  name: string;
+  price: number;
+  cost?: number;
+  compareAtPrice?: number | null;
+  stock: number;
+  attributes: Record<string, string>;
+}
+
 export interface CreateAdminProductInput {
   name: string;
   slug?: string;
@@ -42,6 +52,8 @@ export interface CreateAdminProductInput {
   stockQuantity?: number;
   status?: ProductStatus;
   images?: string[];
+  /** Variable-product variant matrix. Omitted/empty → a single "Default" variant is created (simple product). */
+  variants?: AdminVariantInput[];
 }
 
 export interface UpdateAdminProductInput {
@@ -60,6 +72,8 @@ export interface UpdateAdminProductInput {
   stockQuantity?: number;
   status?: ProductStatus;
   images?: string[];
+  /** When provided, replaces the product's full variant set (see updateAdminProductAction). Omit to leave variants untouched. */
+  variants?: AdminVariantInput[];
 }
 
 /** Helper to generate a URL-safe slug from product name */
@@ -176,6 +190,110 @@ export async function getAdminProductsAction(params?: {
   }
 }
 
+export interface AdminProductDetail extends AdminProductListItem {
+  description: string;
+  images: Array<{ id: string; url: string; name: string }>;
+  productType: "SIMPLE" | "VARIABLE";
+  attributes: Array<{ id: string; name: string; options: string[] }>;
+  variants: Array<{
+    id: string;
+    sku: string;
+    name: string;
+    price: number;
+    cost: number;
+    compareAtPrice: number | null;
+    stock: number;
+    attributes: Record<string, string>;
+  }>;
+}
+
+/**
+ * Full single-product detail for the edit form — includes every image and
+ * every variant (with attributes), which the list view deliberately omits.
+ * The Attributes UI is reconstructed from the variants' attribute keys/values
+ * so an existing variable product re-opens with its options pre-filled.
+ */
+export async function getAdminProductDetailAction(
+  id: string
+): Promise<{ success: boolean; product?: AdminProductDetail; error?: string }> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const p = await prisma.product.findUnique({
+      where: { id },
+      include: {
+        category: true,
+        brand: true,
+        images: { orderBy: { position: "asc" } },
+        variants: { include: { inventory: true }, orderBy: { position: "asc" } },
+      },
+    });
+    if (!p) {
+      return { success: false, error: "Product not found." };
+    }
+
+    const primaryVariant = p.variants[0];
+    const stockQuantity = p.variants.reduce((sum, v) => sum + (v.inventory?.quantity ?? 0), 0);
+
+    const variants = p.variants.map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      name: v.name,
+      price: v.price != null ? Number(v.price) : 0,
+      cost: v.cost != null ? Number(v.cost) : 0,
+      compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+      stock: v.inventory?.quantity ?? 0,
+      attributes: (v.attributes as Record<string, string>) ?? {},
+    }));
+
+    // Reconstruct attribute definitions from the union of keys/values used
+    // across all variants (attributes aren't stored separately from variants).
+    const attributeOptions = new Map<string, Set<string>>();
+    for (const v of variants) {
+      for (const [key, value] of Object.entries(v.attributes)) {
+        if (!attributeOptions.has(key)) attributeOptions.set(key, new Set());
+        attributeOptions.get(key)!.add(value);
+      }
+    }
+    const attributes = Array.from(attributeOptions.entries()).map(([name, options], idx) => ({
+      id: `attr_${idx}_${name}`,
+      name,
+      options: Array.from(options),
+    }));
+
+    const product: AdminProductDetail = {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      sku: primaryVariant?.sku || p.slug.toUpperCase(),
+      categoryId: p.categoryId,
+      categoryName: p.category.name,
+      brandId: p.brandId,
+      brandName: p.brand?.name ?? null,
+      price: Number(p.price),
+      minSellingPrice: Number(p.minSellingPrice),
+      basePrice: Number(p.basePrice),
+      cost: Number(p.cost),
+      compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+      stockQuantity,
+      status: p.status,
+      imageUrl: p.images[0]?.url ?? null,
+      ratingAverage: p.ratingAverage,
+      createdAt: p.createdAt.toISOString(),
+      description: p.description ?? "",
+      images: p.images.map((img) => ({ id: img.id, url: img.url, name: img.alt || "Product image" })),
+      productType: variants.length > 1 ? "VARIABLE" : "SIMPLE",
+      attributes,
+      variants,
+    };
+
+    return { success: true, product };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch product.";
+    return { success: false, error: message };
+  }
+}
+
 /**
  * Creates a new Product + Variant + Stock entry in Prisma.
  * Strictly enforces pricing invariant: price >= minSellingPrice >= basePrice (cost).
@@ -231,26 +349,52 @@ export async function createAdminProductAction(
         },
       });
 
-      // Create primary variant
-      const variant = await tx.productVariant.create({
-        data: {
-          productId: product.id,
-          sku,
-          name: "Default",
-          attributes: {},
-          price: priceVal,
-          cost: costVal,
-        },
-      });
+      // Variable products submit a generated variant matrix; simple products
+      // (and variable products with no matrix generated yet) fall back to a
+      // single "Default" variant, exactly as before.
+      const variantInputs: AdminVariantInput[] =
+        input.variants && input.variants.length > 0
+          ? input.variants
+          : [
+              {
+                sku,
+                name: "Default",
+                price: priceVal,
+                cost: costVal,
+                compareAtPrice: input.compareAtPrice ?? null,
+                stock: input.stockQuantity ?? 10,
+                attributes: {},
+              },
+            ];
 
-      // Create stock entry
-      await tx.inventory.create({
-        data: {
-          variantId: variant.id,
-          quantity: input.stockQuantity ?? 10,
-          reserved: 0,
-        },
-      });
+      // Each variant+inventory pair runs concurrently (not one at a time) —
+      // a variable product can have dozens of variants, and awaiting them
+      // sequentially inside the transaction was slow enough to blow past
+      // Prisma's interactive-transaction timeout on a remote DB.
+      await Promise.all(
+        variantInputs.map(async (v, position) => {
+          const createdVariant = await tx.productVariant.create({
+            data: {
+              productId: product.id,
+              sku: v.sku.trim().toUpperCase(),
+              name: v.name || "Default",
+              attributes: v.attributes,
+              price: v.price,
+              cost: v.cost ?? costVal,
+              compareAtPrice: v.compareAtPrice ?? null,
+              position,
+            },
+          });
+
+          await tx.inventory.create({
+            data: {
+              variantId: createdVariant.id,
+              quantity: v.stock,
+              reserved: 0,
+            },
+          });
+        }),
+      );
 
       // Create images if provided
       if (input.images && input.images.length > 0) {
@@ -274,7 +418,7 @@ export async function createAdminProductAction(
       });
 
       return product.id;
-    });
+    }, { timeout: 15000 });
 
     revalidatePath("/admin/products");
     revalidatePath("/products");
@@ -342,25 +486,67 @@ export async function updateAdminProductAction(
         },
       });
 
-      const primaryVariant = existing.variants[0];
-      if (primaryVariant) {
-        if (input.sku) {
-          await tx.productVariant.update({
-            where: { id: primaryVariant.id },
-            data: { sku: input.sku.trim().toUpperCase() },
-          });
-        }
+      if (input.variants && input.variants.length > 0) {
+        // Replace the full variant set. Safe to delete-and-recreate: OrderItem
+        // and CartItem both reference variantId with onDelete: SetNull, so
+        // historical orders (which keep their own denormalized product/price
+        // snapshot) are unaffected — only the live variant rows change.
+        await tx.productVariant.deleteMany({ where: { productId: input.id } });
+        await Promise.all(
+          input.variants.map(async (v, position) => {
+            const createdVariant = await tx.productVariant.create({
+              data: {
+                productId: input.id,
+                sku: v.sku.trim().toUpperCase(),
+                name: v.name || "Default",
+                attributes: v.attributes,
+                price: v.price,
+                cost: v.cost ?? costVal,
+                compareAtPrice: v.compareAtPrice ?? null,
+                position,
+              },
+            });
+            await tx.inventory.create({
+              data: { variantId: createdVariant.id, quantity: v.stock, reserved: 0 },
+            });
+          }),
+        );
+      } else {
+        const primaryVariant = existing.variants[0];
+        if (primaryVariant) {
+          if (input.sku) {
+            await tx.productVariant.update({
+              where: { id: primaryVariant.id },
+              data: { sku: input.sku.trim().toUpperCase() },
+            });
+          }
 
-        if (input.stockQuantity !== undefined) {
-          await tx.inventory.upsert({
-            where: { variantId: primaryVariant.id },
-            create: {
-              variantId: primaryVariant.id,
-              quantity: input.stockQuantity,
-            },
-            update: {
-              quantity: input.stockQuantity,
-            },
+          if (input.stockQuantity !== undefined) {
+            await tx.inventory.upsert({
+              where: { variantId: primaryVariant.id },
+              create: {
+                variantId: primaryVariant.id,
+                quantity: input.stockQuantity,
+              },
+              update: {
+                quantity: input.stockQuantity,
+              },
+            });
+          }
+        }
+      }
+
+      if (input.images) {
+        // Same replace-in-place approach as variants — images have no
+        // dependents (ProductImage is a leaf table), so this is a plain sync.
+        await tx.productImage.deleteMany({ where: { productId: input.id } });
+        if (input.images.length > 0) {
+          await tx.productImage.createMany({
+            data: input.images.map((url, idx) => ({
+              productId: input.id,
+              url,
+              position: idx,
+            })),
           });
         }
       }
@@ -374,7 +560,7 @@ export async function updateAdminProductAction(
           details: { remarks: `Updated product ${input.name || existing.name}` },
         },
       });
-    });
+    }, { timeout: 15000 });
 
     revalidatePath("/admin/products");
     revalidatePath("/products");

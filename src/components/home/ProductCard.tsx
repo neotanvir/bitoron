@@ -21,13 +21,9 @@ interface ProductCardProps {
   loading?: boolean;
 }
 
-/**
- * The product id doubles as its URL slug (see `getProductDetail` /
- * `generateStaticParams` in the detail route), so cards link to
- * `/products/${product.id}`.
- */
-export function productDetailHref(product: Pick<Product, "id">): string {
-  return `/products/${product.id}`;
+/** Cards always link via the product's slug — never its id — for a stable, SEO-friendly URL. */
+export function productDetailHref(product: Pick<Product, "slug">): string {
+  return `/products/${product.slug}`;
 }
 
 /** Stock badge tone + label from on-hand units (premium card micro-info). */

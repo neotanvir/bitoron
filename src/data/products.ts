@@ -29,6 +29,7 @@ const categoryLabels: Record<string, string> = Object.fromEntries(
 function toStorefrontProduct(seed: CatalogProductSeed): Product {
   return {
     id: seed.id,
+    slug: seed.id,
     name: seed.name,
     brand: brandNameFor(seed.brandId),
     categorySlug: categorySlugFor(seed.categoryId),

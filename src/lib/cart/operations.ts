@@ -21,7 +21,7 @@ export function clampCartQuantity(
 export function toCartProduct(product: Product): CartProduct {
   return {
     id: product.id,
-    slug: product.id,
+    slug: product.slug,
     name: product.name,
     brand: product.brand,
     price: product.price,

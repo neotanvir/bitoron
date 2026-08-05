@@ -17,6 +17,8 @@ export interface DashboardStat {
   deltaLabel?: string;
   trend?: StatTrend;
   icon: LucideIcon;
+  /** Admin route this stat drills into, if any — renders the card as a link. */
+  href?: string;
 }
 
 export interface RevenuePoint {

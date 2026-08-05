@@ -375,6 +375,52 @@ export async function updateAdminResellerAction(
 /**
  * Toggles reseller status (e.g. ACTIVE -> SUSPENDED or PENDING -> ACTIVE).
  */
+/**
+ * Find-or-create the Wallet for a reseller. Covers resellers that were
+ * activated before wallet auto-provisioning existed on the approve flow
+ * (see toggleResellerStatusAction) — lets any already-approved reseller get
+ * wallet functionality without needing to be re-approved.
+ */
+export async function ensureResellerWalletAction(
+  resellerId: string,
+): Promise<{ success: boolean; walletId?: string; error?: string }> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const walletId = await prisma.$transaction(async (tx) => {
+      const reseller = await tx.reseller.findUnique({
+        where: { id: resellerId },
+        include: { wallet: true },
+      });
+      if (!reseller) {
+        throw new Error("Reseller not found.");
+      }
+      if (reseller.wallet) {
+        return reseller.wallet.id;
+      }
+
+      const wallet = await tx.wallet.create({
+        data: {
+          userId: reseller.userId,
+          resellerId: reseller.id,
+          totalBalance: 0,
+          heldBalance: 0,
+          availableBalance: 0,
+          outstandingDue: 0,
+          currency: "BDT",
+        },
+      });
+      return wallet.id;
+    });
+
+    revalidatePath("/admin/resellers");
+    return { success: true, walletId };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to initialize wallet.";
+    return { success: false, error: message };
+  }
+}
+
 export async function toggleResellerStatusAction(
   resellerId: string,
   newStatus: ResellerStatus,
@@ -390,8 +436,27 @@ export async function toggleResellerStatusAction(
           approvedAt: newStatus === "ACTIVE" ? new Date() : undefined,
           approvedBy: newStatus === "ACTIVE" ? admin.id : undefined,
         },
-        include: { user: true },
+        include: { user: true, wallet: true },
       });
+
+      // Every ACTIVE reseller needs a Wallet for balance/withdrawal features
+      // to work. This used to only happen in createAdminResellerAction, so a
+      // reseller activated here (rather than created ACTIVE) ended up with
+      // no wallet at all — provision it now, lazily, so activation is always
+      // sufficient on its own and never needs a separate "re-approve" step.
+      if (newStatus === "ACTIVE" && !reseller.wallet) {
+        await tx.wallet.create({
+          data: {
+            userId: reseller.userId,
+            resellerId: reseller.id,
+            totalBalance: 0,
+            heldBalance: 0,
+            availableBalance: 0,
+            outstandingDue: 0,
+            currency: "BDT",
+          },
+        });
+      }
 
       await tx.auditLog.create({
         data: {

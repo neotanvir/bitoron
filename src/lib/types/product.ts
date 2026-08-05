@@ -1,5 +1,7 @@
 export interface Product {
   id: string;
+  /** URL-safe identifier used for storefront routing (/products/[slug]) — always prefer this over `id` for links. */
+  slug: string;
   name: string;
   brand: string;
   categorySlug: string;

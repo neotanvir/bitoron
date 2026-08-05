@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ProductToolbar from "@/components/admin/products/ProductToolbar";
 import ProductTable from "@/components/admin/products/ProductTable";
@@ -47,6 +47,25 @@ export default function ProductsManager({
       setProducts(res.products);
     }
   };
+
+  // Search/filter changes only ever updated local state before — the fetched
+  // `products` array never changed, so search silently did nothing and
+  // pagination always paginated the full unfiltered catalog. Re-query
+  // whenever any of these change (debounced, so search doesn't fire a
+  // request per keystroke); page itself stays a pure client-side slice of
+  // whatever `products` currently holds.
+  const didMountRef = useRef(false);
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const timeout = setTimeout(() => {
+      refreshProducts();
+    }, 300);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, statusFilter, categoryFilter, brandFilter]);
 
   const rows = useMemo<ProductListItem[]>(() => {
     return products.map((product) => {

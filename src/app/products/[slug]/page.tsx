@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import ProductGallery from "@/components/product-details/ProductGallery";
@@ -59,10 +59,18 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     notFound();
   }
 
+  // Canonical URL is always the slug — an old bookmark or shared link using
+  // the raw id (or a stale slug) still resolves via getProductBySlug's id
+  // fallback lookup, but should redirect to the real slug URL rather than
+  // silently double-serving the page under two different paths.
+  if (product.slug !== slug) {
+    redirect(`/products/${product.slug}`);
+  }
+
   const allProducts = await storefrontProductService.getAllProducts();
   const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const relatedProducts = getRelatedProducts(allProducts, product);
-  const productUrl = `${SITE_ORIGIN}/products/${product.id}`;
+  const productUrl = `${SITE_ORIGIN}/products/${product.slug}`;
 
   // JSON-LD structured data for rich results.
   const jsonLd = {

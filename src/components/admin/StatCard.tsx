@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { DashboardStat } from "@/lib/admin";
 
@@ -6,10 +7,10 @@ interface StatCardProps {
 }
 
 export default function StatCard({ stat }: StatCardProps) {
-  const { icon: Icon, label, value, deltaLabel, trend } = stat;
+  const { icon: Icon, label, value, deltaLabel, trend, href } = stat;
 
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-5">
+  const content = (
+    <>
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-ink-500">{label}</span>
         <span className="flex size-9 items-center justify-center rounded-full bg-primary-50 text-primary-600">
@@ -31,6 +32,21 @@ export default function StatCard({ stat }: StatCardProps) {
           {deltaLabel}
         </p>
       )}
-    </div>
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-5 transition-all duration-150 ease-out hover:border-primary-200 hover:shadow-sm active:scale-[0.99]"
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-5">{content}</div>
   );
 }

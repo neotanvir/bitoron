@@ -15,11 +15,15 @@ export default async function AdminDashboardPage() {
   // action each run their own queries; notifications + recent customers are
   // independent reads that previously ran serially after the batch. Running
   // them together cuts 2 serial Supabase round-trips from the render time.
-  const [metrics, dbAdminOrders, dbNotifications, recentDbCustomers] = await Promise.all([
+  const [metrics, dbAdminOrders, dbNotifications, recentDbCustomers, dbInventory] = await Promise.all([
     getAdminDashboardMetricsAction(),
     getAdminOrdersAction(),
     prisma.notification.findMany({ take: 6, orderBy: { createdAt: "desc" } }),
     prisma.user.findMany({ take: 5, orderBy: { createdAt: "desc" } }),
+    prisma.inventory.findMany({
+      include: { variant: { include: { product: true } } },
+      orderBy: { quantity: "asc" },
+    }),
   ]);
 
   // Map real metrics to the shape expected by the widgets
@@ -56,6 +60,23 @@ export default async function AdminDashboardPage() {
     email: u.email || "",
   }));
 
+  const lowStockItems = dbInventory
+    .map((inv) => ({
+      variantId: inv.variantId,
+      productName: inv.variant.product.name,
+      sku: inv.variant.sku,
+      quantity: Math.max(0, inv.quantity - inv.reserved),
+      reorderLevel: inv.reorderLevel,
+      status:
+        inv.quantity - inv.reserved <= 0
+          ? ("OUT_OF_STOCK" as const)
+          : inv.quantity - inv.reserved <= inv.reorderLevel
+            ? ("LOW_STOCK" as const)
+            : ("IN_STOCK" as const),
+    }))
+    .filter((item) => item.status !== "IN_STOCK")
+    .slice(0, 6);
+
   const mappedNotifications = dbNotifications.map(n => ({
     id: n.id,
     userId: n.userId,
@@ -78,7 +99,7 @@ export default async function AdminDashboardPage() {
         </div>
         <div className="flex flex-col gap-6">
           <NotificationPanel notifications={mappedNotifications} />
-          <LowStockWidget items={[]} />
+          <LowStockWidget items={lowStockItems} />
           <RecentCustomersWidget customers={recentCustomers} />
         </div>
       </div>

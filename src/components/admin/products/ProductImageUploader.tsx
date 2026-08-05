@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { Image as ImageIcon, ImagePlus, X } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Image as ImageIcon, ImagePlus, Loader2, X } from "lucide-react";
 import MediaLibraryModal from "@/components/admin/media/MediaLibraryModal";
+import { uploadMediaFileAction } from "@/app/actions/admin/mediaActions";
 import type { ProductImageDraft } from "@/lib/admin/products";
 
 interface ProductImageUploaderProps {
@@ -11,37 +12,38 @@ interface ProductImageUploaderProps {
 }
 
 /**
- * Image uploader & Media Library picker for product forms.
+ * Image uploader & Media Library picker for product forms. Uploads go to
+ * `uploadMediaFileAction`, which persists a real file and returns a real
+ * URL — not a `blob:` preview URL, which only ever worked until the next
+ * page reload.
  */
 export default function ProductImageUploader({ images, onChange }: ProductImageUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const objectUrls = useRef<Set<string>>(new Set());
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const urls = objectUrls.current;
-    return () => {
-      for (const url of urls) URL.revokeObjectURL(url);
-    };
-  }, []);
-
-  function handleFiles(fileList: FileList | null) {
+  async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    const additions: ProductImageDraft[] = Array.from(fileList).map((file) => {
-      const url = URL.createObjectURL(file);
-      objectUrls.current.add(url);
-      return { id: `img_${crypto.randomUUID()}`, url, name: file.name };
-    });
-    onChange([...images, ...additions]);
+    setUploading(true);
+    setError(null);
+    const additions: ProductImageDraft[] = [];
+    for (const file of Array.from(fileList)) {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await uploadMediaFileAction(formData);
+      if (result.success) {
+        additions.push({ id: `img_${crypto.randomUUID()}`, url: result.url, name: result.name });
+      } else {
+        setError(result.error);
+      }
+    }
+    if (additions.length > 0) onChange([...images, ...additions]);
+    setUploading(false);
   }
 
   function removeImage(id: string) {
-    const target = images.find((image) => image.id === id);
-    if (target) {
-      URL.revokeObjectURL(target.url);
-      objectUrls.current.delete(target.url);
-    }
     onChange(images.filter((image) => image.id !== id));
   }
 
@@ -64,11 +66,16 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
-        className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-200 px-6 py-8 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        disabled={uploading}
+        className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-200 px-6 py-8 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-wait disabled:opacity-70"
       >
-        <ImagePlus className="size-6 text-ink-400" aria-hidden="true" />
+        {uploading ? (
+          <Loader2 className="size-6 animate-spin text-primary-600" aria-hidden="true" />
+        ) : (
+          <ImagePlus className="size-6 text-ink-400" aria-hidden="true" />
+        )}
         <span className="text-sm font-medium text-ink-700">
-          Click to upload images
+          {uploading ? "Uploading…" : "Click to upload images"}
         </span>
         <span className="text-xs text-ink-400">
           Upload local file or pick from Media Library
@@ -86,12 +93,13 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
           event.target.value = "";
         }}
       />
+      {error && <p className="text-xs font-medium text-accent-500">{error}</p>}
 
       {images.length > 0 && (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
           {images.map((image) => (
             <li key={image.id} className="group relative aspect-square overflow-hidden rounded-lg border border-gray-100">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview, next/image cannot optimize it */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- local/uploaded path outside next/image's optimizer allowlist */}
               <img src={image.url} alt={image.name} className="size-full object-cover" />
               <button
                 type="button"

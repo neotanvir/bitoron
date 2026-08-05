@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import Link from "next/link";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
 import { saveDeliveryConfig } from "@/lib/delivery";
+import type { DeliveryCharges } from "@/lib/delivery";
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -19,7 +20,15 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export default function SettingsManager() {
+interface SettingsManagerProps {
+  initialDeliveryCharges: DeliveryCharges;
+  initialDeliveryUpdatedAt: string | null;
+}
+
+export default function SettingsManager({
+  initialDeliveryCharges,
+  initialDeliveryUpdatedAt,
+}: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
   const service = useAdminService();
@@ -156,16 +165,15 @@ export default function SettingsManager() {
 
       <Card title="Delivery configuration">
         <p className="mb-3 text-sm text-ink-500">
-          Set estimated delivery times per zone. Checkout calculates delivery dynamically based on customer location.
+          Delivery fees are the single database-driven value checkout, admin order creation, and
+          reseller order creation all use. Estimated delivery times below are informational only.
         </p>
-        <p className="mb-3 rounded-xl border border-primary-100 bg-primary-50/50 p-3 text-xs text-ink-600">
-          Delivery <span className="font-semibold text-primary-900">fees</span> are managed on a
-          dedicated page now, so checkout and order creation always use the same database value.{" "}
-          <Link href="/admin/settings/delivery" className="font-semibold text-primary-700 underline">
-            Manage delivery charges →
-          </Link>
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <DeliveryChargesForm
+          initialCharges={initialDeliveryCharges}
+          initialUpdatedAt={initialDeliveryUpdatedAt}
+          embedded
+        />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <TextField
             label="Inside Dhaka City — ETA"
             value={draft.delivery.insideDhaka?.eta ?? "1–2 days"}

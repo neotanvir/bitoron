@@ -60,6 +60,19 @@ export default function NewProductClient({ categories, brands }: NewProductClien
               compareAtPrice: input.compareAtPrice,
               stockQuantity: input.stock,
               status: input.status as ProductStatus,
+              images: input.images.map((image) => image.url),
+              variants:
+                input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
+                  ? input.variants!.map((v) => ({
+                      sku: v.sku,
+                      name: v.name,
+                      price: v.price,
+                      cost: v.cost,
+                      compareAtPrice: v.compareAtPrice,
+                      stock: v.stock,
+                      attributes: v.attributes,
+                    }))
+                  : undefined,
             });
 
             if (!res.success) {

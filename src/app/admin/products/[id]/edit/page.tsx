@@ -1,6 +1,6 @@
 import EditProductClient from "@/components/admin/products/EditProductClient";
 import {
-  getAdminProductsAction,
+  getAdminProductDetailAction,
   getAdminCategoriesAction,
   getAdminBrandsAction,
 } from "@/app/actions/admin/catalogActions";
@@ -12,13 +12,13 @@ export default async function EditAdminProductPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [productsRes, categoriesRes, brandsRes] = await Promise.all([
-    getAdminProductsAction(),
+  const [productRes, categoriesRes, brandsRes] = await Promise.all([
+    getAdminProductDetailAction(id),
     getAdminCategoriesAction(),
     getAdminBrandsAction(),
   ]);
 
-  const product = productsRes.products.find((p) => p.id === id);
+  const product = productRes.product;
   if (!product) {
     notFound();
   }

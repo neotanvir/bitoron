@@ -12,6 +12,8 @@ import type { DeliveryCharges } from "@/lib/delivery";
 interface DeliveryChargesFormProps {
   initialCharges: DeliveryCharges;
   initialUpdatedAt: string | null;
+  /** Renders inline within another card (e.g. the main Settings page) instead of as its own bordered section with a "Back to Settings" link. */
+  embedded?: boolean;
 }
 
 function formatUpdatedAt(iso: string): string {
@@ -26,7 +28,11 @@ function formatUpdatedAt(iso: string): string {
   });
 }
 
-export default function DeliveryChargesForm({ initialCharges, initialUpdatedAt }: DeliveryChargesFormProps) {
+export default function DeliveryChargesForm({
+  initialCharges,
+  initialUpdatedAt,
+  embedded = false,
+}: DeliveryChargesFormProps) {
   const { success, error } = useToast();
   const [draft, setDraft] = useState<DeliveryCharges>(initialCharges);
   const [saving, setSaving] = useState(false);
@@ -50,53 +56,48 @@ export default function DeliveryChargesForm({ initialCharges, initialUpdatedAt }
     success("Delivery charges updated.");
   }
 
-  return (
-    <div className="flex flex-col gap-5">
-      <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
-        <div>
-          <h2 className="text-sm font-bold text-ink-900">Zone fees (BDT)</h2>
-          <p className="mt-1 text-xs text-ink-500">
-            Every checkout resolves the customer&apos;s district to one of these three zones and
-            charges the matching fee — the same calculation runs again on the server when the
-            order is placed, so this is the single source of truth for shipping cost.
-          </p>
-          {updatedAt && (
-            <p className="mt-2 text-xs text-ink-400">Last updated {formatUpdatedAt(updatedAt)}</p>
-          )}
-        </div>
+  const zoneFields = (
+    <>
+      <div>
+        {!embedded && <h2 className="text-sm font-bold text-ink-900">Zone fees (BDT)</h2>}
+        <p className="mt-1 text-xs text-ink-500">
+          Every checkout resolves the customer&apos;s district to one of these three zones and
+          charges the matching fee — the same calculation runs again on the server when the
+          order is placed, so this is the single source of truth for shipping cost.
+        </p>
+        {updatedAt && (
+          <p className="mt-2 text-xs text-ink-400">Last updated {formatUpdatedAt(updatedAt)}</p>
+        )}
+      </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <TextField
-            label="Dhaka City Fee"
-            type="number"
-            min={0}
-            value={String(draft.insideDhaka)}
-            onChange={(v) => patch("insideDhaka", v)}
-            hint="District = Dhaka (city area)"
-          />
-          <TextField
-            label="Dhaka Peripheral Fee"
-            type="number"
-            min={0}
-            value={String(draft.dhakaPeripheral)}
-            onChange={(v) => patch("dhakaPeripheral", v)}
-            hint="Savar, Keraniganj, Narayanganj, Dhamrai, Dohar, Nawabganj"
-          />
-          <TextField
-            label="Outside Dhaka Fee"
-            type="number"
-            min={0}
-            value={String(draft.outsideDhaka)}
-            onChange={(v) => patch("outsideDhaka", v)}
-            hint="All other districts"
-          />
-        </div>
-      </section>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TextField
+          label="Dhaka City Fee"
+          type="number"
+          min={0}
+          value={String(draft.insideDhaka)}
+          onChange={(v) => patch("insideDhaka", v)}
+          hint="District = Dhaka (city area)"
+        />
+        <TextField
+          label="Dhaka Peripheral Fee"
+          type="number"
+          min={0}
+          value={String(draft.dhakaPeripheral)}
+          onChange={(v) => patch("dhakaPeripheral", v)}
+          hint="Savar, Keraniganj, Narayanganj, Dhamrai, Dohar, Nawabganj"
+        />
+        <TextField
+          label="Outside Dhaka Fee"
+          type="number"
+          min={0}
+          value={String(draft.outsideDhaka)}
+          onChange={(v) => patch("outsideDhaka", v)}
+          hint="All other districts"
+        />
+      </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-5">
-        <Link href="/admin/settings" className="text-xs font-semibold text-ink-600 hover:text-ink-900">
-          Back to Settings
-        </Link>
+      <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">
         <Button onClick={handleSave} disabled={saving}>
           {saving ? (
             <>
@@ -108,6 +109,21 @@ export default function DeliveryChargesForm({ initialCharges, initialUpdatedAt }
           )}
         </Button>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="flex flex-col gap-4">{zoneFields}</div>;
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
+        {zoneFields}
+      </section>
+      <Link href="/admin/settings" className="text-xs font-semibold text-ink-600 hover:text-ink-900">
+        ← Back to Settings
+      </Link>
     </div>
   );
 }

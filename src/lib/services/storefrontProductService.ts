@@ -126,6 +126,7 @@ export class StorefrontProductService {
 
     return {
       id: p.id,
+      slug: p.slug,
       name: p.name,
       brand: brandName,
       categorySlug,

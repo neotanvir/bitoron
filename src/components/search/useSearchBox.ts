@@ -157,7 +157,7 @@ export function useSearchBox(initialQuery = ""): UseSearchBox {
         case "product":
           setRecent(addRecentSearch(suggestion.result.product.name));
           close();
-          router.push(`/products/${suggestion.result.product.id}`);
+          router.push(`/products/${suggestion.result.product.slug}`);
           return;
         case "query":
           navigateToSearch(suggestion.term);

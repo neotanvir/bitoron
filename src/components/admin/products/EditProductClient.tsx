@@ -8,13 +8,13 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/products/ProductForm";
 import {
   updateAdminProductAction,
-  type AdminProductListItem,
+  type AdminProductDetail,
 } from "@/app/actions/admin/catalogActions";
 import type { ProductFormValues } from "@/lib/admin/products";
 import type { ProductStatus } from "@prisma/client";
 
 interface EditProductClientProps {
-  product: AdminProductListItem;
+  product: AdminProductDetail;
   categories: Array<{ id: string; name: string }>;
   brands: Array<{ id: string; name: string }>;
 }
@@ -30,9 +30,18 @@ export default function EditProductClient({ product, categories, brands }: EditP
     barcode: "",
     brandId: product.brandId ?? "",
     categoryId: product.categoryId,
-    productType: "SIMPLE",
-    attributes: [],
-    variants: [],
+    productType: product.productType,
+    attributes: product.attributes,
+    variants: product.variants.map((v) => ({
+      id: v.id,
+      name: Object.values(v.attributes).join(" / ") || v.name,
+      sku: v.sku,
+      price: v.price,
+      compareAtPrice: v.compareAtPrice,
+      cost: v.cost,
+      stock: v.stock,
+      attributes: v.attributes,
+    })),
     costPrice: String(product.cost),
     minSellingPrice: String(product.minSellingPrice),
     sellingPrice: String(product.price),
@@ -46,8 +55,8 @@ export default function EditProductClient({ product, categories, brands }: EditP
     width: "",
     height: "",
     tags: "",
-    description: "",
-    images: product.imageUrl ? [{ id: "img_1", url: product.imageUrl, name: "Product Image" }] : [],
+    description: product.description,
+    images: product.images,
     seoTitle: "",
     seoDescription: "",
   };
@@ -94,6 +103,19 @@ export default function EditProductClient({ product, categories, brands }: EditP
               compareAtPrice: input.compareAtPrice,
               stockQuantity: input.stock,
               status: input.status as ProductStatus,
+              images: input.images.map((image) => image.url),
+              variants:
+                input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
+                  ? input.variants!.map((v) => ({
+                      sku: v.sku,
+                      name: v.name,
+                      price: v.price,
+                      cost: v.cost,
+                      compareAtPrice: v.compareAtPrice,
+                      stock: v.stock,
+                      attributes: v.attributes,
+                    }))
+                  : undefined,
             });
 
             if (!res.success) {

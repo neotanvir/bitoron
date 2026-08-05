@@ -8,7 +8,7 @@ interface NotificationPanelProps {
 
 export default function NotificationPanel({ notifications }: NotificationPanelProps) {
   return (
-    <WidgetCard title="Notifications">
+    <WidgetCard title="Notifications" action={{ label: "View all", href: "/admin/notifications" }}>
       <ul className="flex flex-col divide-y divide-gray-50">
         {notifications.map((notification) => {
           const unread = notification.readAt === null;
