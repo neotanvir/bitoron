@@ -42,7 +42,7 @@ export default function CouponInput({ coupon, onApply, onRemove }: CouponInputPr
           type="button"
           onClick={onRemove}
           aria-label={`Remove coupon ${coupon.code}`}
-          className="flex size-7 items-center justify-center rounded-full text-ink-400 hover:bg-gray-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          className="flex size-7 items-center justify-center rounded-full text-ink-400 transition-colors duration-150 hover:bg-gray-50 hover:text-accent-500 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

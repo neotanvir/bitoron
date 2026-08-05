@@ -33,12 +33,12 @@ export default function PaymentMethodSelector({
           return (
             <label
               key={method.id}
-              className={`flex items-center gap-3 rounded-2xl border p-4 transition-colors ${
+              className={`flex items-center gap-3 rounded-2xl border p-4 transition-all duration-150 ease-out ${
                 disabled
                   ? "cursor-not-allowed border-gray-100 bg-gray-50 opacity-70"
                   : isSelected
-                    ? "cursor-pointer border-primary-600 bg-primary-50"
-                    : "cursor-pointer border-gray-200 hover:border-primary-200"
+                    ? "cursor-pointer border-primary-600 bg-primary-50 shadow-sm active:scale-[0.99]"
+                    : "cursor-pointer border-gray-200 hover:border-primary-200 hover:shadow-sm active:scale-[0.99]"
               }`}
             >
               <input

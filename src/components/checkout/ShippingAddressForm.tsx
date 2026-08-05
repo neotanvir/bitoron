@@ -49,14 +49,13 @@ export default function ShippingAddressForm({
       />
 
       <TextField
-        label="Postcode"
+        label="Postcode (optional)"
         inputMode="numeric"
         value={value.postcode}
         onChange={(postcode) => onChange({ postcode })}
         error={errors.postcode}
         autoComplete="postal-code"
         placeholder="1207"
-        required
       />
     </section>
   );

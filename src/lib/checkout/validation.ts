@@ -39,9 +39,8 @@ export function validateAddress(address: ShippingAddress): FieldErrors<ShippingA
   if (isBlank(address.district)) {
     errors.district = "District is required.";
   }
-  if (isBlank(address.postcode)) {
-    errors.postcode = "Postcode is required.";
-  } else if (!POSTCODE_PATTERN.test(address.postcode.trim())) {
+  // Postcode is optional — only validate its format when the customer provides one.
+  if (!isBlank(address.postcode) && !POSTCODE_PATTERN.test(address.postcode.trim())) {
     errors.postcode = "Enter a valid 4-digit postcode.";
   }
 

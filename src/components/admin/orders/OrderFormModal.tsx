@@ -235,7 +235,7 @@ export default function OrderFormModal({ onClose, onCreated }: OrderFormModalPro
             <button
               type="button"
               onClick={addItem}
-              className="text-xs font-semibold text-primary-600 hover:text-primary-700"
+              className="text-xs font-semibold text-primary-600 transition-colors duration-150 hover:text-primary-700 active:scale-95"
             >
               + Add item
             </button>
@@ -268,7 +268,7 @@ export default function OrderFormModal({ onClose, onCreated }: OrderFormModalPro
                     <button
                       type="button"
                       onClick={() => removeItem(item.key)}
-                      className="h-11 text-xs font-semibold text-accent-500 hover:text-accent-600"
+                      className="h-11 text-xs font-semibold text-accent-500 transition-colors duration-150 hover:text-accent-600 active:scale-95"
                     >
                       Remove
                     </button>

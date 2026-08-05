@@ -28,10 +28,10 @@ export default function DeliveryMethodSelector({
           return (
             <label
               key={method.id}
-              className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 transition-colors ${
+              className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 transition-all duration-150 ease-out active:scale-[0.99] ${
                 isSelected
-                  ? "border-primary-600 bg-primary-50"
-                  : "border-gray-200 hover:border-primary-200"
+                  ? "border-primary-600 bg-primary-50 shadow-sm"
+                  : "border-gray-200 hover:border-primary-200 hover:shadow-sm"
               }`}
             >
               <input
