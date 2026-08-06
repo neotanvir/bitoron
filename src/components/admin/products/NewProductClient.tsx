@@ -60,7 +60,7 @@ export default function NewProductClient({ categories, brands }: NewProductClien
               compareAtPrice: input.compareAtPrice,
               stockQuantity: input.stock,
               status: input.status as ProductStatus,
-              images: input.images.map((image) => image.url),
+              images: input.images.map((image) => ({ url: image.url, mediaAssetId: image.mediaAssetId })),
               variants:
                 input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
                   ? input.variants!.map((v) => ({

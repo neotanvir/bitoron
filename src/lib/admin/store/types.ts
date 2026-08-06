@@ -20,6 +20,8 @@ export interface AdminImage {
   id: string;
   url: string;
   name: string;
+  /** Links to the provider-agnostic MediaAsset row, when the image was uploaded through the media layer. Optional — legacy/mock images won't have one. */
+  mediaAssetId?: string;
 }
 
 /** Physical dimensions of a product (for shipping calc and packaging). */
@@ -488,6 +490,8 @@ export interface MediaAsset {
   folder: string;
   /** ISO timestamp of upload. */
   createdAt: string;
+  /** Links to the provider-agnostic MediaAsset row (see src/lib/media/) when uploaded through the media layer. */
+  mediaAssetId?: string;
 }
 
 export interface MediaInput {
@@ -496,6 +500,7 @@ export interface MediaInput {
   mimeType: string;
   size: number;
   folder: string;
+  mediaAssetId?: string;
 }
 
 // --- Wallets & Withdrawals --------------------------------------------------

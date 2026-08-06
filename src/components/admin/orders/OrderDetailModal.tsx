@@ -8,6 +8,7 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
 import { COURIER_COMPANIES, orderTimeline } from "@/lib/admin";
+import { getMediaUrl } from "@/lib/media";
 import {
   orderGrandTotal,
   orderItemTotal,
@@ -45,7 +46,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 /** Renders an order line item with its product thumbnail (when available). */
 function OrderItemRow({ item }: { item: AdminOrder["items"][number] }) {
   const product = useProduct(item.productId ?? "");
-  const image = product?.images[0]?.url;
+  const image = product?.images[0] ? getMediaUrl(product.images[0]) : undefined;
   const sku = product?.sku || item.productId || "—";
 
   return (

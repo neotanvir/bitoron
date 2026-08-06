@@ -13,6 +13,7 @@ import { formatTaka } from "@/lib/format";
 import Badge, { type BadgeTone } from "@/components/admin/Badge";
 import { availableQuantity, stockStatus, stockStatusLabel } from "@/lib/admin";
 import type { StockStatus } from "@/lib/admin";
+import { getMediaUrl } from "@/lib/media";
 import {
   useAdminHydrated,
   useAdminService,
@@ -59,7 +60,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
   const brandName = product.brandId
     ? (brands.find((b) => b.id === product.brandId)?.name ?? "—")
     : "—";
-  const image = product.images[0]?.url ?? null;
+  const image = product.images[0] ? getMediaUrl(product.images[0]) || null : null;
 
   const available = availableQuantity(product);
   const status = stockStatus(product);

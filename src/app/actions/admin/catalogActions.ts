@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/serverAuth";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ProductStatus } from "@prisma/client";
+import { getMediaUrl } from "@/lib/media";
 
 export interface AdminProductListItem {
   id: string;
@@ -37,6 +38,12 @@ export interface AdminVariantInput {
   attributes: Record<string, string>;
 }
 
+export interface AdminProductImageInput {
+  url: string;
+  /** Links to the provider-agnostic MediaAsset row (see src/lib/media/), when the image was uploaded through the media layer rather than picked from a legacy/mock source. */
+  mediaAssetId?: string;
+}
+
 export interface CreateAdminProductInput {
   name: string;
   slug?: string;
@@ -51,7 +58,7 @@ export interface CreateAdminProductInput {
   compareAtPrice?: number | null;
   stockQuantity?: number;
   status?: ProductStatus;
-  images?: string[];
+  images?: AdminProductImageInput[];
   /** Variable-product variant matrix. Omitted/empty → a single "Default" variant is created (simple product). */
   variants?: AdminVariantInput[];
 }
@@ -71,7 +78,7 @@ export interface UpdateAdminProductInput {
   compareAtPrice?: number | null;
   stockQuantity?: number;
   status?: ProductStatus;
-  images?: string[];
+  images?: AdminProductImageInput[];
   /** When provided, replaces the product's full variant set (see updateAdminProductAction). Omit to leave variants untouched. */
   variants?: AdminVariantInput[];
 }
@@ -143,7 +150,11 @@ export async function getAdminProductsAction(params?: {
       include: {
         category: true,
         brand: true,
-        images: { orderBy: { position: "asc" }, take: 1 },
+        images: {
+          orderBy: { position: "asc" },
+          take: 1,
+          include: { mediaAsset: { select: { publicUrl: true } } },
+        },
         variants: {
           include: {
             inventory: true,
@@ -177,7 +188,7 @@ export async function getAdminProductsAction(params?: {
         compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
         stockQuantity,
         status: p.status,
-        imageUrl: p.images[0]?.url ?? null,
+        imageUrl: p.images[0] ? getMediaUrl(p.images[0]) : null,
         ratingAverage: p.ratingAverage,
         createdAt: p.createdAt.toISOString(),
       };
@@ -224,7 +235,10 @@ export async function getAdminProductDetailAction(
       include: {
         category: true,
         brand: true,
-        images: { orderBy: { position: "asc" } },
+        images: {
+          orderBy: { position: "asc" },
+          include: { mediaAsset: { select: { publicUrl: true } } },
+        },
         variants: { include: { inventory: true }, orderBy: { position: "asc" } },
       },
     });
@@ -277,11 +291,11 @@ export async function getAdminProductDetailAction(
       compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
       stockQuantity,
       status: p.status,
-      imageUrl: p.images[0]?.url ?? null,
+      imageUrl: p.images[0] ? getMediaUrl(p.images[0]) : null,
       ratingAverage: p.ratingAverage,
       createdAt: p.createdAt.toISOString(),
       description: p.description ?? "",
-      images: p.images.map((img) => ({ id: img.id, url: img.url, name: img.alt || "Product image" })),
+      images: p.images.map((img) => ({ id: img.id, url: getMediaUrl(img), name: img.alt || "Product image" })),
       productType: variants.length > 1 ? "VARIABLE" : "SIMPLE",
       attributes,
       variants,
@@ -399,9 +413,10 @@ export async function createAdminProductAction(
       // Create images if provided
       if (input.images && input.images.length > 0) {
         await tx.productImage.createMany({
-          data: input.images.map((url, idx) => ({
+          data: input.images.map((image, idx) => ({
             productId: product.id,
-            url,
+            url: image.url,
+            mediaAssetId: image.mediaAssetId ?? null,
             position: idx,
           })),
         });
@@ -542,9 +557,10 @@ export async function updateAdminProductAction(
         await tx.productImage.deleteMany({ where: { productId: input.id } });
         if (input.images.length > 0) {
           await tx.productImage.createMany({
-            data: input.images.map((url, idx) => ({
+            data: input.images.map((image, idx) => ({
               productId: input.id,
-              url,
+              url: image.url,
+              mediaAssetId: image.mediaAssetId ?? null,
               position: idx,
             })),
           });

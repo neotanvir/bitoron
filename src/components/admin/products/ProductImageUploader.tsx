@@ -34,7 +34,12 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
       formData.append("file", file);
       const result = await uploadMediaFileAction(formData);
       if (result.success) {
-        additions.push({ id: `img_${crypto.randomUUID()}`, url: result.url, name: result.name });
+        additions.push({
+          id: `img_${crypto.randomUUID()}`,
+          url: result.url,
+          name: result.name,
+          mediaAssetId: result.mediaAssetId,
+        });
       } else {
         setError(result.error);
       }
@@ -120,7 +125,7 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
         onSelect={(asset) => {
           onChange([
             ...images,
-            { id: `med_${asset.id}`, url: asset.url, name: asset.name },
+            { id: `med_${asset.id}`, url: asset.url, name: asset.name, mediaAssetId: asset.mediaAssetId },
           ]);
         }}
         folder="Products"

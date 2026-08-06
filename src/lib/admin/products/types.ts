@@ -47,6 +47,8 @@ export interface ProductImageDraft {
   id: string;
   url: string;
   name: string;
+  /** Links to the provider-agnostic MediaAsset row, when uploaded through the media layer. */
+  mediaAssetId?: string;
 }
 
 /**

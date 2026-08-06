@@ -9,6 +9,7 @@ import type { PlacedOrder } from "@/lib/checkout";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { resolveCoupon } from "@/lib/checkout/couponServer";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
+import { getMediaUrl } from "@/lib/media";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -225,7 +226,11 @@ export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null
       select: {
         id: true,
         slug: true,
-        images: { orderBy: { position: "asc" }, take: 1, select: { url: true } },
+        images: {
+          orderBy: { position: "asc" },
+          take: 1,
+          select: { url: true, mediaAsset: { select: { publicUrl: true } } },
+        },
       },
     });
     const productById = new Map(products.map((p) => [p.id, p]));
@@ -245,7 +250,7 @@ export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null
             price: Number(i.unitPrice),
             originalPrice: Number(i.unitPrice),
             profit: Number(i.unitPrice) - Number(i.unitCost),
-            image: product?.images[0]?.url ?? `/products/${slug}-1.svg`,
+            image: (product?.images[0] ? getMediaUrl(product.images[0]) : "") || `/products/${slug}-1.svg`,
             tone: "amber",
             inStock: true,
           },

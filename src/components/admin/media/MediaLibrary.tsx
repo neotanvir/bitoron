@@ -234,6 +234,7 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
           mimeType: file.type || "image/*",
           size: file.size,
           folder: currentFolderName ?? "Uploads",
+          mediaAssetId: result.mediaAssetId,
         });
       } else {
         failures += 1;

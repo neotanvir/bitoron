@@ -1,21 +1,22 @@
 "use server";
 
 import { requireRole } from "@/lib/auth/serverAuth";
-import { cloudinary } from "@/lib/cloudinary";
+import { uploadMedia } from "@/lib/media/service";
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8MB
 const UPLOAD_FOLDER = "bitoron/media";
 
 /**
- * Persists an admin-uploaded image to Cloudinary and returns its real,
- * durable URL — replacing the previous behavior of storing a browser-only
- * `blob:` object URL (broke on reload) and, before that, writing to the
- * local filesystem (wiped on every Hostinger redeploy, since `public/` is
- * part of the git-built output). Cloudinary storage survives both.
+ * Persists an admin-uploaded image through the provider-agnostic media layer
+ * (`@/lib/media`) — currently backed by Cloudinary, but callers here never
+ * talk to Cloudinary directly. Returns both the renderable URL and the
+ * MediaAsset id, so callers can link a ProductImage to it.
  */
 export async function uploadMediaFileAction(
   formData: FormData,
-): Promise<{ success: true; url: string; name: string } | { success: false; error: string }> {
+): Promise<
+  { success: true; url: string; name: string; mediaAssetId: string } | { success: false; error: string }
+> {
   try {
     await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
@@ -30,15 +31,15 @@ export async function uploadMediaFileAction(
       return { success: false, error: "Image is too large (max 8MB)." };
     }
 
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const dataUri = `data:${file.type};base64,${bytes.toString("base64")}`;
-
-    const result = await cloudinary.uploader.upload(dataUri, {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const uploaded = await uploadMedia({
+      buffer,
+      filename: file.name,
+      mimeType: file.type,
       folder: UPLOAD_FOLDER,
-      resource_type: "image",
     });
 
-    return { success: true, url: result.secure_url, name: file.name };
+    return { success: true, url: uploaded.url, name: file.name, mediaAssetId: uploaded.mediaAssetId };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to upload image.";
     return { success: false, error: message };

@@ -67,6 +67,7 @@ export function productFormToInput(values: ProductFormValues): ProductInput {
     id: image.id,
     url: image.url,
     name: image.name,
+    mediaAssetId: image.mediaAssetId,
   }));
 
   // Dimensions are only attached when at least one is provided.

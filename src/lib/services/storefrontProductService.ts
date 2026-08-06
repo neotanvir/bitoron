@@ -9,6 +9,7 @@ import type {
   VariantGroup,
 } from "@/lib/productDetail";
 import { getContent } from "@/data/productDetailContent";
+import { getMediaUrl } from "@/lib/media";
 
 const TONES: Product["tone"][] = ["amber", "rose", "sky", "emerald", "violet", "orange"];
 
@@ -54,6 +55,7 @@ interface PrismaImage {
   id?: string;
   url: string;
   alt?: string | null;
+  mediaAsset?: { publicUrl: string } | null;
 }
 
 interface PrismaReview {
@@ -119,7 +121,7 @@ export class StorefrontProductService {
     // Collect image URLs
     let images: string[] = [];
     if (Array.isArray(p.images) && p.images.length > 0) {
-      images = p.images.map((img) => img.url);
+      images = p.images.map((img) => getMediaUrl(img));
     } else {
       images = [`/products/${p.slug}-1.svg`, `/products/${p.slug}-2.svg`].filter(Boolean);
     }
@@ -158,7 +160,10 @@ export class StorefrontProductService {
       include: {
         category: true,
         brand: true,
-        images: { orderBy: { position: "asc" } },
+        images: {
+          orderBy: { position: "asc" },
+          include: { mediaAsset: { select: { publicUrl: true } } },
+        },
         variants: {
           include: { inventory: true },
         },
@@ -185,7 +190,10 @@ export class StorefrontProductService {
       include: {
         category: true,
         brand: true,
-        images: { orderBy: { position: "asc" } },
+        images: {
+          orderBy: { position: "asc" },
+          include: { mediaAsset: { select: { publicUrl: true } } },
+        },
         variants: {
           include: { inventory: true },
         },
