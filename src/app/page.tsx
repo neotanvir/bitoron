@@ -11,17 +11,22 @@ import {
   newArrivalRailProducts,
   trendingRailProducts,
 } from "@/data/homeRails";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 
 export const revalidate = 0;
 
 const BelowTheFold = dynamic(() => import("@/components/home/BelowTheFold"));
 
 export default async function Home() {
+  const identity = await tryGetAuthenticatedUser();
+  const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
+
   const [trending, newArrivals, featured, bestSelling] = await Promise.all([
-    trendingRailProducts(),
-    newArrivalRailProducts(),
-    featuredRailProducts(),
-    bestSellingRailProducts(),
+    trendingRailProducts(viewerIsReseller),
+    newArrivalRailProducts(viewerIsReseller),
+    featuredRailProducts(viewerIsReseller),
+    bestSellingRailProducts(viewerIsReseller),
   ]);
 
   return (

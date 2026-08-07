@@ -38,6 +38,8 @@ function toStorefrontProduct(seed: CatalogProductSeed): Product {
     originalPrice: seed.originalPrice,
     discountPercent: discountPercentFor(seed),
     profit: profitFor(seed),
+    resellerCost: seed.cost,
+    minSellingPrice: seed.price,
     rating: seed.rating,
     reviewCount: seed.reviewCount,
     soldCount: seed.soldCount,

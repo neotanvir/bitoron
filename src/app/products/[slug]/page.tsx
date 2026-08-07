@@ -11,12 +11,12 @@ import ProductReviews from "@/components/product-details/ProductReviews";
 import FaqAccordion from "@/components/product-details/FaqAccordion";
 import ProductTabs from "@/components/product-details/ProductTabs";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
-import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
-import ResellerOnly from "@/components/product-details/ResellerOnly";
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
 import { getRelatedProducts } from "@/lib/productDetail";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 import { cache } from "react";
 
 interface ProductDetailPageProps {
@@ -25,8 +25,11 @@ interface ProductDetailPageProps {
 
 export const revalidate = 0;
 
-const getCachedProductBySlug = cache((slug: string) =>
-  storefrontProductService.getProductBySlug(slug),
+// Cached per (slug, viewer channel) so metadata generation and the page body
+// share one query instead of two, without leaking a reseller-only product's
+// data into a customer's cached response or vice versa.
+const getCachedProductBySlug = cache((slug: string, viewerIsReseller: boolean) =>
+  storefrontProductService.getProductBySlug(slug, viewerIsReseller),
 );
 
 const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
@@ -35,7 +38,9 @@ export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getCachedProductBySlug(slug);
+  const identity = await tryGetAuthenticatedUser();
+  const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
+  const product = await getCachedProductBySlug(slug, viewerIsReseller);
 
   if (!product) {
     return { title: "Product Not Found | Bitoron.bd" };
@@ -53,7 +58,9 @@ export async function generateMetadata({
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = await params;
-  const product = await getCachedProductBySlug(slug);
+  const identity = await tryGetAuthenticatedUser();
+  const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
+  const product = await getCachedProductBySlug(slug, viewerIsReseller);
 
   if (!product) {
     notFound();
@@ -67,7 +74,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     redirect(`/products/${product.slug}`);
   }
 
-  const allProducts = await storefrontProductService.getAllProducts();
+  const allProducts = await storefrontProductService.getAllProducts(viewerIsReseller);
   const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const relatedProducts = getRelatedProducts(allProducts, product);
   const productUrl = `${SITE_ORIGIN}/products/${product.slug}`;
@@ -172,17 +179,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
             },
           ]}
         />
-
-        {/* Reseller kit — hidden from guests and retail customers */}
-        <ResellerOnly>
-          <ResellerKitPanel
-            product={product}
-            productUrl={productUrl}
-            suggestedPrice={product.content.reseller.suggestedPrice}
-            facebookCaption={product.content.reseller.facebookCaption}
-            marketingAssets={product.content.reseller.marketingAssets}
-          />
-        </ResellerOnly>
 
         {/* Related products */}
         <RelatedProducts products={relatedProducts} />

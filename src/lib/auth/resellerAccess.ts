@@ -1,4 +1,5 @@
 import { useAuth } from "@/components/auth/AuthProvider";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 
 /**
  * Resolves whether the current viewer may see reseller-facing information
@@ -17,5 +18,5 @@ export function useCanSeeResellerInfo(): boolean {
         ? [user.role]
         : [];
 
-  return roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "RESELLER");
+  return isResellerVisibleRole(roles);
 }

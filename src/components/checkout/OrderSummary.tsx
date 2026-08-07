@@ -1,4 +1,4 @@
-import { Wallet } from "lucide-react";
+import { Wallet, X } from "lucide-react";
 import ProductImage from "@/components/ui/ProductImage";
 import { formatTaka } from "@/lib/format";
 import type { CartItem } from "@/lib/cart";
@@ -9,9 +9,11 @@ interface OrderSummaryProps {
   items: CartItem[];
   totals: OrderSummaryTotals;
   deliveryLabel: string;
+  /** When provided, each line item gets a remove control (checkout only — omit on read-only summaries like the order-success page). */
+  onRemove?: (productId: string) => void;
 }
 
-export default function OrderSummary({ items, totals, deliveryLabel }: OrderSummaryProps) {
+export default function OrderSummary({ items, totals, deliveryLabel, onRemove }: OrderSummaryProps) {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-base font-bold text-ink-900">Order Summary</h2>
@@ -37,6 +39,16 @@ export default function OrderSummary({ items, totals, deliveryLabel }: OrderSumm
             <span className="text-sm font-semibold text-ink-900">
               {formatTaka(product.price * quantity)}
             </span>
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(product.id)}
+                aria-label={`Remove ${product.name} from order`}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-400 transition-colors hover:bg-red-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
           </li>
         ))}
       </ul>

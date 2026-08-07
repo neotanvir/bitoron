@@ -11,6 +11,10 @@ export interface Product {
   originalPrice: number;
   discountPercent: number;
   profit: number;
+  /** What a reseller pays Bitoron for this product — `resellerPrice ?? cost`, resolved server-side. */
+  resellerCost: number;
+  /** Floor a reseller's own selling price must clear. */
+  minSellingPrice: number;
   rating: number;
   reviewCount: number;
   soldCount: number;

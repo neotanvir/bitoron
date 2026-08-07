@@ -124,7 +124,9 @@ ProductDetailPage (app/products/[slug]/page.tsx) — Server Component
 │        ├─ DeliveryInfo        (server: stock, ETA, COD, low-stock)
 │        ├─ QuantitySelector    (ui/)
 │        ├─ CouponInput         (client: code + copy)
-│        ├─ ResellerProfitCard
+│        ├─ ResellerKitPanel    (client: purchase price, MSP, editable selling
+│        │                       price, live profit, assets, caption, share —
+│        │                       reseller/admin only, above Buy Now)
 │        └─ ProductActions      (client: Buy/Cart/Wishlist/Share)
 │           └─ ShareActions     (client: native share + deep links)
 ├─ ProductTabs                  (client: Description/Specs/Reviews/FAQ)
@@ -132,7 +134,6 @@ ProductDetailPage (app/products/[slug]/page.tsx) — Server Component
 │  ├─ ProductSpecifications
 │  ├─ ProductReviews
 │  └─ FaqAccordion              (native <details>)
-├─ ResellerKitPanel             (client: editable price, commission, assets, caption, share)
 └─ RelatedProducts
 ```
 

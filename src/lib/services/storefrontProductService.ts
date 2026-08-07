@@ -77,6 +77,7 @@ interface PrismaProductWithRelations {
   compareAtPrice?: number | object | null;
   cost: number | object;
   resellerPrice?: number | object | null;
+  minSellingPrice?: number | object | null;
   ratingAverage?: number | null;
   ratingCount?: number | null;
   category?: { slug: string; name: string } | null;
@@ -141,6 +142,8 @@ export class StorefrontProductService {
       originalPrice: compareAtPrice,
       discountPercent,
       profit,
+      resellerCost,
+      minSellingPrice: Number(p.minSellingPrice ?? 0),
       rating: Number(p.ratingAverage || 4.5),
       reviewCount: Number(p.ratingCount || 12),
       soldCount: 15 + Number(p.ratingCount || 0) * 4,
@@ -153,14 +156,22 @@ export class StorefrontProductService {
 
   /**
    * Queries all active products from Prisma for the storefront catalog.
+   * Customers and resellers browse independent channels: a reseller viewer
+   * sees the `isAvailableForResellers` catalog (which may include products
+   * hidden from customers), never the customer-only filter — the two flags
+   * are checked exclusively of one another, not combined.
    */
-  async getAllProducts(): Promise<Product[]> {
+  async getAllProducts(viewerIsReseller = false): Promise<Product[]> {
     if (!process.env.DATABASE_URL) {
       return [];
     }
 
     const records = await prisma.product.findMany({
-      where: { deletedAt: null, status: "ACTIVE", isAvailableForCustomers: true },
+      where: {
+        deletedAt: null,
+        status: "ACTIVE",
+        ...(viewerIsReseller ? { isAvailableForResellers: true } : { isAvailableForCustomers: true }),
+      },
       include: {
         category: true,
         brand: true,
@@ -180,8 +191,10 @@ export class StorefrontProductService {
 
   /**
    * Queries a single product by slug/ID from Prisma and constructs a `ProductDetail` object.
+   * Same channel independence as `getAllProducts` — a reseller-only product is
+   * reachable for a reseller viewer even though guests/customers 404 on it.
    */
-  async getProductBySlug(slug: string): Promise<ProductDetail | null> {
+  async getProductBySlug(slug: string, viewerIsReseller = false): Promise<ProductDetail | null> {
     if (!process.env.DATABASE_URL) {
       return null;
     }
@@ -191,7 +204,7 @@ export class StorefrontProductService {
         OR: [{ slug }, { id: slug }],
         deletedAt: null,
         status: "ACTIVE",
-        isAvailableForCustomers: true,
+        ...(viewerIsReseller ? { isAvailableForResellers: true } : { isAvailableForCustomers: true }),
       },
       include: {
         category: true,

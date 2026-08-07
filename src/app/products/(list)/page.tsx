@@ -5,6 +5,8 @@ import Breadcrumb from "@/components/ui/Breadcrumb";
 import ProductsExplorer from "@/components/products/ProductsExplorer";
 import ProductGridSkeleton from "@/components/products/ProductGridSkeleton";
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 
 export const revalidate = 0;
 
@@ -15,7 +17,9 @@ export const metadata: Metadata = {
 };
 
 export default async function ProductsPage() {
-  const products = await storefrontProductService.getAllProducts();
+  const identity = await tryGetAuthenticatedUser();
+  const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
+  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
 
   return (
     <div className="py-8 sm:py-10">

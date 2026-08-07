@@ -62,7 +62,7 @@ interface CheckoutClientProps {
 
 export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps) {
   const router = useRouter();
-  const { items, totals, isEmpty, hydrated, clear } = useCart();
+  const { items, totals, isEmpty, hydrated, clear, removeItem } = useCart();
   const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
   const informationSectionRef = useRef<HTMLDivElement>(null);
@@ -255,7 +255,12 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
 
       <div className="flex flex-col gap-6 lg:sticky lg:top-6 lg:self-start">
         <CouponInput coupon={form.coupon} onApply={handleApplyCoupon} onRemove={handleRemoveCoupon} />
-        <OrderSummary items={items} totals={orderTotals} deliveryLabel={deliveryInfo.label} />
+        <OrderSummary
+          items={items}
+          totals={orderTotals}
+          deliveryLabel={deliveryInfo.label}
+          onRemove={removeItem}
+        />
       </div>
 
       {/* Mobile-only: keeps the running total visible while scrolling a long form — desktop already has the sticky sidebar. */}

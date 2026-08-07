@@ -3,6 +3,8 @@ import Container from "@/components/ui/Container";
 import Breadcrumb from "@/components/ui/Breadcrumb";
 import CartView from "@/components/cart/CartView";
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 
 export const revalidate = 0;
 
@@ -12,7 +14,9 @@ export const metadata: Metadata = {
 };
 
 export default async function CartPage() {
-  const products = await storefrontProductService.getAllProducts();
+  const identity = await tryGetAuthenticatedUser();
+  const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
+  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
   const recommendations = products.slice(0, 4);
 
   return (

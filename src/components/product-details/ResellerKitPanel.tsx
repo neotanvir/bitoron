@@ -36,9 +36,11 @@ const ASSET_ICON = {
 
 /**
  * Bitoron's signature reseller toolkit. A reseller sets their own selling price
- * and sees their live profit (price minus Bitoron's unit cost, where
- * `cost = product.price - product.profit`). Also surfaces downloadable
- * marketing assets, a ready-to-paste Facebook caption, and share actions.
+ * and sees their live profit against the resolved reseller purchase price
+ * (`product.resellerCost` — never the raw `price - profit` subtraction, which
+ * only held while resellerPrice/cost were the same field). Also surfaces
+ * downloadable marketing assets, a ready-to-paste Facebook caption, and share
+ * actions.
  */
 export default function ResellerKitPanel({
   product,
@@ -47,7 +49,8 @@ export default function ResellerKitPanel({
   facebookCaption,
   marketingAssets,
 }: ResellerKitPanelProps) {
-  const cost = product.price - product.profit;
+  const cost = product.resellerCost;
+  const minSellingPrice = product.minSellingPrice;
   const [sellingPrice, setSellingPrice] = useState(
     initialSuggested > 0 ? initialSuggested : product.price + Math.round(product.profit * 1.2),
   );
@@ -57,6 +60,7 @@ export default function ResellerKitPanel({
 
   const profit = useMemo(() => suggestedProfit(cost, sellingPrice), [cost, sellingPrice]);
   const margin = useMemo(() => profitMargin(profit, sellingPrice), [profit, sellingPrice]);
+  const belowFloor = minSellingPrice > 0 && sellingPrice < minSellingPrice;
 
   async function handleCopyCaption() {
     try {
@@ -87,25 +91,46 @@ export default function ResellerKitPanel({
         </div>
       </div>
 
+      {/* Reseller purchase price + MSP floor */}
+      <div className="mt-5 grid gap-3 grid-cols-2">
+        <div className="rounded-xl bg-white p-3 ring-1 ring-primary-100">
+          <span className="text-xs font-semibold text-ink-500">Reseller Purchase Price</span>
+          <p className="mt-0.5 text-lg font-bold text-ink-900">{formatTaka(cost)}</p>
+          <p className="text-xs text-ink-400">What you pay Bitoron</p>
+        </div>
+        <div className="rounded-xl bg-white p-3 ring-1 ring-primary-100">
+          <span className="text-xs font-semibold text-ink-500">Minimum Selling Price</span>
+          <p className="mt-0.5 text-lg font-bold text-ink-900">{formatTaka(minSellingPrice)}</p>
+          <p className="text-xs text-ink-400">Your price floor</p>
+        </div>
+      </div>
+
       {/* Editable selling price + live profit */}
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold text-ink-800">Your Selling Price (৳)</span>
+          <span className="text-sm font-semibold text-ink-800">Reseller Selling Price (৳)</span>
           <input
             type="number"
             inputMode="numeric"
             min={0}
             value={sellingPrice}
             onChange={(event) => setSellingPrice(Math.max(0, Number(event.target.value) || 0))}
-            className="h-11 rounded-xl border border-gray-200 bg-white px-3 text-base font-semibold text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            aria-invalid={belowFloor || undefined}
+            className={`h-11 rounded-xl border bg-white px-3 text-base font-semibold text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${belowFloor ? "border-accent-500" : "border-gray-200"}`}
           />
-          <span className="text-xs text-ink-400">Bitoron cost: {formatTaka(cost)}</span>
+          {belowFloor ? (
+            <span className="text-xs font-medium text-accent-500">
+              Below the minimum selling price of {formatTaka(minSellingPrice)} — orders at this price will be rejected.
+            </span>
+          ) : (
+            <span className="text-xs text-ink-400">Price you charge the customer.</span>
+          )}
         </label>
 
         <div className="flex flex-col justify-center rounded-xl bg-white p-3.5 ring-1 ring-primary-100">
           <span className="flex items-center gap-1.5 text-xs font-semibold text-success-600">
             <TrendingUp className="size-4" aria-hidden="true" />
-            Your profit per unit
+            Estimated profit per unit
           </span>
           <span className="mt-0.5 text-2xl font-bold text-primary-700">{formatTaka(profit)}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-500">

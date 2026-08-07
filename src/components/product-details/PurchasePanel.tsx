@@ -6,7 +6,7 @@ import ProductPricing from "@/components/product-details/ProductPricing";
 import DeliveryInfo from "@/components/product-details/DeliveryInfo";
 import VariantSelector from "@/components/product-details/VariantSelector";
 import CouponPromo from "@/components/product-details/CouponPromo";
-import ResellerProfitCard from "@/components/product-details/ResellerProfitCard";
+import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
 import { useCart } from "@/components/cart/CartProvider";
@@ -95,10 +95,12 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
       />
 
       {canSeeResellerInfo && (
-        <ResellerProfitCard
-          unitProfit={product.profit}
-          price={product.price}
-          quantity={quantity}
+        <ResellerKitPanel
+          product={product}
+          productUrl={productUrl}
+          suggestedPrice={product.content.reseller.suggestedPrice}
+          facebookCaption={product.content.reseller.facebookCaption}
+          marketingAssets={product.content.reseller.marketingAssets}
         />
       )}
 

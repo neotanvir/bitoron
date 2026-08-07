@@ -267,6 +267,30 @@ All notable changes to this project are documented here. Format follows
   cost` for reseller-attributed orders, `basePrice || cost` otherwise), so
   profit/margin figures on admin-created orders are no longer inflated to
   the full selling price.
+- Customer/reseller product availability channels are now genuinely
+  independent: `storefrontProductService.getAllProducts`/`getProductBySlug`
+  previously filtered on `isAvailableForCustomers` unconditionally, so a
+  reseller-only product (`isAvailableForCustomers: false`,
+  `isAvailableForResellers: true`) 404'd for resellers too, not just guests.
+  The storefront (`/`, `/products`, `/products/[slug]`, `/cart`) now resolves
+  the viewer's role server-side and switches which availability flag gates
+  the query — customer-role viewers still see only `isAvailableForCustomers`
+  products, reseller/admin viewers see only `isAvailableForResellers` ones.
+
+### Added
+- The Reseller Kit (`/products/[slug]`) moved from below the description
+  tabs to directly above Buy Now/Add to Cart, inside the purchase panel, and
+  now shows Reseller Purchase Price and Minimum Selling Price explicitly
+  alongside the existing editable selling price and live profit — plus an
+  inline warning when the entered price is below the MSP floor. Replaces the
+  smaller `ResellerProfitCard` that previously sat in that spot (removed).
+  Customer/guest pages are unaffected — the panel is still reseller/admin-only.
+- Checkout (`/checkout`) Order Summary now has a per-item remove control.
+  Removing an item updates the cart (and therefore subtotal/delivery/total)
+  immediately via the existing `useCart().removeItem`; works identically for
+  guest, logged-in customer, and reseller checkout since cart state is
+  client-side regardless of auth. Not shown on the read-only order-success
+  summary.
 
 ## [0.1.0] — Homepage
 
