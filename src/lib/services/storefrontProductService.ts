@@ -186,6 +186,7 @@ export class StorefrontProductService {
       where: {
         OR: [{ slug }, { id: slug }],
         deletedAt: null,
+        status: "ACTIVE",
       },
       include: {
         category: true,
