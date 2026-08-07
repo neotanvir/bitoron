@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Skeleton from "@/components/ui/Skeleton";
 import OrderSummary from "@/components/checkout/OrderSummary";
+import { formatTaka } from "@/lib/format";
 import { createSessionOrderStorage, type PlacedOrder } from "@/lib/checkout";
 import { getLatestCustomerOrderAction } from "@/app/actions/storefront/checkoutActions";
+import { getResellerCheckoutStatusAction, type ResellerCheckoutStatus } from "@/app/actions/reseller/profileActions";
 
 function formatOrderDate(iso: string): string {
   const date = new Date(iso);
@@ -22,6 +24,7 @@ function formatOrderDate(iso: string): string {
 export default function OrderSuccess() {
   const [order, setOrder] = useState<PlacedOrder | null>(null);
   const [checked, setChecked] = useState(false);
+  const [resellerStatus, setResellerStatus] = useState<ResellerCheckoutStatus | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -41,6 +44,17 @@ export default function OrderSuccess() {
         const storage = createSessionOrderStorage();
         setOrder(storage.loadLast());
         setChecked(true);
+      });
+
+    // Independent of the order fetch above — a guest/customer session
+    // resolves to isReseller: false with no error, so this is safe to fire
+    // unconditionally rather than gating it on the order lookup succeeding.
+    getResellerCheckoutStatusAction()
+      .then((status) => {
+        if (active) setResellerStatus(status);
+      })
+      .catch(() => {
+        if (active) setResellerStatus(null);
       });
 
     return () => {
@@ -88,6 +102,29 @@ export default function OrderSuccess() {
           {formatOrderDate(order.placedAt)}
         </p>
       </div>
+
+      {resellerStatus?.isReseller && (
+        <div className="flex flex-col gap-2 rounded-2xl border border-primary-100 bg-primary-50/50 p-5">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="size-5 shrink-0 text-primary-600" aria-hidden="true" />
+            <h2 className="text-sm font-bold text-ink-900">Reseller Order — Action Needed</h2>
+          </div>
+          <p className="text-sm text-ink-700">
+            Your order has been placed successfully.
+          </p>
+          <p className="text-sm text-ink-700">
+            To process your order and receive approval status in{" "}
+            <span className="font-semibold">My Customer Orders</span>, please maintain your
+            required security deposit balance.
+          </p>
+          <p className="text-sm font-semibold text-ink-900">
+            Required Security Deposit: {formatTaka(resellerStatus.requiredSecurityDeposit)}
+          </p>
+          <p className="text-sm text-ink-700">
+            Please login to your Bitoron account to track your order status.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-4 rounded-2xl border border-gray-100 bg-white p-5 sm:grid-cols-2">
         <div>

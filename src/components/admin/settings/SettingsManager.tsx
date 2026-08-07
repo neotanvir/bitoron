@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm";
+import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
@@ -23,11 +24,15 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
   initialDeliveryUpdatedAt: string | null;
+  initialResellerDepositAmount: number;
+  initialResellerDepositUpdatedAt: string | null;
 }
 
 export default function SettingsManager({
   initialDeliveryCharges,
   initialDeliveryUpdatedAt,
+  initialResellerDepositAmount,
+  initialResellerDepositUpdatedAt,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -240,6 +245,19 @@ export default function SettingsManager({
             onChange={(v) => patch({ delivery: { ...draft.delivery, sameDayEta: v } })}
           />
         )}
+      </Card>
+
+      <Card title="Reseller security deposit">
+        <p className="mb-3 text-sm text-ink-500">
+          The default balance a reseller must maintain for their orders to be in good standing.
+          Individual resellers can still be given a custom amount on their profile — that always
+          takes priority over this default.
+        </p>
+        <ResellerDepositForm
+          initialAmount={initialResellerDepositAmount}
+          initialUpdatedAt={initialResellerDepositUpdatedAt}
+          embedded
+        />
       </Card>
 
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">

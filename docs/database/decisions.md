@@ -151,3 +151,32 @@ abstractions so a Prisma-backed implementation — or an in-memory mock for test
 — can be provided later without changing business logic. `CreateInput<T>` /
 `UpdateInput<T>` derive input shapes by omitting managed fields
 (`id`, `createdAt`, `updatedAt`).
+
+## 19. Reseller subscription is bookkeeping metadata; the security deposit
+requirement is a separate concept from the per-order wallet hold
+
+`Reseller` gained six `subscription*` fields (plan, fee, payment status/date/
+method/reference) that the admin fills in manually when reviewing an
+application — there is no billing integration, nothing computes or charges
+these automatically. `Reseller.securityDepositOverride` (nullable) is a
+**required-balance threshold** for account good-standing, resolved as
+`securityDepositOverride ?? SystemSetting["reseller_default_security_deposit"]`
+(`src/lib/reseller/depositSettings.ts`). This is intentionally distinct from
+`FinanceSettings.securityDepositPerOrder` (`src/lib/finance/config.ts`), which
+is the flat amount `WalletService.processOrderPlacement` holds per order —
+that in-memory setting and the wallet ledger it feeds were left untouched.
+The new threshold is read-only everywhere it's used (checkout success
+messaging, admin profile display): it's compared against
+`WalletProjectionService.getProjectedBalance().totalBalance`, never written
+into a `WalletTransaction`.
+
+All six subscription fields and `securityDepositOverride` are `Decimal`/plain
+columns added to an existing model with no default that would change existing
+rows' behavior — but any server action returning a `Reseller` record must
+explicitly convert the `Decimal` fields to `Number` (and `DateTime` to ISO
+string) before crossing the Server Action boundary to a Client Component;
+spreading the raw Prisma record (`{ ...record }`), a pattern already used
+elsewhere in this codebase, throws a "Decimal objects are not supported"
+RSC error the moment a `Decimal` field is added to a model whose records get
+spread that way. `getCurrentResellerProfileAction`, `getResellerDashboardDataAction`,
+and `updateResellerProfileAction` were fixed for this when the fields were added.

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Modal from "@/components/admin/Modal";
-import { TextField, SelectField } from "@/components/admin/form";
+import { TextField, SelectField, ToggleField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
 import type { ResellerStatus } from "@prisma/client";
 import {
@@ -23,6 +23,20 @@ export interface ResellerFormInput {
   totalSales: number;
   totalEarnings: number;
   totalWithdrawn: number;
+
+  // Subscription — admin bookkeeping only, not automated billing.
+  subscriptionPlan: string;
+  subscriptionFee: number;
+  subscriptionPaymentStatus: string;
+  /** yyyy-mm-dd, or "" for unset. */
+  subscriptionPaymentDate: string;
+  subscriptionPaymentMethod: string;
+  subscriptionPaymentReference: string;
+
+  // Security deposit — "custom" reveals securityDepositCustomAmount, which
+  // becomes the reseller's override; "default" clears the override.
+  securityDepositMode: "default" | "custom";
+  securityDepositCustomAmount: number;
 }
 
 const STATUS_OPTIONS: { value: ResellerStatus; label: string }[] = [
@@ -30,6 +44,28 @@ const STATUS_OPTIONS: { value: ResellerStatus; label: string }[] = [
   { value: "ACTIVE", label: "Active" },
   { value: "SUSPENDED", label: "Suspended" },
   { value: "REJECTED", label: "Rejected" },
+];
+
+const SUBSCRIPTION_PLAN_OPTIONS = [
+  { value: "", label: "No plan recorded" },
+  { value: "STARTER", label: "Starter" },
+  { value: "PREMIUM", label: "Premium" },
+  { value: "BUSINESS_PRO", label: "Business Pro" },
+];
+
+const SUBSCRIPTION_PAYMENT_STATUS_OPTIONS = [
+  { value: "UNPAID", label: "Unpaid" },
+  { value: "PAID", label: "Paid" },
+  { value: "OVERDUE", label: "Overdue" },
+];
+
+const SUBSCRIPTION_PAYMENT_METHOD_OPTIONS = [
+  { value: "", label: "Not set" },
+  { value: "BKASH", label: "bKash" },
+  { value: "NAGAD", label: "Nagad" },
+  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+  { value: "CASH", label: "Cash" },
+  { value: "CARD", label: "Card" },
 ];
 
 function toNumber(value: string): number {
@@ -49,6 +85,14 @@ function initialInput(reseller: AdminResellerListItem | null): ResellerFormInput
       totalSales: reseller.totalSales,
       totalEarnings: reseller.totalEarnings ?? 0,
       totalWithdrawn: 0,
+      subscriptionPlan: reseller.subscriptionPlan ?? "",
+      subscriptionFee: reseller.subscriptionFee ?? 0,
+      subscriptionPaymentStatus: reseller.subscriptionPaymentStatus ?? "UNPAID",
+      subscriptionPaymentDate: reseller.subscriptionPaymentDate ? reseller.subscriptionPaymentDate.slice(0, 10) : "",
+      subscriptionPaymentMethod: reseller.subscriptionPaymentMethod ?? "",
+      subscriptionPaymentReference: reseller.subscriptionPaymentReference ?? "",
+      securityDepositMode: reseller.securityDepositOverride != null ? "custom" : "default",
+      securityDepositCustomAmount: reseller.securityDepositOverride ?? reseller.resolvedSecurityDeposit,
     };
   }
   return {
@@ -61,6 +105,14 @@ function initialInput(reseller: AdminResellerListItem | null): ResellerFormInput
     totalSales: 0,
     totalEarnings: 0,
     totalWithdrawn: 0,
+    subscriptionPlan: "",
+    subscriptionFee: 0,
+    subscriptionPaymentStatus: "UNPAID",
+    subscriptionPaymentDate: "",
+    subscriptionPaymentMethod: "",
+    subscriptionPaymentReference: "",
+    securityDepositMode: "default",
+    securityDepositCustomAmount: 0,
   };
 }
 
@@ -134,6 +186,13 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
           phone: draft.phone,
           resellerCode: draft.resellerCode || undefined,
           status: draft.status as ResellerStatus,
+          subscriptionPlan: draft.subscriptionPlan || null,
+          subscriptionFee: draft.subscriptionFee || null,
+          subscriptionPaymentStatus: draft.subscriptionPaymentStatus || null,
+          subscriptionPaymentDate: draft.subscriptionPaymentDate || null,
+          subscriptionPaymentMethod: draft.subscriptionPaymentMethod || null,
+          subscriptionPaymentReference: draft.subscriptionPaymentReference.trim() || null,
+          securityDepositOverride: draft.securityDepositMode === "custom" ? draft.securityDepositCustomAmount : null,
         });
         if (!res.success) {
           setError(res.error || "Failed to update reseller.");
@@ -274,6 +333,88 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
             {formatTaka(Math.max(0, draft.walletBalance))}
           </span>
         </section>
+
+        {reseller && (
+          <>
+            <section className="flex flex-col gap-4 rounded-xl border border-gray-100 p-4">
+              <h3 className="text-sm font-bold text-ink-900">Subscription (bookkeeping only)</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SelectField
+                  label="Plan"
+                  value={draft.subscriptionPlan}
+                  onChange={(value) => patch({ subscriptionPlan: value })}
+                  options={SUBSCRIPTION_PLAN_OPTIONS}
+                />
+                <TextField
+                  label="Subscription fee (৳)"
+                  type="number"
+                  min={0}
+                  value={String(draft.subscriptionFee)}
+                  onChange={(value) => patch({ subscriptionFee: toNumber(value) })}
+                />
+                <SelectField
+                  label="Payment status"
+                  value={draft.subscriptionPaymentStatus}
+                  onChange={(value) => patch({ subscriptionPaymentStatus: value })}
+                  options={SUBSCRIPTION_PAYMENT_STATUS_OPTIONS}
+                />
+                <TextField
+                  label="Payment date"
+                  type="date"
+                  value={draft.subscriptionPaymentDate}
+                  onChange={(value) => patch({ subscriptionPaymentDate: value })}
+                />
+                <SelectField
+                  label="Payment method"
+                  value={draft.subscriptionPaymentMethod}
+                  onChange={(value) => patch({ subscriptionPaymentMethod: value })}
+                  options={SUBSCRIPTION_PAYMENT_METHOD_OPTIONS}
+                />
+                <TextField
+                  label="Payment reference (optional)"
+                  value={draft.subscriptionPaymentReference}
+                  onChange={(value) => patch({ subscriptionPaymentReference: value })}
+                  hint="Transaction ID, receipt number, etc."
+                />
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-4 rounded-xl border border-gray-100 p-4">
+              <h3 className="text-sm font-bold text-ink-900">Security deposit</h3>
+              <ToggleField
+                label="Use a custom amount for this reseller"
+                hint="Off uses the admin-wide default set in Settings."
+                checked={draft.securityDepositMode === "custom"}
+                onChange={(useCustom) =>
+                  patch({
+                    securityDepositMode: useCustom ? "custom" : "default",
+                    securityDepositCustomAmount:
+                      useCustom && draft.securityDepositCustomAmount === 0
+                        ? reseller.resolvedSecurityDeposit
+                        : draft.securityDepositCustomAmount,
+                  })
+                }
+              />
+              {draft.securityDepositMode === "custom" && (
+                <TextField
+                  label="Custom required deposit (৳)"
+                  type="number"
+                  min={0}
+                  value={String(draft.securityDepositCustomAmount)}
+                  onChange={(value) => patch({ securityDepositCustomAmount: toNumber(value) })}
+                />
+              )}
+              <div className="rounded-lg bg-gray-50/70 p-3 text-xs text-ink-500">
+                Currently required: <span className="font-semibold text-ink-900">{formatTaka(reseller.resolvedSecurityDeposit)}</span>
+                {" · "}
+                Status:{" "}
+                <span className={reseller.securityDepositStatus === "FUNDED" ? "font-semibold text-success-600" : "font-semibold text-accent-500"}>
+                  {reseller.securityDepositStatus === "FUNDED" ? "Funded" : "Below Requirement"}
+                </span>
+              </div>
+            </section>
+          </>
+        )}
       </form>
     </Modal>
   );

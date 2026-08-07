@@ -1,8 +1,10 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/auth/serverAuth";
+import { requireRole, tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
+import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
+import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 export interface ResellerProfileData {
   id: string;
@@ -26,6 +28,13 @@ export interface ResellerProfileData {
   bkashNumber: string | null;
   nagadNumber: string | null;
   bankAccountDetails: string | null;
+  subscriptionPlan: string | null;
+  subscriptionFee: number | null;
+  subscriptionPaymentStatus: string | null;
+  subscriptionPaymentDate: string | null;
+  subscriptionPaymentMethod: string | null;
+  subscriptionPaymentReference: string | null;
+  securityDepositOverride: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +81,12 @@ export async function getCurrentResellerProfileAction(): Promise<{
         dateOfBirth: record.dateOfBirth ? record.dateOfBirth.toISOString() : null,
         createdAt: record.createdAt.toISOString(),
         updatedAt: record.updatedAt.toISOString(),
+        // Prisma Decimal fields aren't plain-serializable across the
+        // server/client action boundary — convert explicitly, same as every
+        // other money field returned to a client component.
+        subscriptionFee: record.subscriptionFee != null ? Number(record.subscriptionFee) : null,
+        subscriptionPaymentDate: record.subscriptionPaymentDate ? record.subscriptionPaymentDate.toISOString() : null,
+        securityDepositOverride: record.securityDepositOverride != null ? Number(record.securityDepositOverride) : null,
       },
     };
   } catch (error) {
@@ -126,6 +141,9 @@ export async function updateResellerProfileAction(
         dateOfBirth: updated.dateOfBirth ? updated.dateOfBirth.toISOString() : null,
         createdAt: updated.createdAt.toISOString(),
         updatedAt: updated.updatedAt.toISOString(),
+        subscriptionFee: updated.subscriptionFee != null ? Number(updated.subscriptionFee) : null,
+        subscriptionPaymentDate: updated.subscriptionPaymentDate ? updated.subscriptionPaymentDate.toISOString() : null,
+        securityDepositOverride: updated.securityDepositOverride != null ? Number(updated.securityDepositOverride) : null,
       },
     };
   } catch (error) {
@@ -295,6 +313,11 @@ export async function getResellerDashboardDataAction(): Promise<{
           dateOfBirth: record.dateOfBirth ? record.dateOfBirth.toISOString() : null,
           createdAt: record.createdAt.toISOString(),
           updatedAt: record.updatedAt.toISOString(),
+          // Prisma Decimal fields aren't plain-serializable across the
+          // server/client action boundary — convert explicitly.
+          subscriptionFee: record.subscriptionFee != null ? Number(record.subscriptionFee) : null,
+          subscriptionPaymentDate: record.subscriptionPaymentDate ? record.subscriptionPaymentDate.toISOString() : null,
+          securityDepositOverride: record.securityDepositOverride != null ? Number(record.securityDepositOverride) : null,
         },
         wallet: {
           totalBalance: walletProjection.totalBalance,
@@ -311,5 +334,59 @@ export async function getResellerDashboardDataAction(): Promise<{
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load reseller dashboard data.";
     return { success: false, data: null, error: message };
+  }
+}
+
+export interface ResellerCheckoutStatus {
+  isReseller: boolean;
+  requiredSecurityDeposit: number;
+  currentBalance: number;
+  isFunded: boolean;
+}
+
+/**
+ * Tells the checkout success page whether the session that just completed
+ * a storefront purchase belongs to a reseller, and if so, their required
+ * security deposit and current standing. Read-only — never touches the
+ * wallet ledger. Returns `isReseller: false` for guests/customers with no
+ * error, so the success page can call this unconditionally.
+ */
+export async function getResellerCheckoutStatusAction(): Promise<ResellerCheckoutStatus> {
+  const notReseller: ResellerCheckoutStatus = {
+    isReseller: false,
+    requiredSecurityDeposit: 0,
+    currentBalance: 0,
+    isFunded: false,
+  };
+
+  try {
+    const identity = await tryGetAuthenticatedUser();
+    if (!identity || !isResellerVisibleRole(identity.roles)) {
+      return notReseller;
+    }
+
+    const reseller = await prisma.reseller.findUnique({
+      where: { userId: identity.id },
+      select: { securityDepositOverride: true },
+    });
+    if (!reseller) {
+      return notReseller;
+    }
+
+    const [requiredSecurityDeposit, projection] = await Promise.all([
+      resolveResellerSecurityDeposit(
+        reseller.securityDepositOverride != null ? Number(reseller.securityDepositOverride) : null,
+      ),
+      walletProjectionService.getProjectedBalance(identity.id),
+    ]);
+
+    return {
+      isReseller: true,
+      requiredSecurityDeposit,
+      currentBalance: projection.totalBalance,
+      isFunded: projection.totalBalance >= requiredSecurityDeposit,
+    };
+  } catch {
+    return notReseller;
   }
 }

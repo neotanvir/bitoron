@@ -276,6 +276,15 @@ All notable changes to this project are documented here. Format follows
   the viewer's role server-side and switches which availability flag gates
   the query — customer-role viewers still see only `isAvailableForCustomers`
   products, reseller/admin viewers see only `isAvailableForResellers` ones.
+- Fixed a `Reseller` record serialization bug introduced by the subscription
+  fields below: `getCurrentResellerProfileAction`, `getResellerDashboardDataAction`,
+  and `updateResellerProfileAction` all returned the raw Prisma record via
+  `{ ...record }`, which broke the moment `Decimal` fields
+  (`subscriptionFee`, `securityDepositOverride`) were added to the model —
+  Next.js refuses to pass a `Decimal` instance from a Server Action to a
+  Client Component. All three now explicitly convert the new fields to
+  `Number`/ISO string, matching how every other money/date field in these
+  DTOs is already handled.
 
 ### Added
 - The Reseller Kit (`/products/[slug]`) moved from below the description
@@ -291,6 +300,21 @@ All notable changes to this project are documented here. Format follows
   guest, logged-in customer, and reseller checkout since cart state is
   client-side regardless of auth. Not shown on the read-only order-success
   summary.
+- Reseller onboarding finance tracking. `Reseller` gained subscription
+  bookkeeping fields (plan, fee, payment status/date/method/reference — admin
+  bookkeeping only, no billing automation) editable from the existing
+  admin edit-reseller modal, plus `securityDepositOverride` for a
+  per-reseller required-balance threshold. A new admin setting ("Default
+  Reseller Security Deposit," `/admin/settings/resellers`, embedded on the
+  main Settings page too) provides the fallback when no override is set —
+  the resolved requirement and a Funded/Below Requirement status now show on
+  the admin reseller profile. `/checkout/success` shows an additional
+  "Reseller Order — Action Needed" message with the required deposit amount
+  when the signed-in checkout session holds the RESELLER role; customer and
+  guest checkout are unaffected. None of this touches the wallet ledger,
+  settlement engine, `securityDepositPerOrder`, or payment/courier
+  integrations — the deposit requirement is a read-only comparison against
+  the existing wallet balance projection.
 
 ## [0.1.0] — Homepage
 

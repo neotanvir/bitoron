@@ -759,6 +759,18 @@ model Reseller {
   bankAccountDetails String?
   approvedAt         DateTime?
   approvedBy         String?
+
+  /** Onboarding subscription plan — admin bookkeeping only, not automated billing. Plain string, matching `tier`'s convention. */
+  subscriptionPlan             String?
+  subscriptionFee              Decimal?  @db.Decimal(12, 2)
+  subscriptionPaymentStatus    String?   @default("UNPAID")
+  subscriptionPaymentDate      DateTime?
+  subscriptionPaymentMethod    String?
+  subscriptionPaymentReference String?
+
+  /** Per-reseller override of the default required security deposit balance (SystemSetting `reseller_default_security_deposit`). Null = use the default. */
+  securityDepositOverride Decimal? @db.Decimal(12, 2)
+
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt

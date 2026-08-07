@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma, type ResellerStatus } from "@prisma/client";
 import { randomBytes } from "crypto";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { getDefaultResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 export interface AdminResellerListItem {
   id: string;
@@ -23,6 +24,21 @@ export interface AdminResellerListItem {
   totalSales: number;
   totalEarnings: number;
   createdAt: string;
+
+  // Subscription — admin bookkeeping only, not automated billing.
+  subscriptionPlan: string | null;
+  subscriptionFee: number | null;
+  subscriptionPaymentStatus: string | null;
+  subscriptionPaymentDate: string | null;
+  subscriptionPaymentMethod: string | null;
+  subscriptionPaymentReference: string | null;
+
+  // Security deposit — securityDepositOverride is the raw stored value (null
+  // = "Use Default"); resolvedSecurityDeposit/securityDepositStatus are
+  // derived for display (never used to change the wallet ledger).
+  securityDepositOverride: number | null;
+  resolvedSecurityDeposit: number;
+  securityDepositStatus: "FUNDED" | "BELOW_REQUIREMENT";
 }
 
 export interface CreateAdminResellerInput {
@@ -45,6 +61,18 @@ export interface UpdateAdminResellerInput {
   bkashNumber?: string | null;
   nagadNumber?: string | null;
   bankAccountDetails?: string | null;
+
+  // Subscription — admin bookkeeping only, not automated billing.
+  subscriptionPlan?: string | null;
+  subscriptionFee?: number | null;
+  subscriptionPaymentStatus?: string | null;
+  /** ISO date string, or null to clear. */
+  subscriptionPaymentDate?: string | null;
+  subscriptionPaymentMethod?: string | null;
+  subscriptionPaymentReference?: string | null;
+
+  /** Null = "Use Default"; a number sets a custom required deposit for this reseller. */
+  securityDepositOverride?: number | null;
 }
 
 /**
@@ -129,6 +157,10 @@ export async function getAdminResellersAction(params?: {
       orderBy: { createdAt: "desc" },
     });
 
+    // Resolved once, not per-reseller — every reseller without an override
+    // shares this same default.
+    const defaultDeposit = await getDefaultResellerSecurityDeposit();
+
     // Wallet balance must come from the same ledger projection /admin/wallets
     // uses — Wallet.availableBalance is not kept in sync with WalletTransaction
     // entries, so reading it directly here showed stale figures.
@@ -137,6 +169,9 @@ export async function getAdminResellersAction(params?: {
         const projection = await walletProjectionService.getProjectedBalance(r.userId);
         const totalSales = r.orders.reduce((sum, o) => sum + Number(o.grandTotal), 0);
         const totalEarnings = r.orders.reduce((sum, o) => sum + Number(o.resellerProfit), 0);
+
+        const securityDepositOverride = r.securityDepositOverride != null ? Number(r.securityDepositOverride) : null;
+        const resolvedSecurityDeposit = securityDepositOverride ?? defaultDeposit;
 
         return {
           id: r.id,
@@ -154,6 +189,15 @@ export async function getAdminResellersAction(params?: {
           totalSales,
           totalEarnings,
           createdAt: r.createdAt.toISOString(),
+          subscriptionPlan: r.subscriptionPlan,
+          subscriptionFee: r.subscriptionFee != null ? Number(r.subscriptionFee) : null,
+          subscriptionPaymentStatus: r.subscriptionPaymentStatus,
+          subscriptionPaymentDate: r.subscriptionPaymentDate ? r.subscriptionPaymentDate.toISOString() : null,
+          subscriptionPaymentMethod: r.subscriptionPaymentMethod,
+          subscriptionPaymentReference: r.subscriptionPaymentReference,
+          securityDepositOverride,
+          resolvedSecurityDeposit,
+          securityDepositStatus: projection.totalBalance >= resolvedSecurityDeposit ? "FUNDED" : "BELOW_REQUIREMENT",
         };
       }),
     );
@@ -348,6 +392,24 @@ export async function updateAdminResellerAction(
           bkashNumber: input.bkashNumber !== undefined ? input.bkashNumber : reseller.bkashNumber,
           nagadNumber: input.nagadNumber !== undefined ? input.nagadNumber : reseller.nagadNumber,
           bankAccountDetails: input.bankAccountDetails !== undefined ? input.bankAccountDetails : reseller.bankAccountDetails,
+          subscriptionPlan: input.subscriptionPlan !== undefined ? input.subscriptionPlan : reseller.subscriptionPlan,
+          subscriptionFee: input.subscriptionFee !== undefined ? input.subscriptionFee : reseller.subscriptionFee,
+          subscriptionPaymentStatus:
+            input.subscriptionPaymentStatus !== undefined ? input.subscriptionPaymentStatus : reseller.subscriptionPaymentStatus,
+          subscriptionPaymentDate:
+            input.subscriptionPaymentDate !== undefined
+              ? input.subscriptionPaymentDate
+                ? new Date(input.subscriptionPaymentDate)
+                : null
+              : reseller.subscriptionPaymentDate,
+          subscriptionPaymentMethod:
+            input.subscriptionPaymentMethod !== undefined ? input.subscriptionPaymentMethod : reseller.subscriptionPaymentMethod,
+          subscriptionPaymentReference:
+            input.subscriptionPaymentReference !== undefined
+              ? input.subscriptionPaymentReference
+              : reseller.subscriptionPaymentReference,
+          securityDepositOverride:
+            input.securityDepositOverride !== undefined ? input.securityDepositOverride : reseller.securityDepositOverride,
         },
       });
 
