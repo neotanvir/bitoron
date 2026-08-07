@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Trash2 } from "lucide-react";
+import { Heart } from "lucide-react";
 import ProductCard from "@/components/home/ProductCard";
 import EmptyState from "@/components/ui/EmptyState";
 import Button from "@/components/ui/Button";
@@ -37,15 +37,13 @@ export default function WishlistView() {
       <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {entries.map(({ product }) => (
           <li key={product.id} className="group relative">
-            <ProductCard product={product} showDetails className="h-full" />
-            <button
-              type="button"
-              onClick={() => remove(product.id)}
-              aria-label={`Remove ${product.name} from wishlist`}
-              className="pointer-events-auto absolute bottom-4 right-4 z-20 flex size-9 items-center justify-center rounded-full border border-gray-200 bg-white text-ink-500 shadow-sm transition hover:border-accent-500 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
+            <ProductCard
+              product={product}
+              showDetails
+              className="h-full"
+              onRemove={() => remove(product.id)}
+              removeLabel={`Remove ${product.name} from wishlist`}
+            />
           </li>
         ))}
       </ul>

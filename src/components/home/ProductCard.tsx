@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import ProductImage from "@/components/ui/ProductImage";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
 import ProductPriceBlock from "@/components/home/product-card/ProductPriceBlock";
@@ -19,6 +20,10 @@ interface ProductCardProps {
   priority?: boolean;
   /** Shows a loading state shimmer overlay on the card. */
   loading?: boolean;
+  /** Renders a remove-from-wishlist corner button on the image instead of the wishlist heart. */
+  onRemove?: () => void;
+  /** Accessible label for the remove button; defaults to a generic wishlist-removal phrase. */
+  removeLabel?: string;
 }
 
 /** Cards always link via the product's slug — never its id — for a stable, SEO-friendly URL. */
@@ -41,6 +46,8 @@ export default function ProductCard({
   showWishlist = false,
   priority = false,
   loading = false,
+  onRemove,
+  removeLabel,
 }: ProductCardProps) {
   const isList = layout === "list";
   const href = productDetailHref(product);
@@ -94,6 +101,17 @@ export default function ProductCard({
           <div className="pointer-events-auto relative z-10">
             <WishlistButton productName={product.name} product={product} />
           </div>
+        )}
+
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={removeLabel ?? `Remove ${product.name} from wishlist`}
+            className="pointer-events-auto absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-500 shadow-sm backdrop-blur transition-all hover:scale-110 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </button>
         )}
       </div>
 

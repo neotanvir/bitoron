@@ -3,6 +3,17 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "@/lib/prisma";
 
 export const auth = betterAuth({
+  baseURL: process.env.BETTER_AUTH_URL,
+  secret: process.env.BETTER_AUTH_SECRET,
+  // Static allowlist rather than deriving trust from proxy-supplied headers
+  // (e.g. x-forwarded-host) — Hostinger's proxy shouldn't dictate what's
+  // trusted. Covers both domain variants so a BETTER_AUTH_URL/env mismatch
+  // can't reproduce the "Invalid origin" failure again.
+  trustedOrigins: [
+    "https://bitoron.bd",
+    "https://www.bitoron.bd",
+    ...(process.env.NEXT_PUBLIC_APP_URL ? [process.env.NEXT_PUBLIC_APP_URL] : []),
+  ],
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
