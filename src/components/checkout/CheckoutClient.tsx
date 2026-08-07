@@ -16,7 +16,6 @@ import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { useCart } from "@/components/cart/CartProvider";
 import { formatTaka } from "@/lib/format";
-import { useAuth } from "@/components/auth/AuthProvider";
 import { submitStorefrontOrderAction, validateCouponAction } from "@/app/actions/storefront/checkoutActions";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
@@ -64,7 +63,6 @@ interface CheckoutClientProps {
 export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps) {
   const router = useRouter();
   const { items, totals, isEmpty, hydrated, clear } = useCart();
-  const { user } = useAuth();
   const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
   const informationSectionRef = useRef<HTMLDivElement>(null);
@@ -134,18 +132,13 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     try {
       const order = createOrder({ form, items, subtotal, totalProfit });
 
-      // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation
+      // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation.
+      // Only product IDs and quantities are sent — the server resolves who's
+      // buying (from the session) and the actual price/cost (from the database).
       const serverResult = await submitStorefrontOrderAction({
-        userId: user?.id ?? null,
-        resellerId: null,
         idempotencyKey: idempotencyKeyRef.current,
         items: items.map((item) => ({
           productId: item.product.id,
-          variantId: null,
-          productName: item.product.name,
-          sku: item.product.slug || item.product.id,
-          unitPrice: item.product.price,
-          unitCost: Math.max(0, item.product.price - (item.product.profit || 0)),
           quantity: item.quantity,
         })),
         shippingAddress: {

@@ -95,7 +95,8 @@ export class OrderService {
         minSellingPrice: true,
         basePrice: true,
         cost: true,
-        variants: { orderBy: { position: "asc" }, take: 1, select: { id: true } },
+        resellerPrice: true,
+        variants: { orderBy: { position: "asc" }, take: 1, select: { id: true, resellerPrice: true } },
       },
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -111,7 +112,16 @@ export class OrderService {
         }
       }
 
-      const baseCost = product ? Number(product.basePrice || product.cost || i.unitCost) : i.unitCost;
+      // Reseller-attributed orders cost against what the reseller pays
+      // (resellerPrice, falling back to the platform cost for products not
+      // yet configured with one); direct orders cost against the platform's
+      // own basePrice/cost, exactly as before.
+      const variant = product?.variants[0];
+      const baseCost = !product
+        ? i.unitCost
+        : resellerId
+          ? Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost)
+          : Number(product.basePrice || product.cost || i.unitCost);
       const unitProfit = Math.max(0, i.unitPrice - baseCost);
       const lineProfit = unitProfit * i.quantity;
       // The storefront cart doesn't track variants, so resolve the product's

@@ -183,7 +183,23 @@ All notable changes to this project are documented here. Format follows
   **/privacy** — each with its own `Metadata`. The admin area remains fully
   isolated (no footer/storefront chrome).
 
+- Reseller pricing architecture: `Product` gained `resellerPrice` (nullable —
+  what Bitoron charges a reseller, falling back to `cost` when unset),
+  `ProductVariant.resellerPrice` (same nullable-override pattern as
+  price/cost), and `isAvailableForCustomers`/`isAvailableForResellers`
+  booleans (both default `true`, so every existing product stays exactly as
+  purchasable as before). Admin product form gained matching fields:
+  "Reseller Purchase Price" and the two availability toggles.
+
 ### Changed
+- Reseller order creation and the reseller catalog now resolve a reseller's
+  cost as `resellerPrice ?? cost` (variant override first, then product),
+  instead of the platform's raw `cost` — so reseller profit reflects what
+  they actually pay Bitoron, not Bitoron's own internal cost. Server-side
+  only; client-submitted cost/MSP values were never trusted before this
+  change either. The customer storefront and reseller panel now also filter
+  out products with `isAvailableForCustomers`/`isAvailableForResellers` set
+  to `false`, respectively.
 - Storefront and admin now project the **same** catalog seed. Previously
   `src/data/products.ts` (storefront) and `src/lib/admin/mockData.ts` (admin
   repositories) held two independently hand-written product lists that had
@@ -244,6 +260,13 @@ All notable changes to this project are documented here. Format follows
   checkout — whether caught before the request or racing past that check —
   returns the order already created instead of creating a duplicate or
   double-deducting inventory.
+
+### Fixed
+- Admin-created orders (`createAdminOrderAction`) no longer hardcode
+  `unitCost` to `0` — cost is resolved from the catalog (`resellerPrice ??
+  cost` for reseller-attributed orders, `basePrice || cost` otherwise), so
+  profit/margin figures on admin-created orders are no longer inflated to
+  the full selling price.
 
 ## [0.1.0] — Homepage
 

@@ -368,6 +368,10 @@ model Product {
   cost           Decimal       @db.Decimal(12, 2)
   basePrice      Decimal       @default(0) @db.Decimal(12, 2)
   minSellingPrice Decimal      @default(0) @db.Decimal(12, 2)
+  /** What Bitoron charges a reseller for this product (the reseller's cost basis). Nullable — falls back to `cost` at read time for products created before this field existed. */
+  resellerPrice  Decimal?      @db.Decimal(12, 2)
+  isAvailableForCustomers Boolean @default(true)
+  isAvailableForResellers Boolean @default(true)
   ratingAverage  Float         @default(0)
   ratingCount    Int           @default(0)
   publishedAt    DateTime?
@@ -443,6 +447,8 @@ model ProductVariant {
   price          Decimal? @db.Decimal(12, 2)
   compareAtPrice Decimal? @db.Decimal(12, 2)
   cost           Decimal? @db.Decimal(12, 2)
+  /** Per-variant override of Product.resellerPrice — null means inherit, same pattern as price/cost. */
+  resellerPrice  Decimal? @db.Decimal(12, 2)
   position       Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

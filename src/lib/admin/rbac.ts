@@ -35,10 +35,12 @@ export function hasAtLeast(role: Role, minimum: Role): boolean {
 }
 
 /**
- * @deprecated Legacy role resolver. Use server-verified user.roles from session context instead.
+ * Resolves a user's admin role from server-verified roles only (Better Auth
+ * session + database `UserRole` assignments). No email/domain-based fallback:
+ * an account's admin standing must always come from an actual DB role grant.
  */
 export function resolveAdminRole(
-  user: { email?: string | null; role?: string; roles?: string[] } | null
+  user: { role?: string; roles?: string[] } | null
 ): AdminRole | null {
   if (!user) return null;
   if (Array.isArray(user.roles)) {
@@ -49,12 +51,6 @@ export function resolveAdminRole(
   if (user.role && isAdminRole(user.role as Role)) {
     return user.role as AdminRole;
   }
-  const email = user.email ? user.email.toLowerCase() : "";
-  const localPart = email.split("@")[0];
-
-  if (localPart === "superadmin" || localPart === "super") return "SUPER_ADMIN";
-  if (localPart === "manager") return "MANAGER";
-  if (localPart === "admin" || email.endsWith("@bitoron.bd")) return "ADMIN";
   return null;
 }
 

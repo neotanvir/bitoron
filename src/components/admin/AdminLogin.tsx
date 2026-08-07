@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Lock, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { resolveAdminRole } from "@/lib/admin/rbac";
 import { emailError } from "@/lib/auth";
 
 /**
@@ -30,11 +29,6 @@ export default function AdminLogin() {
     }
     if (!password) {
       setError("Password is required.");
-      return;
-    }
-    // Block non-admin accounts before creating a session.
-    if (!resolveAdminRole({ email })) {
-      setError("This account doesn't have admin access.");
       return;
     }
 

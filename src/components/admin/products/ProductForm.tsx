@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Layers, Package, Plus, Trash2 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import { TextField, TextareaField, SelectField } from "@/components/admin/form";
+import { TextField, TextareaField, SelectField, ToggleField } from "@/components/admin/form";
 import ProductImageUploader from "@/components/admin/products/ProductImageUploader";
 import { formatTaka } from "@/lib/format";
 import { PRODUCT_STATUS_OPTIONS, productFormToInput, slugify } from "@/lib/admin/products";
@@ -97,7 +97,8 @@ export default function ProductForm({
 
   const cost = Number(values.costPrice) || 0;
   const price = Number(values.sellingPrice) || 0;
-  const profit = price - cost;
+  const resellerCost = Number(values.resellerPrice) || cost;
+  const profit = price - resellerCost;
 
   // Attribute Handlers
   function addAttribute() {
@@ -430,6 +431,14 @@ export default function ProductForm({
           hint="Suggested retail price."
         />
         <TextField
+          label="Reseller Purchase Price (৳)"
+          type="number"
+          min={0}
+          value={values.resellerPrice}
+          onChange={(resellerPrice) => patch({ resellerPrice })}
+          hint="What a reseller pays. Leave blank to use Cost Price."
+        />
+        <TextField
           label="Compare-at Price (৳)"
           type="number"
           min={0}
@@ -442,7 +451,7 @@ export default function ProductForm({
           <p className="flex h-11 items-center rounded-lg bg-gray-50 px-3 text-sm font-semibold text-success-600">
             {formatTaka(profit)}
           </p>
-          <p className="text-xs text-ink-400">Selling price − cost price.</p>
+          <p className="text-xs text-ink-400">Selling price − reseller purchase price.</p>
         </div>
         <TextField
           label="Stock"
@@ -466,6 +475,22 @@ export default function ProductForm({
           value={values.reorderLevel}
           onChange={(reorderLevel) => patch({ reorderLevel })}
           hint="Low-stock alert threshold."
+        />
+      </section>
+
+      {/* Availability */}
+      <section className="grid gap-4 rounded-2xl border border-gray-100 bg-white p-5 sm:grid-cols-2">
+        <ToggleField
+          label="Available for Customers"
+          checked={values.isAvailableForCustomers}
+          onChange={(isAvailableForCustomers) => patch({ isAvailableForCustomers })}
+          hint="Shown and purchasable on the customer storefront."
+        />
+        <ToggleField
+          label="Available for Resellers"
+          checked={values.isAvailableForResellers}
+          onChange={(isAvailableForResellers) => patch({ isAvailableForResellers })}
+          hint="Shown and orderable from the reseller panel."
         />
       </section>
 

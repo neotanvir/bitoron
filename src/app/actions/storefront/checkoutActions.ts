@@ -10,6 +10,7 @@ import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { resolveCoupon } from "@/lib/checkout/couponServer";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { getMediaUrl } from "@/lib/media";
+import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -33,16 +34,16 @@ function isIdempotencyKeyConflict(error: unknown): boolean {
 }
 
 export interface StorefrontCheckoutInput {
-  userId?: string | null;
-  resellerId?: string | null;
   idempotencyKey?: string | null;
+  /**
+   * The client names only what it wants to buy. Identity is resolved from
+   * the authenticated session and price/cost are resolved from the database
+   * — never accepted from the client — so a tampered request can neither
+   * impersonate another user nor buy at an arbitrary price.
+   */
   items: Array<{
     productId: string;
     variantId?: string | null;
-    productName: string;
-    sku?: string | null;
-    unitPrice: number;
-    unitCost: number;
     quantity: number;
   }>;
   shippingAddress: {
@@ -72,14 +73,21 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       }
     }
 
+    if (!input.items || input.items.length === 0) {
+      return { success: false as const, error: "Your cart is empty." };
+    }
+
     // Resolve a real, persisted User.id for this checkout. Order.userId and
     // Address.userId are both FK-constrained to User.id, so every checkout path
     // (guest, logged-in customer, logged-in reseller) must end up with an actual
     // database user — never a temporary placeholder like `guest_<timestamp>`.
+    // Identity always comes from the verified session, never a client-supplied
+    // id — that would let one account place (or view) orders as another.
+    const identity = await tryGetAuthenticatedUser();
     let resolvedUserId: string;
 
-    if (input.userId) {
-      resolvedUserId = input.userId;
+    if (identity) {
+      resolvedUserId = identity.id;
     } else {
       // Guest checkout: find or create a system guest user to satisfy the FK.
       const guestUser = await prisma.user.findFirst({ where: { email: "guest@bitoron.bd" } });
@@ -93,6 +101,63 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       })).id;
     }
 
+    // Price and cost are always resolved from the database — the client only
+    // names product/variant IDs and quantities. This is what stops a
+    // tampered request from checking out at an arbitrary price.
+    const productIds = [...new Set(input.items.map((i) => i.productId))];
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, status: "ACTIVE", deletedAt: null, isAvailableForCustomers: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        price: true,
+        cost: true,
+        basePrice: true,
+        variants: {
+          orderBy: { position: "asc" },
+          select: { id: true, sku: true, price: true, cost: true },
+        },
+      },
+    });
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    const resolvedItems: PlaceOrderInput["items"] = [];
+    for (const item of input.items) {
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return { success: false as const, error: "Invalid item quantity." };
+      }
+
+      const product = productMap.get(item.productId);
+      if (!product) {
+        return {
+          success: false as const,
+          error: "One or more items in your cart are no longer available.",
+        };
+      }
+
+      const variant = item.variantId
+        ? product.variants.find((v) => v.id === item.variantId)
+        : undefined;
+      if (item.variantId && !variant) {
+        return {
+          success: false as const,
+          error: `The selected option for ${product.name} is no longer available.`,
+        };
+      }
+
+      resolvedItems.push({
+        productId: product.id,
+        variantId: variant?.id ?? null,
+        productName: product.name,
+        sku: variant?.sku ?? product.slug,
+        unitPrice: Number(variant?.price ?? product.price),
+        unitCost: Number(variant?.cost ?? product.basePrice ?? product.cost),
+        quantity,
+      });
+    }
+
     // Resolve the coupon against the real Coupon table *before* creating any
     // records. `couponCode` is a human-readable code (e.g. "WELCOME100"), not
     // the row id — Order.couponId is FK-constrained to Coupon.id, so the code
@@ -104,7 +169,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     let discountTotal = 0;
 
     if (input.couponCode) {
-      const subtotal = input.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+      const subtotal = resolvedItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
       const resolution = await resolveCoupon(input.couponCode, subtotal);
       if (!resolution.ok) {
         return { success: false as const, error: resolution.error };
@@ -139,17 +204,8 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     const orderInput: PlaceOrderInput = {
       userId: resolvedUserId,
-      resellerId: input.resellerId ?? undefined,
       idempotencyKey: input.idempotencyKey ?? undefined,
-      items: input.items.map((i) => ({
-        productId: i.productId,
-        variantId: i.variantId ?? null,
-        productName: i.productName,
-        sku: i.sku ?? null,
-        unitPrice: i.unitPrice,
-        unitCost: i.unitCost,
-        quantity: i.quantity,
-      })),
+      items: resolvedItems,
       shippingAddressId: shippingAddressId,
       couponId,
       discountTotal,
@@ -206,7 +262,15 @@ export async function validateCouponAction(code: string, subtotal: number) {
 
 export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null> {
   try {
+    // Requires a real session and is scoped to that user's own orders only —
+    // guests fall through to the sessionStorage copy the checkout page already
+    // saves locally (see OrderSuccess.tsx), so this never has to widen access
+    // to satisfy the guest flow.
+    const identity = await tryGetAuthenticatedUser();
+    if (!identity) return null;
+
     const dbOrder = await prisma.order.findFirst({
+      where: { userId: identity.id },
       orderBy: { createdAt: "desc" },
       include: {
         items: true,

@@ -64,6 +64,7 @@ export async function getResellerProductsAction(): Promise<{
       where: {
         status: "ACTIVE",
         deletedAt: null,
+        isAvailableForResellers: true,
       },
       include: {
         variants: {
@@ -74,12 +75,16 @@ export async function getResellerProductsAction(): Promise<{
     });
 
     const products = dbProducts.map((p) => {
+      // "cost" here is the reseller's purchase price (what they pay Bitoron),
+      // not the platform's own internal cost — resellerPrice, falling back to
+      // the shared cost field for products not yet configured with one.
+      const resolvedResellerPrice = Number(p.resellerPrice ?? p.cost);
       const variants = p.variants.map((v) => ({
         id: v.id,
         sku: v.sku,
         name: v.name,
         price: v.price ? Number(v.price) : null,
-        cost: v.cost ? Number(v.cost) : null,
+        cost: Number(v.resellerPrice ?? p.resellerPrice ?? p.cost),
         stockQuantity: v.inventory?.quantity ?? 0,
       }));
 
@@ -89,7 +94,7 @@ export async function getResellerProductsAction(): Promise<{
         id: p.id,
         name: p.name,
         slug: p.slug,
-        cost: Number(p.cost),
+        cost: resolvedResellerPrice,
         minSellingPrice: Number(p.minSellingPrice),
         price: Number(p.price),
         stockQuantity,
@@ -146,8 +151,46 @@ export async function createResellerOrderAction(
       return { success: false, error: "At least one product item is required." };
     }
 
-    // Validate pricing invariant for each item: cost <= minSellingPrice <= sellingPrice
+    // Cost and the MSP floor are always resolved from the database — a
+    // reseller freely chooses their markup (sellingPrice), but never the cost
+    // or floor that markup is checked against. Trusting client-submitted
+    // unitCost/minSellingPrice here would let a tampered request under-report
+    // cost to inflate resellerProfit (the commission figure shown on the
+    // reseller dashboard) or bypass the real MSP floor entirely.
+    const productIds = [...new Set(input.items.map((i) => i.productId))];
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, status: "ACTIVE", deletedAt: null, isAvailableForResellers: true },
+      select: {
+        id: true,
+        cost: true,
+        resellerPrice: true,
+        minSellingPrice: true,
+        variants: { select: { id: true, resellerPrice: true } },
+      },
+    });
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    const resolvedItems: ResellerOrderItemInput[] = [];
     for (const item of input.items) {
+      const product = productMap.get(item.productId);
+      if (!product) {
+        return {
+          success: false,
+          error: `Product '${item.productName || item.productId}' is no longer available for resellers.`,
+        };
+      }
+      const variant = item.variantId ? product.variants.find((v) => v.id === item.variantId) : undefined;
+      // resellerCost = variant override -> product override -> platform cost.
+      // Never trust the browser-submitted unitCost/minSellingPrice for this.
+      resolvedItems.push({
+        ...item,
+        unitCost: Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost),
+        minSellingPrice: Number(product.minSellingPrice),
+      });
+    }
+
+    // Validate pricing invariant for each item: cost <= minSellingPrice <= sellingPrice
+    for (const item of resolvedItems) {
       if (item.minSellingPrice < item.unitCost) {
         return {
           success: false,
@@ -191,7 +234,7 @@ export async function createResellerOrderAction(
 
       const preparedItems = [];
 
-      for (const item of input.items) {
+      for (const item of resolvedItems) {
         const itemSubtotal = item.sellingPrice * item.quantity;
         const itemProfit = (item.sellingPrice - item.unitCost) * item.quantity;
 

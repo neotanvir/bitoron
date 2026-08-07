@@ -82,11 +82,23 @@ export async function getAdminOrdersAction(filter?: {
   customerId?: string;
   status?: string;
 }): Promise<AdminOrder[]> {
-  await requireRole(["ADMIN", "SUPER_ADMIN", "RESELLER", "CUSTOMER"]);
+  const requester = await requireRole(["ADMIN", "SUPER_ADMIN", "RESELLER", "CUSTOMER"]);
+  const isAdmin = requester.roles.includes("ADMIN") || requester.roles.includes("SUPER_ADMIN");
 
   const where: Record<string, unknown> = {};
-  if (filter?.resellerId) where.resellerId = filter.resellerId;
-  if (filter?.customerId) where.userId = filter.customerId;
+  if (isAdmin) {
+    // Only admins may query by an arbitrary reseller/customer id.
+    if (filter?.resellerId) where.resellerId = filter.resellerId;
+    if (filter?.customerId) where.userId = filter.customerId;
+  } else if (requester.roles.includes("RESELLER")) {
+    // Non-admin callers are always scoped to their own data, regardless of
+    // what filter values they pass in — this is a server action, callable
+    // directly, not just from the admin UI these roles can't reach.
+    const reseller = await prisma.reseller.findUnique({ where: { userId: requester.id } });
+    where.resellerId = reseller?.id ?? "__none__";
+  } else {
+    where.userId = requester.id;
+  }
   if (filter?.status) where.status = filter.status;
 
   const dbOrders = await prisma.order.findMany({
@@ -214,16 +226,37 @@ export async function createAdminOrderAction(
       input.shippingAddress.city,
     );
 
+    // Resolve real unitCost from the catalog instead of hardcoding 0 (which
+    // made every admin-created order's profit/unitProfit report as the full
+    // selling price). Reseller-attributed orders cost against resellerPrice
+    // (what the reseller pays); direct orders cost against the platform's
+    // own basePrice/cost — same split orderService.placeOrder applies.
+    const costProductIds = [...new Set(input.items.map((i) => i.productId))];
+    const costProducts = await prisma.product.findMany({
+      where: { id: { in: costProductIds } },
+      select: { id: true, cost: true, basePrice: true, resellerPrice: true },
+    });
+    const costProductMap = new Map(costProducts.map((p) => [p.id, p]));
+    const isResellerOrder = Boolean(input.resellerId);
+
     const result = await orderService.placeOrder({
       userId: resolvedUserId,
       resellerId: input.resellerId ?? undefined,
-      items: input.items.map((i) => ({
-        productId: i.productId,
-        productName: i.productName,
-        unitPrice: i.unitPrice,
-        unitCost: 0,
-        quantity: i.quantity,
-      })),
+      items: input.items.map((i) => {
+        const product = costProductMap.get(i.productId);
+        const unitCost = !product
+          ? 0
+          : isResellerOrder
+            ? Number(product.resellerPrice ?? product.cost)
+            : Number(product.basePrice || product.cost);
+        return {
+          productId: i.productId,
+          productName: i.productName,
+          unitPrice: i.unitPrice,
+          unitCost,
+          quantity: i.quantity,
+        };
+      }),
       shippingAddressId: address.id,
       shippingTotal,
     });

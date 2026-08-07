@@ -70,6 +70,10 @@ export interface AdminProduct {
   cost: number;
   minSellingPrice?: number;
   price: number;
+  /** What Bitoron charges a reseller for this product. Nullable — falls back to `cost`. */
+  resellerPrice?: number | null;
+  isAvailableForCustomers?: boolean;
+  isAvailableForResellers?: boolean;
   compareAtPrice: number | null;
   /** On-hand units. */
   stock: number;
@@ -571,6 +575,9 @@ export interface ProductInput {
   cost: number;
   minSellingPrice?: number;
   price: number;
+  resellerPrice?: number | null;
+  isAvailableForCustomers?: boolean;
+  isAvailableForResellers?: boolean;
   compareAtPrice: number | null;
   stock: number;
   reservedStock?: number;

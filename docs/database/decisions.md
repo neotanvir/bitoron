@@ -61,13 +61,26 @@ options still have exactly one variant. This normalizes pricing and stock and
 avoids sparse per-product stock columns. `ProductImage` is a separate table to
 allow multiple ordered images.
 
-## 9. Reseller profit is derived from `price − cost` and snapshotted on orders
+## 9. Three pricing tiers; reseller profit is derived from `price − resellerPrice` and snapshotted on orders
 
-`Product.cost` is the platform/supplier cost; the reseller margin is
-`price − cost`. It is computed at checkout and **snapshotted** on `OrderItem`
-(`unitPrice`, `unitCost`, `resellerProfit`, `productName`, `sku`) so a placed
-order is immutable even if the catalog changes later. `Order` stores its money
-totals for the same reason.
+`Product` carries three independent price points: `cost` (Bitoron's own
+internal/supplier cost — unaffected by this section), `resellerPrice` (what
+Bitoron charges a reseller for the item — nullable, falls back to `cost` for
+products created before this field existed) and `price` (the customer selling
+price). `minSellingPrice` is the floor a reseller's own selling price must
+clear. `ProductVariant.resellerPrice` follows the same nullable-override
+pattern as `ProductVariant.price`/`cost`.
+
+A reseller's margin is `sellingPrice − resellerCost`, where `resellerCost =
+variant.resellerPrice ?? product.resellerPrice ?? product.cost`. It is
+resolved server-side at order-creation time — never trusted from the client —
+and **snapshotted** on `OrderItem` (`unitPrice`, `unitCost`, `resellerProfit`,
+`productName`, `sku`) so a placed order is immutable even if the catalog
+changes later. `Order` stores its money totals for the same reason.
+
+`Product.isAvailableForCustomers` / `isAvailableForResellers` (both default
+`true`) gate whether a product is shown/purchasable on the storefront vs. the
+reseller panel, independently of `status`.
 
 ## 10. Carts reference variants; orders snapshot them
 

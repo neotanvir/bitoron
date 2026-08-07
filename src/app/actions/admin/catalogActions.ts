@@ -20,6 +20,9 @@ export interface AdminProductListItem {
   minSellingPrice: number;
   basePrice: number;
   cost: number;
+  resellerPrice: number | null;
+  isAvailableForCustomers: boolean;
+  isAvailableForResellers: boolean;
   compareAtPrice: number | null;
   stockQuantity: number;
   status: ProductStatus;
@@ -55,6 +58,10 @@ export interface CreateAdminProductInput {
   minSellingPrice?: number;
   basePrice?: number;
   cost?: number;
+  /** What Bitoron charges a reseller for this product. Omitted → falls back to cost. */
+  resellerPrice?: number | null;
+  isAvailableForCustomers?: boolean;
+  isAvailableForResellers?: boolean;
   compareAtPrice?: number | null;
   stockQuantity?: number;
   status?: ProductStatus;
@@ -75,6 +82,9 @@ export interface UpdateAdminProductInput {
   minSellingPrice?: number;
   basePrice?: number;
   cost?: number;
+  resellerPrice?: number | null;
+  isAvailableForCustomers?: boolean;
+  isAvailableForResellers?: boolean;
   compareAtPrice?: number | null;
   stockQuantity?: number;
   status?: ProductStatus;
@@ -185,6 +195,9 @@ export async function getAdminProductsAction(params?: {
         minSellingPrice: Number(p.minSellingPrice),
         basePrice: Number(p.basePrice),
         cost: Number(p.cost),
+        resellerPrice: p.resellerPrice != null ? Number(p.resellerPrice) : null,
+        isAvailableForCustomers: p.isAvailableForCustomers,
+        isAvailableForResellers: p.isAvailableForResellers,
         compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
         stockQuantity,
         status: p.status,
@@ -288,6 +301,9 @@ export async function getAdminProductDetailAction(
       minSellingPrice: Number(p.minSellingPrice),
       basePrice: Number(p.basePrice),
       cost: Number(p.cost),
+      resellerPrice: p.resellerPrice != null ? Number(p.resellerPrice) : null,
+      isAvailableForCustomers: p.isAvailableForCustomers,
+      isAvailableForResellers: p.isAvailableForResellers,
       compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
       stockQuantity,
       status: p.status,
@@ -356,6 +372,9 @@ export async function createAdminProductAction(
           minSellingPrice: minSellingVal,
           basePrice: basePriceVal,
           cost: costVal,
+          resellerPrice: input.resellerPrice ?? null,
+          isAvailableForCustomers: input.isAvailableForCustomers ?? true,
+          isAvailableForResellers: input.isAvailableForResellers ?? true,
           compareAtPrice: input.compareAtPrice || null,
           status: input.status || "ACTIVE",
           publishedAt: new Date(),
@@ -495,6 +514,15 @@ export async function updateAdminProductAction(
           minSellingPrice: minSellingVal,
           basePrice: basePriceVal,
           cost: costVal,
+          resellerPrice: input.resellerPrice !== undefined ? input.resellerPrice : existing.resellerPrice,
+          isAvailableForCustomers:
+            input.isAvailableForCustomers !== undefined
+              ? input.isAvailableForCustomers
+              : existing.isAvailableForCustomers,
+          isAvailableForResellers:
+            input.isAvailableForResellers !== undefined
+              ? input.isAvailableForResellers
+              : existing.isAvailableForResellers,
           compareAtPrice: input.compareAtPrice !== undefined ? input.compareAtPrice : existing.compareAtPrice,
           status: input.status !== undefined ? input.status : existing.status,
           updatedBy: admin.id,

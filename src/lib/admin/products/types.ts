@@ -76,6 +76,10 @@ export interface ProductFormValues {
   costPrice: string;
   minSellingPrice: string;
   sellingPrice: string;
+  /** What Bitoron charges a reseller for this product. Empty string → falls back to costPrice at read time. */
+  resellerPrice: string;
+  isAvailableForCustomers: boolean;
+  isAvailableForResellers: boolean;
   compareAtPrice: string;
   status: ProductStatus;
   stock: string;
@@ -105,6 +109,9 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   costPrice: "",
   minSellingPrice: "",
   sellingPrice: "",
+  resellerPrice: "",
+  isAvailableForCustomers: true,
+  isAvailableForResellers: true,
   compareAtPrice: "",
   status: "DRAFT",
   stock: "",

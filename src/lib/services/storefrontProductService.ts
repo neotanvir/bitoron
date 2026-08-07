@@ -76,6 +76,7 @@ interface PrismaProductWithRelations {
   price: number | object;
   compareAtPrice?: number | object | null;
   cost: number | object;
+  resellerPrice?: number | object | null;
   ratingAverage?: number | null;
   ratingCount?: number | null;
   category?: { slug: string; name: string } | null;
@@ -98,8 +99,11 @@ export class StorefrontProductService {
     const discountPercent =
       compareAtPrice > price ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100) : 0;
 
-    const cost = Number(p.cost || 0);
-    const profit = Math.max(0, price - cost);
+    // Shown as "reseller profit potential" on product cards — must reflect
+    // what a reseller actually pays (resellerPrice), not the platform's own
+    // internal cost, once a product has been configured with a distinct one.
+    const resellerCost = Number(p.resellerPrice ?? p.cost ?? 0);
+    const profit = Math.max(0, price - resellerCost);
 
     // Calculate total stock across all variants
     let stock = 0;
@@ -156,7 +160,7 @@ export class StorefrontProductService {
     }
 
     const records = await prisma.product.findMany({
-      where: { deletedAt: null, status: "ACTIVE" },
+      where: { deletedAt: null, status: "ACTIVE", isAvailableForCustomers: true },
       include: {
         category: true,
         brand: true,
@@ -187,6 +191,7 @@ export class StorefrontProductService {
         OR: [{ slug }, { id: slug }],
         deletedAt: null,
         status: "ACTIVE",
+        isAvailableForCustomers: true,
       },
       include: {
         category: true,
