@@ -152,6 +152,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
         },
         couponCode: form.coupon?.code ?? null,
         paymentMethod: form.paymentMethodId === "sslcommerz" ? "SSLCOMMERZ" : "COD",
+        resellerCode: resellerCode.trim() || null,
       });
 
       if (!serverResult.success) {

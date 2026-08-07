@@ -180,3 +180,36 @@ elsewhere in this codebase, throws a "Decimal objects are not supported"
 RSC error the moment a `Decimal` field is added to a model whose records get
 spread that way. `getCurrentResellerProfileAction`, `getResellerDashboardDataAction`,
 and `updateResellerProfileAction` were fixed for this when the fields were added.
+
+## 20. Storefront reseller-code attribution reuses `Order.resellerId`; it does
+not reuse `orderService.placeOrder`'s existing `resellerId` side effects
+
+`Order.resellerId` and the reseller lookup fields (`Reseller.referralCode` /
+`.referralNumber` / `.storeSlug`) already existed and needed no schema
+change. The only gap was that `submitStorefrontOrderAction` never resolved
+or stored a reseller code typed at checkout. The fix resolves the code via
+the existing `lookupResellerByCodeAction` (ACTIVE resellers only) and writes
+`Order.resellerId` — but as a follow-up `prisma.order.update()` after
+`orderService.placeOrder` returns, rather than by passing `resellerId` into
+that call.
+
+The reason: `orderService.placeOrder`'s `resellerId` parameter (added for
+`createAdminOrderAction`) conflates two unrelated things behind one `if
+(resellerId)` check — (a) pricing the order's profit against
+`resellerPrice` instead of platform cost, which storefront attribution
+wants, and (b) calling `WalletService.processOrderPlacement(userId, ...)`
+to hold a security deposit, which storefront attribution does not want,
+because `userId` there is the *order's buyer* (the customer), not the
+referring reseller. Customers never have a wallet, so that call would throw
+"Insufficient available balance (BDT 0)" and hard-fail every attributed
+checkout. (This same mismatch already exists latently in
+`createAdminOrderAction` whenever an admin both selects a reseller and a
+customer buyer with no/low wallet balance — noted here but intentionally
+left unfixed, out of scope for the attribution task that surfaced it.)
+
+Storefront attribution therefore only takes the part it needs: it recomputes
+`resellerProfit` itself (`unitPrice − (variant.resellerPrice ?? product.resellerPrice
+?? product.cost)`, the same formula `orderService.placeOrder` uses) and
+writes `resellerId` + `resellerProfit` directly, leaving `securityDeposit`
+at `0`. `orderService.placeOrder`, the reseller dashboard's own
+`createResellerOrderAction`, and admin manual orders are all unchanged.

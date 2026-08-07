@@ -315,6 +315,23 @@ All notable changes to this project are documented here. Format follows
   settlement engine, `securityDepositPerOrder`, or payment/courier
   integrations — the deposit requirement is a read-only comparison against
   the existing wallet balance projection.
+- Storefront checkout attributes orders to a reseller. The existing
+  "Reseller Code (optional)" field at `/checkout` — previously collected but
+  never sent — is now resolved server-side to a real `Reseller.id` via the
+  existing `lookupResellerByCodeAction` (ACTIVE resellers only; an unknown or
+  inactive code just doesn't attribute, it never blocks checkout). No schema
+  change: `Order.resellerId` already existed. Deliberately does **not** route
+  through `orderService.placeOrder`'s existing `resellerId` parameter, since
+  that branch also holds a wallet security deposit against the order's
+  buyer — correct for admin-attributed orders where the reseller places the
+  order themself, wrong here where the buyer is an unrelated customer and
+  the reseller is only earning a referral commission. Instead,
+  `submitStorefrontOrderAction` sets `Order.resellerId` and recomputes
+  `Order.resellerProfit` (using `resellerPrice ?? cost` as the basis, same
+  formula `orderService.placeOrder` already uses) in a follow-up update once
+  the order exists, leaving `Order.securityDeposit` at 0. The reseller
+  dashboard's own order-creation flow (`createResellerOrderAction`) and
+  admin manual orders are untouched.
 
 ## [0.1.0] — Homepage
 

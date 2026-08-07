@@ -11,6 +11,7 @@ import { resolveCoupon } from "@/lib/checkout/couponServer";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { getMediaUrl } from "@/lib/media";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { lookupResellerByCodeAction } from "@/app/actions/reseller/profileActions";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -57,6 +58,14 @@ export interface StorefrontCheckoutInput {
   };
   couponCode?: string | null;
   paymentMethod: PaymentMethod;
+  /**
+   * Reseller's referralCode/referralNumber/storeSlug, typed by the customer
+   * at checkout. Resolved to a real Reseller.id server-side via
+   * lookupResellerByCodeAction (ACTIVE resellers only) — never trusted as an
+   * id directly. An unknown or inactive code just doesn't attribute; it
+   * never blocks checkout, since the field is optional.
+   */
+  resellerCode?: string | null;
 }
 
 import { revalidatePath } from "next/cache";
@@ -114,9 +123,10 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         price: true,
         cost: true,
         basePrice: true,
+        resellerPrice: true,
         variants: {
           orderBy: { position: "asc" },
-          select: { id: true, sku: true, price: true, cost: true },
+          select: { id: true, sku: true, price: true, cost: true, resellerPrice: true },
         },
       },
     });
@@ -156,6 +166,19 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         unitCost: Number(variant?.cost ?? product.basePrice ?? product.cost),
         quantity,
       });
+    }
+
+    // Resolve the reseller code to a real Reseller.id server-side, reusing
+    // the existing ACTIVE-only lookup — never trust a client-supplied id.
+    // Deliberately NOT passed into orderService.placeOrder's resellerId
+    // parameter: that branch also holds a wallet security deposit against
+    // the buyer, which is wrong here (the buyer is the customer, not the
+    // reseller, and referral attribution shouldn't require deposit funds).
+    // Attribution is applied as a separate update once the order exists.
+    let resolvedResellerId: string | null = null;
+    if (input.resellerCode && input.resellerCode.trim()) {
+      const lookup = await lookupResellerByCodeAction(input.resellerCode);
+      resolvedResellerId = lookup.reseller?.id ?? null;
     }
 
     // Resolve the coupon against the real Coupon table *before* creating any
@@ -213,6 +236,31 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     };
 
     const result = await orderService.placeOrder(orderInput);
+
+    // Attribute the order to the referring reseller after the fact, instead
+    // of through placeOrder's own resellerId branch (see note above). The
+    // profit basis is recalculated the same way that branch would: against
+    // what the reseller pays (resellerPrice, falling back to platform cost),
+    // not the platform's own cost — so reseller performance reports reflect
+    // the reseller's actual margin on this order.
+    if (resolvedResellerId) {
+      const resellerProfit = resolvedItems.reduce((sum, item) => {
+        const product = productMap.get(item.productId);
+        if (!product) return sum;
+        const variant = item.variantId
+          ? product.variants.find((v) => v.id === item.variantId)
+          : product.variants[0];
+        const resellerCost = Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost);
+        return sum + Math.max(0, item.unitPrice - resellerCost) * item.quantity;
+      }, 0);
+
+      await prisma.order.update({
+        where: { id: result.order.id },
+        data: { resellerId: resolvedResellerId, resellerProfit },
+      });
+      result.order.resellerId = resolvedResellerId;
+      result.order.resellerProfit = resellerProfit;
+    }
 
     await eventBus.publish(
       "ORDER_PLACED",
