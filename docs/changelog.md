@@ -332,6 +332,39 @@ All notable changes to this project are documented here. Format follows
   the order exists, leaving `Order.securityDeposit` at 0. The reseller
   dashboard's own order-creation flow (`createResellerOrderAction`) and
   admin manual orders are untouched.
+- Admin financial reporting (`/admin/reports`, new "Reports" nav item): Sales
+  Report (total sales, order count, customer vs. reseller split), Daily
+  Report (day-by-day revenue/product cost/gross profit/delivery cost/
+  discounts/net profit), and Business Report (total revenue, direct customer
+  sales, reseller-attributed sales, reseller purchase value, reseller profit,
+  platform profit, subscription income, deposits collected, withdrawals
+  paid) — all date-range filtered (reusing the existing `DateRangePicker`)
+  with an order-source filter (All/Customer/Reseller) on Sales and Daily.
+  Every figure is computed server-side from `Order`/`OrderItem`'s own
+  immutable snapshot fields, never the live product catalog, so a report for
+  a past period stays accurate even after prices change.
+- `Order` gained `platformCost`: Bitoron's own true cost basis
+  (`variant.cost ?? product.cost`), snapshotted at order-creation time
+  alongside the existing `resellerProfit`. This was required for "platform
+  profit" to be reportable at all — `OrderItem.unitCost`/`unitProfit` hold
+  the *reseller's* cost basis for attributed orders (not the platform's), so
+  there was previously no stored value to compute the platform's own margin
+  from on those orders. Snapshotted at all three order-creation call sites
+  (`orderService.placeOrder`, covering storefront and admin orders;
+  `createResellerOrderAction` for reseller-panel orders) independently of
+  the `resellerId` branch, so it reflects the platform's true cost
+  regardless of who bought. Pre-migration orders read `platformCost: 0`, the
+  standard limitation of an additive, zero-backfill column.
+
+### Fixed
+- `computeRange()`'s default reference date (`src/lib/admin/dateRanges.ts`)
+  was hardcoded to a fixed demo date (`2026-07-31`) rather than the actual
+  current date. Every caller that didn't pass `now` explicitly — including
+  the live `/admin` dashboard's "Today"/"Last 7 Days" presets via
+  `DashboardMetrics.tsx` — was silently scoped to that fixed date instead of
+  today, understating recent activity by however many days had passed since
+  that date. Now defaults to `new Date()`; `DEMO_NOW` is kept exported for
+  any test/fixture that wants a stable reference date.
 
 ## [0.1.0] — Homepage
 

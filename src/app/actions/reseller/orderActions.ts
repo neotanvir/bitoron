@@ -165,12 +165,12 @@ export async function createResellerOrderAction(
         cost: true,
         resellerPrice: true,
         minSellingPrice: true,
-        variants: { select: { id: true, resellerPrice: true } },
+        variants: { select: { id: true, resellerPrice: true, cost: true } },
       },
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
-    const resolvedItems: ResellerOrderItemInput[] = [];
+    const resolvedItems: Array<ResellerOrderItemInput & { platformCost: number }> = [];
     for (const item of input.items) {
       const product = productMap.get(item.productId);
       if (!product) {
@@ -186,6 +186,9 @@ export async function createResellerOrderAction(
         ...item,
         unitCost: Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost),
         minSellingPrice: Number(product.minSellingPrice),
+        // Bitoron's own true cost, separate from the reseller's cost above —
+        // needed so reports can compute platform profit on reseller orders.
+        platformCost: Number(variant?.cost ?? product.cost),
       });
     }
 
@@ -231,6 +234,7 @@ export async function createResellerOrderAction(
       // Compute financial totals
       let subtotal = 0;
       let resellerProfit = 0;
+      let platformCost = 0;
 
       const preparedItems = [];
 
@@ -240,6 +244,7 @@ export async function createResellerOrderAction(
 
         subtotal += itemSubtotal;
         resellerProfit += itemProfit;
+        platformCost += item.platformCost * item.quantity;
 
         preparedItems.push({
           productId: item.productId,
@@ -300,6 +305,7 @@ export async function createResellerOrderAction(
           taxTotal: 0,
           grandTotal,
           resellerProfit,
+          platformCost,
           shippingAddressId: address.id,
           createdBy: user.id,
         },

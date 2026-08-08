@@ -35,7 +35,7 @@ export const DATE_RANGE_PRESETS: { value: DateRangePreset; label: string }[] = [
   { value: "custom", label: "Custom Range" },
 ];
 
-/** Fixed reference date so demo presets line up with the seeded order dates. */
+/** Retained for tests/fixtures that want a stable reference date — no longer the default `now` for computeRange (see below), since that made "Today" silently anchor to a fixed past date in production. */
 export const DEMO_NOW = new Date("2026-07-31T12:00:00Z");
 
 function startOfDay(date: Date): Date {
@@ -73,7 +73,7 @@ export function formatRangeLabel(start: Date, end: Date): string {
 export function computeRange(
   preset: DateRangePreset,
   custom?: { start: string; end: string },
-  now: Date = DEMO_NOW,
+  now: Date = new Date(),
 ): DateRange {
   const label = DATE_RANGE_PRESETS.find((p) => p.value === preset)?.label ?? "Custom Range";
 

@@ -31,6 +31,7 @@ export interface CreateOrderInput {
   securityDeposit?: number;
   deliveryCost?: number;
   resellerProfit?: number;
+  platformCost?: number;
   couponId?: string | null;
 }
 
@@ -97,6 +98,7 @@ export class PrismaOrderRepository implements OrderRepository {
       securityDeposit = 0,
       deliveryCost = 0,
       resellerProfit = 0,
+      platformCost = 0,
       couponId,
     } = input;
 
@@ -148,6 +150,7 @@ export class PrismaOrderRepository implements OrderRepository {
           securityDeposit,
           deliveryCost,
           resellerProfit,
+          platformCost,
           couponId: couponId ?? null,
           status: "PENDING",
           financialStatus: "HELD",
@@ -238,6 +241,7 @@ export class PrismaOrderRepository implements OrderRepository {
       securityDeposit: input.securityDeposit,
       deliveryCost: input.deliveryCost,
       resellerProfit: input.resellerProfit,
+      platformCost: input.platformCost,
       couponId: input.couponId,
       items: [],
     });
@@ -287,6 +291,7 @@ export class PrismaOrderRepository implements OrderRepository {
       deliveryCost: Number(r.deliveryCost || 0),
       depositRefund: Number(r.depositRefund || 0),
       resellerProfit: Number(r.resellerProfit || 0),
+      platformCost: Number(r.platformCost || 0),
       handedToCourierAt: r.handedToCourierAt ? new Date(r.handedToCourierAt as string | number | Date) : null,
       courierReturnFee: Number(r.courierReturnFee || 0),
       settledAt: r.settledAt ? new Date(r.settledAt as string | number | Date) : null,

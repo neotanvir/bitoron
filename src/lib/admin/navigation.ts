@@ -1,5 +1,6 @@
 import {
   Banknote,
+  BarChart3,
   FolderTree,
   Image,
   LayoutDashboard,
@@ -25,6 +26,7 @@ export const adminNavItems: AdminNavItem[] = [
   { label: "Media", href: "/admin/media", icon: Image },
   { label: "Homepage", href: "/admin/homepage", icon: MonitorPlay },
   { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
+  { label: "Reports", href: "/admin/reports", icon: BarChart3 },
   { label: "Courier", href: "/admin/courier", icon: Truck },
   { label: "Users", href: "/admin/customers", icon: Users },
   { label: "Resellers", href: "/admin/resellers", icon: Store },

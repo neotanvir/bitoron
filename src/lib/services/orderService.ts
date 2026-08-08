@@ -96,7 +96,7 @@ export class OrderService {
         basePrice: true,
         cost: true,
         resellerPrice: true,
-        variants: { orderBy: { position: "asc" }, take: 1, select: { id: true, resellerPrice: true } },
+        variants: { orderBy: { position: "asc" }, take: 1, select: { id: true, resellerPrice: true, cost: true } },
       },
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -124,6 +124,12 @@ export class OrderService {
           : Number(product.basePrice || product.cost || i.unitCost);
       const unitProfit = Math.max(0, i.unitPrice - baseCost);
       const lineProfit = unitProfit * i.quantity;
+      // Bitoron's own true cost, independent of who's buying — unlike
+      // baseCost above (which is the reseller's cost for attributed orders),
+      // this is always the platform's own cost basis. Snapshotted separately
+      // so reports can compute platform profit for attributed orders too,
+      // where baseCost/unitCost holds the reseller's cost instead.
+      const platformUnitCost = !product ? i.unitCost : Number(variant?.cost ?? product.cost ?? i.unitCost);
       // The storefront cart doesn't track variants, so resolve the product's
       // primary variant here — the same one used for stock/SKU elsewhere
       // (see storefrontProductService.ts) — so checkout can enforce the same
@@ -135,11 +141,13 @@ export class OrderService {
         unitCost: baseCost,
         unitProfit,
         lineProfit,
+        platformLineCost: platformUnitCost * i.quantity,
       };
     });
 
     const subtotal = itemsWithProfit.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const resellerProfit = itemsWithProfit.reduce((sum, item) => sum + item.lineProfit, 0);
+    const platformCost = itemsWithProfit.reduce((sum, item) => sum + item.platformLineCost, 0);
 
     const grandTotal = subtotal + shippingTotal - discountTotal;
     const now = new Date();
@@ -158,6 +166,7 @@ export class OrderService {
       grandTotal,
       securityDeposit,
       resellerProfit,
+      platformCost,
       couponId: couponId ?? null,
       items: itemsWithProfit.map((i) => ({
         productId: i.productId,

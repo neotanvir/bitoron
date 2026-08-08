@@ -582,6 +582,8 @@ model Order {
   deliveryCost      Decimal              @default(0) @db.Decimal(12, 2)
   depositRefund     Decimal              @default(0) @db.Decimal(12, 2)
   resellerProfit    Decimal              @default(0) @db.Decimal(12, 2)
+  /** Bitoron's own true cost basis (variant.cost ?? product.cost), snapshotted at order-creation time regardless of reseller attribution — the reporting counterpart to resellerProfit, since unitCost/unitProfit on OrderItem store the reseller-price basis for attributed orders, not the platform's own cost. */
+  platformCost      Decimal              @default(0) @db.Decimal(12, 2)
   handedToCourierAt DateTime?
   courierReturnFee  Decimal              @default(0) @db.Decimal(12, 2)
   settledAt         DateTime?

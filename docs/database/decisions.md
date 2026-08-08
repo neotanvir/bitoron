@@ -213,3 +213,75 @@ Storefront attribution therefore only takes the part it needs: it recomputes
 writes `resellerId` + `resellerProfit` directly, leaving `securityDeposit`
 at `0`. `orderService.placeOrder`, the reseller dashboard's own
 `createResellerOrderAction`, and admin manual orders are all unchanged.
+
+## 21. `Order.platformCost` snapshots the platform's own cost, separately
+from `OrderItem.unitCost` (which holds the reseller's cost for attributed orders)
+
+Financial reports need "platform profit" as its own line, distinct from
+"reseller profit." That turned out to be unbuildable from existing columns:
+`OrderItem.unitCost`/`unitProfit` (and `Order.resellerProfit`) are computed
+against *whichever* cost basis was relevant to the order — the platform's
+own `cost` for a direct order, but the reseller's `resellerPrice` for an
+attributed one (§9) — so for an attributed order there was no stored value
+representing what the platform itself paid. `Order.platformCost` (`Decimal(12,2)`,
+default `0`) closes that gap: `variant.cost ?? product.cost`, summed across
+items and snapshotted at order-creation time, computed the same way
+regardless of `resellerId` — unlike `unitCost`, it never switches basis.
+Platform profit is then `(subtotal − platformCost) − resellerProfit`.
+
+One subtlety this surfaced: `Order.resellerProfit` is populated for *every*
+order, not just attributed ones — for a direct order it holds
+`unitPrice − platformCost` (the platform's full margin, computed via
+`orderService.placeOrder`'s non-`resellerId` branch), not a reseller's cut,
+since there's no reseller on that order. Reports that want "what resellers
+actually earned" must scope the `resellerProfit` sum to `resellerId: { not:
+null }` — summing it across *all* orders silently inflates reseller profit
+(and correspondingly deflates platform profit) by every direct order's own
+margin. `src/app/actions/admin/reportActions.ts`'s Business Report does this
+scoping; it's the reason `resellerPurchaseValue` there is derived as
+`resellerAttributedSales − resellerAttributedProfit` rather than from
+`OrderItem.unitCost` directly — cheaper (no `OrderItem` join, just the two
+`Order`-level fields already being summed) and immune to the same trap.
+
+Snapshotted at the same three order-creation sites as `resellerProfit`:
+`orderService.placeOrder` (storefront + admin orders) and
+`createResellerOrderAction` (reseller-panel orders). Additive/zero-backfill
+— pre-migration orders read `platformCost: 0`, so platform-profit figures
+for historical date ranges undercount the platform-cost side until new
+orders accumulate; this is flagged, not worked around, since backfilling it
+accurately from current catalog prices would misrepresent what the order
+actually cost at the time.
+
+## 22. Reports read only Order/OrderItem's own immutable fields, aggregated
+server-side per request — never the live catalog, never client-side fetch-all
+
+Each of the three admin reports (`getSalesReportAction`, `getDailyReportAction`,
+`getBusinessReportAction`) issues its own `prisma.order.aggregate`/`groupBy`-style
+query scoped to `createdAt` between the requested range, rather than
+following the existing `/admin` dashboard's pattern of fetching every order
+and filtering client-side (`DashboardMetrics.tsx` via `getAdminOrdersAction()`,
+unpaginated) — that pattern is fine at today's data volume but doesn't scale
+as the reporting surface grows. The Daily Report still buckets by day in
+JS rather than a raw-SQL date-trunc, to avoid a Postgres-specific query and
+keep the whole read path in typed Prisma calls; each row is built from a
+narrow `select` (five scalar fields), not full order/relation includes.
+
+Day-bucketing uses the order's `createdAt` UTC date (`toISOString().slice(0,10)`),
+while the `DateRangePicker`'s "Today"/"Yesterday" presets compute boundaries
+in whatever timezone `new Date()` resolves to in the browser rendering them.
+When that's not UTC, an order placed near local midnight can be *bucketed*
+under the adjacent UTC calendar day in the Daily Report table, even though
+it's correctly *included* in the selected range (the range boundaries
+themselves are unaffected — only the row label a given order lands under
+can shift by one day). Flagged as a known limitation rather than fixed here,
+since resolving it means picking one canonical reporting timezone (likely
+BDT/UTC+6, the business's own timezone) and applying it consistently on
+both sides — a decision for whoever owns that call, not implied by anything
+asked of this task.
+
+`computeRange()`'s default `now` parameter was hardcoded to a fixed demo
+date (`DEMO_NOW`, 2026-07-31) rather than `new Date()` — every caller that
+didn't pass `now` explicitly, including the *live* `/admin` dashboard's
+date-range presets, was silently scoped to that fixed date. Fixed to default
+to `new Date()`; `DEMO_NOW` stays exported for tests/fixtures that want a
+stable reference date.

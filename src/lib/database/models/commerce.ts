@@ -71,6 +71,8 @@ export interface Order extends Timestamps {
   deliveryCost: Money;
   depositRefund: Money;
   resellerProfit?: Money;
+  /** Bitoron's own true cost basis, snapshotted at order-creation time — see schema comment on `platformCost`. */
+  platformCost?: Money;
   handedToCourierAt?: Date | null;
   courierReturnFee?: Money;
   settledAt: Date | null;
