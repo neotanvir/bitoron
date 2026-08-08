@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Modal from "@/components/admin/Modal";
 import Button from "@/components/ui/Button";
+import Badge from "@/components/admin/Badge";
 import { TextField, SelectField, TextareaField } from "@/components/admin/form";
-import { COURIER_COMPANIES } from "@/lib/admin";
+import { COURIER_COMPANIES, ORDER_STATUS_LABELS } from "@/lib/admin";
 import { updateAdminOrderDetailsAction } from "@/app/actions/admin/orderActions";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { AdminOrder } from "@/lib/admin/store";
@@ -13,17 +14,11 @@ import type { OrderStatus } from "@prisma/client";
 // Sourced from the real Prisma OrderStatus enum, not the hand-written
 // AdminOrderStatus mock type — that type includes "CONFIRMED"/"PACKED",
 // which don't exist in the database and make prisma.order.update() throw.
-const ORDER_STATUS_OPTIONS: { value: OrderStatus; label: string }[] = [
-  { value: "PENDING", label: "Pending" },
-  { value: "HOLD_APPLIED", label: "Hold Applied" },
-  { value: "PROCESSING", label: "Processing" },
-  { value: "SHIPPED", label: "Shipped" },
-  { value: "DELIVERED", label: "Delivered" },
-  { value: "CANCELLED", label: "Cancelled" },
-  { value: "RETURNED", label: "Returned" },
-  { value: "REFUNDED", label: "Refunded" },
-  { value: "CLOSED", label: "Closed" },
-];
+// Labels match ORDER_STATUS_LABELS (shared with the orders table, detail
+// view, and timeline) so a status reads the same way everywhere.
+const ORDER_STATUS_OPTIONS: { value: OrderStatus; label: string }[] = (
+  Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]
+).map((value) => ({ value, label: ORDER_STATUS_LABELS[value] }));
 
 interface OrderEditModalProps {
   order: AdminOrder;
@@ -102,6 +97,40 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
             {error}
           </p>
         )}
+
+        {/* Read-only order information — customer, and reseller attribution
+            with deposit status when this order came through a reseller.
+            Items/pricing/customer are permanent, shown here for context only. */}
+        <dl className="grid gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-ink-400">Customer</dt>
+            <dd className="text-ink-800">{order.customerName || "—"}</dd>
+            <dd className="text-xs text-ink-400">{order.phone || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-ink-400">Submitted by</dt>
+            {order.resellerName ? (
+              <>
+                <dd className="text-ink-800">{order.resellerName}</dd>
+                <dd className="text-xs text-ink-400">Code: {order.resellerCode ?? "—"}</dd>
+              </>
+            ) : (
+              <dd className="text-ink-400">Direct customer order</dd>
+            )}
+          </div>
+          {order.resellerId && (
+            <div>
+              <dt className="text-xs font-medium uppercase tracking-wide text-ink-400">Security deposit</dt>
+              <dd>
+                {order.depositStatus === "VERIFIED" ? (
+                  <Badge tone="green">Verified</Badge>
+                ) : (
+                  <Badge tone="amber">Pending</Badge>
+                )}
+              </dd>
+            </div>
+          )}
+        </dl>
 
         <SelectField
           label="Order status"

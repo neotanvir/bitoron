@@ -7,7 +7,7 @@ import Button from "@/components/ui/Button";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { COURIER_COMPANIES, orderTimeline } from "@/lib/admin";
+import { COURIER_COMPANIES, orderTimeline, humanizeOrderStatus } from "@/lib/admin";
 import { getMediaUrl } from "@/lib/media";
 import {
   orderGrandTotal,
@@ -123,7 +123,7 @@ export default function OrderDetailModal({ order, onClose, onEdit }: OrderDetail
       <div className="flex flex-col gap-6">
         {/* Status row */}
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={statusTone(order.status)}>{humanizeStatus(order.status)}</Badge>
+          <Badge tone={statusTone(order.status)}>{humanizeOrderStatus(order.status)}</Badge>
           <Badge tone={statusTone(order.paymentStatus)}>
             {humanizeStatus(order.paymentStatus)}
           </Badge>
@@ -141,6 +141,15 @@ export default function OrderDetailModal({ order, onClose, onEdit }: OrderDetail
           <Field label="Source">{humanizeStatus(order.source)}</Field>
           <Field label="Reseller">{order.resellerName || "—"}</Field>
           <Field label="Reseller code">{order.resellerCode || "—"}</Field>
+          {order.resellerId && (
+            <Field label="Security deposit">
+              {order.depositStatus === "VERIFIED" ? (
+                <Badge tone="green">Verified</Badge>
+              ) : (
+                <Badge tone="amber">Pending</Badge>
+              )}
+            </Field>
+          )}
           <Field label="Shipping address">{order.address || "—"}</Field>
           <Field label="Billing address">
             {order.billingAddress || order.address || "—"}

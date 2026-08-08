@@ -10,9 +10,11 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { formatDate } from "@/lib/admin/format";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
+import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
+function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">): AdminOrder {
   const addressStr = o.shippingAddress
     ? [
         o.shippingAddress.line1,
@@ -63,6 +65,7 @@ function mapPrismaOrderToAdminOrder(o: any): AdminOrder {
     resellerId: o.resellerId || null,
     resellerName: o.reseller?.user?.name || o.reseller?.storeName || null,
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
+    depositStatus: o.resellerId ? (depositStatusByResellerId?.get(o.resellerId) ?? "PENDING") : null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
   };
@@ -107,7 +110,30 @@ export async function getAdminOrdersAction(filter?: {
     orderBy: { createdAt: "desc" },
   });
 
-  return dbOrders.map(mapPrismaOrderToAdminOrder);
+  // Resolve each distinct attributing reseller's deposit-funded status once
+  // (not per order) — read-only wallet projection, same resolver the
+  // checkout success page uses, never touches the ledger.
+  const resellerIds = [...new Set(dbOrders.map((o) => o.resellerId).filter((id): id is string => Boolean(id)))];
+  const depositStatusByResellerId = new Map<string, "PENDING" | "VERIFIED">();
+  if (resellerIds.length > 0) {
+    const resellers = await prisma.reseller.findMany({
+      where: { id: { in: resellerIds } },
+      select: { id: true, userId: true, securityDepositOverride: true },
+    });
+    await Promise.all(
+      resellers.map(async (r) => {
+        const [required, projection] = await Promise.all([
+          resolveResellerSecurityDeposit(
+            r.securityDepositOverride != null ? Number(r.securityDepositOverride) : null,
+          ),
+          walletProjectionService.getProjectedBalance(r.userId),
+        ]);
+        depositStatusByResellerId.set(r.id, projection.totalBalance >= required ? "VERIFIED" : "PENDING");
+      }),
+    );
+  }
+
+  return dbOrders.map((o) => mapPrismaOrderToAdminOrder(o, depositStatusByResellerId));
 }
 
 export async function updateOrderStatusAction(input: {

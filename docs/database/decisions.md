@@ -344,3 +344,57 @@ the upload code path itself (`ProductImageUploader.tsx` →
 `uploadMediaFileAction` → `catalogActions.ts`) was confirmed to already
 thread `mediaAssetId` correctly for new uploads, so this was a one-time
 data gap, not a recurring bug.
+
+## 24. All 408 remaining local product images migrated to Cloudinary,
+superseding §23's "leave it" call; local files kept, with a documented
+cleanup plan and one landmine flagged for whoever eventually deletes them
+
+§23 deliberately left the 408 local `/products/*.svg` placeholder images
+untouched, reasoning they cost nothing extra to host and a bulk migration
+would just re-host placeholder shapes. That call is superseded here: the
+explicit task this time was "move all product images off local storage
+(Hostinger) to Cloudinary," so the migration was executed regardless of
+the placeholder-vs-real-photo distinction — Hostinger storage consumption
+was the actual constraint driving the ask, not image quality.
+
+Migration itself (`scripts/migrate-product-images-to-cloudinary.ts`, see
+the changelog entry) is a plain data move — each `ProductImage.url` now
+points at Cloudinary, `mediaAssetId` is set, `position` untouched. Nothing
+architecturally new: it reuses the exact upload/MediaAsset shape
+`uploadMedia()` (`src/lib/media/service.ts`) already produces for
+real uploads, just invoked from a standalone script rather than a Server
+Action — necessarily reimplemented inline (not imported) because that
+module chain is `import "server-only"`-guarded, which hard-throws under
+plain `tsx`/Node execution outside the Next.js webpack build.
+
+**Local files were deliberately not deleted, for two reasons:**
+1. Verification window — the task explicitly asked for local files to stay
+   until the migration is confirmed correct in production, not just
+   locally.
+2. `scripts/migrate-catalog-data.ts` (the one-time script that originally
+   populated these `ProductImage` rows) still calls
+   `imagePathsFor()`/`primaryImageFor()` (`src/data/catalog/index.ts`),
+   which generate local `/products/{id}-{n}.svg` paths from the static
+   catalog seed data — it has no awareness that the DB has since moved to
+   Cloudinary. It is not part of the regular deploy/seed pipeline
+   (`prisma/seed.ts` doesn't call it, so a normal deploy or `prisma db
+   seed` cannot trigger this), but if a developer ever re-runs it by hand
+   against this already-migrated DB, it would either violate `ProductImage`
+   uniqueness assumptions or reintroduce local-path rows, undoing this
+   migration. Flagged here rather than fixed, since updating or retiring
+   that script wasn't asked for and touching it now would be unrelated
+   scope creep; whoever next touches product-image seeding should read
+   this before running it.
+
+**Cleanup plan (not executed — local files still exist under
+`public/products/`)**: once a production deploy has been verified to
+render correctly from Cloudinary (not just this local dev check), the 410
+files in `public/products/` (408 migrated + 2 that were already orphaned —
+`sundarban-raw-mustard-honey-500g-{1,2}.svg`, never referenced by any
+`ProductImage` row) are safe to remove from the repo, freeing the
+Hostinger storage this task was about — but only after also deciding what
+to do with `scripts/migrate-catalog-data.ts`/`imagePathsFor()` per the
+point above, since deleting the files while that script still exists
+unmodified would make any future accidental re-run fail loudly (file not
+found) rather than silently (which is arguably the safer of the two
+failure modes, but worth deciding deliberately rather than by accident).

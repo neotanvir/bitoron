@@ -15,12 +15,13 @@ import { prisma } from "@/lib/prisma";
 
 const walletRepository = new PrismaWalletRepository();
 
+// Real Prisma OrderStatus values only — this previously referenced
+// "CONFIRMED"/"PACKED", which don't exist in the schema and would make
+// `tx.order.update()` throw if a transition ever actually reached them.
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  PENDING: ["HOLD_APPLIED", "CONFIRMED", "CANCELLED"],
-  HOLD_APPLIED: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["PACKED", "SHIPPED", "CANCELLED"],
-  PACKED: ["SHIPPED", "CANCELLED"],
+  PENDING: ["HOLD_APPLIED", "PROCESSING", "CANCELLED"],
+  HOLD_APPLIED: ["PROCESSING", "CANCELLED"],
+  PROCESSING: ["SHIPPED", "CANCELLED"],
   SHIPPED: ["DELIVERED", "RETURNED", "CANCELLED"],
   DELIVERED: ["CLOSED"],
   CANCELLED: [],

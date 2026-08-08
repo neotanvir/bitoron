@@ -411,6 +411,104 @@ All notable changes to this project are documented here. Format follows
   `ProductImage.mediaAssetId` relation. Verified: all 5 rows now resolve
   `mediaAsset.publicUrl` correctly.
 
+### Fixed
+- `OrderStatus` had two out-of-sync definitions: the real Prisma enum (9
+  values) and a hand-written domain type (`src/lib/database/enums.ts`,
+  `ORDER_STATUSES`) that additionally listed `CONFIRMED`/`PACKED`, which
+  don't exist in the schema. `OrderService.updateOrderStatus`'s
+  `VALID_TRANSITIONS` state machine and `orderLifecycle.ts` both referenced
+  these phantom values; a prior fix had patched the state machine's
+  transition table but not the underlying type, so `tsc` still failed the
+  `Record<OrderStatus, ...>` exhaustiveness check. `ORDER_STATUSES` now
+  matches the Prisma enum exactly. Introduced a single shared
+  `ORDER_STATUS_LABELS`/`humanizeOrderStatus()` (`src/lib/admin/orderLifecycle.ts`)
+  mapping every real status to a business-friendly label (e.g.
+  `HOLD_APPLIED` → "Approved", `RETURNED` → "Delivery Failed"), now used
+  consistently in the admin orders table, order detail/edit modals, and the
+  reseller dashboard's order table — previously each surface derived its own
+  label independently. Updated the 3 stray `.test.ts` files and 1 mock-data
+  row that referenced `"CONFIRMED"` to use real statuses.
+- Wishlist button on `/products` (and everywhere `ProductCard` renders with
+  `showWishlist`) didn't work — clicking it silently did nothing.
+  `WishlistButton` was wrapped in an extra `<div className="pointer-events-auto relative z-10">`
+  that had no content in normal document flow (its only child is
+  `position: absolute`), so it collapsed to zero height immediately after
+  the image and anchored the button's `absolute right-3 top-3` to that low
+  position instead of the image's corner — landing the button below the
+  image, where it was invisibly overlapped and click-intercepted by the
+  card's content block. Fixed by rendering `WishlistButton` as a direct
+  child of the image wrapper, matching the working `onRemove` button's
+  pattern.
+- Checkout success page's reseller banner reused generic wording ("please
+  maintain your required security deposit balance"). Rewritten to the
+  specific action-required copy: "Your order has been submitted
+  successfully. To process and approve this order, please deposit the
+  required security amount. After admin verification, the order status will
+  be updated and you can track it from My Customer Orders." The deposit
+  amount itself was already correctly resolver-driven
+  (`resolveResellerSecurityDeposit`) — the "sometimes ৳350" report was the
+  resolver working as designed (SystemSetting default had been changed to
+  350, with one reseller on a ৳500 override), not a bug.
+
+### Added
+- Admin order list/detail/edit views now show reseller attribution and
+  deposit status. `AdminOrder` gained `depositStatus: "PENDING" | "VERIFIED" | null`,
+  computed in `getAdminOrdersAction` by comparing each attributing
+  reseller's `WalletProjectionService` balance against their resolved
+  required security deposit (batched per unique `resellerId`, not per
+  order). `OrderDetailModal` and `OrderEditModal` show Customer info,
+  "Submitted by" reseller name/code, and a Security Deposit badge; the edit
+  modal's status dropdown is now generated from `ORDER_STATUS_LABELS`
+  instead of a hardcoded list.
+- Reseller dashboard "My Customer Orders" table gained Product (first
+  item's name, or "`<name>` + N more" for multi-item orders) and Amount
+  (`grandTotal`) columns, plus a Deposit column reflecting the reseller's
+  own current deposit status — the same figure the checkout success page
+  and admin views show, computed once via `resolveResellerSecurityDeposit`
+  against the wallet projection.
+- Real `BITORONCMSG` coupon (10% off, ৳200 max discount, no expiry) created
+  via a new idempotent script (`scripts/create-bitoroncmsg-coupon.ts`) for
+  the specific per-product decorative code shown on the "Men's Classic
+  Suede Cork Sandals" product page. Product pages show a deterministic
+  presentational-only coupon code per product (`BITORON` + first 4 chars of
+  the product id, see `PurchasePanel.tsx`) that isn't backed by a real
+  `Coupon` row by default; this creates the one row for the specific code
+  that was reported broken, without changing that wider pattern. Verified
+  live at checkout: applies, discount computes correctly (10% of subtotal,
+  capped at ৳200), respects the real `resolveCoupon()` validation used by
+  `CouponInput`.
+- Reseller product page's Facebook Caption editor moved out of the Reseller
+  Kit panel (where it crowded the pricing/profit calculator) to its own
+  section after the Buy Now / Add to Cart / Wishlist row, directly above
+  the Description tab. Caption state lifted from `ResellerKitPanel` to
+  `PurchasePanel` (`ResellerKitPanel` now takes a plain `caption` string
+  prop instead of owning its own copy) so the same live-edited caption
+  feeds both the Reseller Kit's "Share to Sell" actions and the new caption
+  editor.
+- Homepage "Top Categories" now shows exactly one row at every breakpoint
+  (3 categories + Show More on mobile, 5 + Show More on tablet, 6 + Show
+  More on desktop) instead of the full category list wrapping across
+  several rows. Implemented with per-item responsive `hidden`/breakpoint
+  visibility classes (CSS grid auto-flow compacts around the hidden items)
+  rather than slicing the array per breakpoint, so it stays SSR-safe with
+  no layout shift. The always-visible "Show More" tile links to
+  `/categories`.
+- All 408 remaining local product images (`ProductImage` rows still
+  pointing at `/products/*.svg`) migrated to Cloudinary via a new,
+  idempotent, resumable script (`scripts/migrate-product-images-to-cloudinary.ts`,
+  dry-run by default, `--apply` to write, `--limit=N` for smoke-testing).
+  For each row: uploads the local file to Cloudinary (`bitoron/products`
+  folder), creates a `MediaAsset` row, and updates
+  `ProductImage.mediaAssetId`/`url` — `position` (gallery order/primary
+  image) is never touched. Identical source paths referenced by more than
+  one row are uploaded once per run and reused. Combined with the 5 rows a
+  prior backfill had already linked, all 413 `ProductImage` rows now
+  resolve through `MediaAsset`/Cloudinary; 0 failures, 0 missing files.
+  Local files under `public/products/` are intentionally **not** deleted
+  yet — see `docs/database/decisions.md` for the verification/cleanup plan.
+  Added a companion read-only audit script,
+  `scripts/audit-local-product-images.ts`.
+
 ## [0.1.0] — Homepage
 
 ### Added

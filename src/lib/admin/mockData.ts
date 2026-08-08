@@ -334,7 +334,7 @@ function order(seed: OrderSeed): Order {
 
 export const mockOrders: Order[] = [
   order({ id: "ord_1", number: "BIT-20260720-1001", userId: "usr_mim", resellerId: "res_tanvir", status: "PENDING", grandTotal: 1510, profit: 550, placedAgo: 0 }),
-  order({ id: "ord_2", number: "BIT-20260719-1002", userId: "usr_priya", resellerId: "res_nusrat", status: "CONFIRMED", grandTotal: 1010, profit: 400, placedAgo: 1 }),
+  order({ id: "ord_2", number: "BIT-20260719-1002", userId: "usr_priya", resellerId: "res_nusrat", status: "HOLD_APPLIED", grandTotal: 1010, profit: 400, placedAgo: 1 }),
   order({ id: "ord_3", number: "BIT-20260719-1003", userId: "usr_imran", resellerId: null, status: "PROCESSING", grandTotal: 950, profit: 260, placedAgo: 1 }),
   order({ id: "ord_4", number: "BIT-20260718-1004", userId: "usr_farhana", resellerId: "res_rafiq", status: "SHIPPED", grandTotal: 1950, profit: 500, placedAgo: 2 }),
   order({ id: "ord_5", number: "BIT-20260717-1005", userId: "usr_hasan", resellerId: "res_tanvir", status: "DELIVERED", grandTotal: 650, profit: 200, placedAgo: 3 }),

@@ -52,7 +52,6 @@ async function runEndToEndMarketplaceIntegrationTest() {
 
   // Step 4: Order Progression & Fulfillment
   console.log("\nStep 4: Order State Machine Transitions & Fulfillment...");
-  await OrderService.updateOrderStatus(order.id, "CONFIRMED", adminUserId);
   await OrderService.updateOrderStatus(order.id, "PROCESSING", adminUserId);
   await OrderService.updateOrderStatus(order.id, "SHIPPED", adminUserId);
   const { order: deliveredOrder } = await OrderService.updateOrderStatus(order.id, "DELIVERED", adminUserId);

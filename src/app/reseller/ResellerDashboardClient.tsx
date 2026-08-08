@@ -8,7 +8,7 @@ import Modal from "@/components/admin/Modal";
 import DataTable from "@/components/admin/DataTable";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
-import { formatDate } from "@/lib/admin";
+import { formatDate, humanizeOrderStatus } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag } from "lucide-react";
 import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
@@ -71,6 +71,7 @@ export default function ResellerDashboardClient({
   const wallet = initialData?.wallet;
   const orders = initialData?.orders ?? [];
   const withdrawals = initialData?.withdrawals ?? [];
+  const depositStatus = initialData?.depositStatus ?? "PENDING";
 
   // Reseller.status is the single authoritative field for what this account
   // may actually do — selling/withdrawal actions are also rejected
@@ -393,7 +394,18 @@ export default function ResellerDashboardClient({
               columns={[
                 { header: "Order", cell: (o) => <span className="font-mono text-xs text-ink-900">{o.orderNumber}</span> },
                 { header: "Customer", cell: (o) => o.customerName },
-                { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeStatus(o.status)}</Badge> },
+                { header: "Product", cell: (o) => <span className="text-xs text-ink-700">{o.productSummary}</span> },
+                { header: "Amount", align: "right", cell: (o) => formatTaka(o.grandTotal) },
+                { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeOrderStatus(o.status)}</Badge> },
+                {
+                  header: "Deposit",
+                  cell: () =>
+                    depositStatus === "VERIFIED" ? (
+                      <Badge tone="green">Verified</Badge>
+                    ) : (
+                      <Badge tone="amber">Pending</Badge>
+                    ),
+                },
                 { header: "Profit", align: "right", cell: (o) => <span className="font-bold text-success-600">{formatTaka(o.resellerProfit)}</span> },
                 { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
               ]}

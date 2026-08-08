@@ -74,7 +74,6 @@ async function runFinanceTests() {
   assert(tml1.status === "PENDING", "Order 1 Timeline - status recorded");
 
   // 5. Order Status Progression & Timeline Update
-  await OrderService.updateOrderStatus(order1.id, "CONFIRMED", "admin_logistics");
   await OrderService.updateOrderStatus(order1.id, "PROCESSING", "admin_logistics");
   const { order: shippedOrder, timeline: tml2 } = await OrderService.updateOrderStatus(order1.id, "SHIPPED", "admin_logistics");
   assert(shippedOrder.status === "SHIPPED", "Order 1 - status updated to SHIPPED");

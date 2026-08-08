@@ -9,22 +9,20 @@ import {
   Image as ImageIcon,
   Video,
   FileText,
-  Copy,
-  Check,
 } from "lucide-react";
 import { formatTaka } from "@/lib/format";
 import { profitMargin, suggestedProfit } from "@/lib/productDetail";
 import type { MarketingAsset } from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 import ShareActions from "@/components/product-details/ShareActions";
-import { useToast } from "@/components/ui/ToastProvider";
 
 interface ResellerKitPanelProps {
   product: Product;
   /** Absolute product URL for share actions. */
   productUrl: string;
   suggestedPrice: number;
-  facebookCaption: string;
+  /** Live caption text — owned by the parent purchase panel, which renders the editable Facebook Caption section. */
+  caption: string;
   marketingAssets: MarketingAsset[];
 }
 
@@ -39,14 +37,14 @@ const ASSET_ICON = {
  * and sees their live profit against the resolved reseller purchase price
  * (`product.resellerCost` — never the raw `price - profit` subtraction, which
  * only held while resellerPrice/cost were the same field). Also surfaces
- * downloadable marketing assets, a ready-to-paste Facebook caption, and share
- * actions.
+ * downloadable marketing assets and share actions using the caption edited in
+ * the purchase panel's Facebook Caption section.
  */
 export default function ResellerKitPanel({
   product,
   productUrl,
   suggestedPrice: initialSuggested,
-  facebookCaption,
+  caption,
   marketingAssets,
 }: ResellerKitPanelProps) {
   const cost = product.resellerCost;
@@ -54,25 +52,10 @@ export default function ResellerKitPanel({
   const [sellingPrice, setSellingPrice] = useState(
     initialSuggested > 0 ? initialSuggested : product.price + Math.round(product.profit * 1.2),
   );
-  const [caption, setCaption] = useState(facebookCaption);
-  const [copied, setCopied] = useState(false);
-  const { success, error } = useToast();
 
   const profit = useMemo(() => suggestedProfit(cost, sellingPrice), [cost, sellingPrice]);
   const margin = useMemo(() => profitMargin(profit, sellingPrice), [profit, sellingPrice]);
   const belowFloor = minSellingPrice > 0 && sellingPrice < minSellingPrice;
-
-  async function handleCopyCaption() {
-    try {
-      await navigator.clipboard.writeText(caption);
-      setCopied(true);
-      success("Facebook marketing caption copied to clipboard!");
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-      error("Failed to copy caption to clipboard");
-    }
-  }
 
   return (
     <section
@@ -182,37 +165,6 @@ export default function ResellerKitPanel({
           </ul>
         </div>
       )}
-
-      {/* Facebook caption */}
-      <div className="mt-5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ink-800">Facebook Caption</h3>
-          <button
-            type="button"
-            onClick={handleCopyCaption}
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-          >
-            {copied ? (
-              <>
-                <Check className="size-3.5" aria-hidden="true" />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy className="size-3.5" aria-hidden="true" />
-                Copy
-              </>
-            )}
-          </button>
-        </div>
-        <textarea
-          value={caption}
-          onChange={(event) => setCaption(event.target.value)}
-          rows={5}
-          className="mt-2 w-full resize-y rounded-xl border border-gray-200 bg-white p-3 text-sm leading-relaxed text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-          aria-label="Editable Facebook caption"
-        />
-      </div>
 
       {/* Share */}
       <div className="mt-5">

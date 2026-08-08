@@ -19,10 +19,8 @@ export type CartStatus = (typeof CART_STATUSES)[number];
 
 export const ORDER_STATUSES = [
   "PENDING",
-  "CONFIRMED",
   "HOLD_APPLIED",
   "PROCESSING",
-  "PACKED",
   "SHIPPED",
   "DELIVERED",
   "CANCELLED",

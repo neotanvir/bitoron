@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Copy, Check } from "lucide-react";
 import ProductPricing from "@/components/product-details/ProductPricing";
 import DeliveryInfo from "@/components/product-details/DeliveryInfo";
 import VariantSelector from "@/components/product-details/VariantSelector";
@@ -12,6 +13,7 @@ import ProductActions from "@/components/product-details/ProductActions";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
+import { useToast } from "@/components/ui/ToastProvider";
 import { MIN_QUANTITY } from "@/lib/productDetail";
 import type { ProductDetail } from "@/lib/productDetail";
 
@@ -24,8 +26,9 @@ interface PurchasePanelProps {
 /**
  * Client orchestrator for the buy box. Owns the quantity and variant-selection
  * state and composes the purchase flow in the familiar vertical order:
- * pricing → variants → stock & delivery → quantity → coupon → reseller profit →
- * Buy Now / Add to Cart / Wishlist / Share.
+ * pricing → variants → stock & delivery → quantity → coupon → reseller kit →
+ * Buy Now / Add to Cart / Wishlist / Share → Facebook Caption (reseller-only,
+ * placed after Buy Now rather than inside the kit so it doesn't crowd it).
  *
  * Adds the selected quantity to the cart via the cart provider. Derived money
  * values come from the pure helpers in `@/lib/productDetail`.
@@ -38,6 +41,9 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const { isWishlisted, toggle: toggleWishlist } = useWishlist();
   const wishlisted = isWishlisted(product.id);
   const canSeeResellerInfo = useCanSeeResellerInfo();
+  const [caption, setCaption] = useState(product.content.reseller.facebookCaption);
+  const [captionCopied, setCaptionCopied] = useState(false);
+  const { success: toastSuccess, error: toastError } = useToast();
 
   // Derive a deterministic coupon code per product (presentational only).
   const couponCode = useMemo(
@@ -57,6 +63,18 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
     // `window.location` reload would race the provider's persist effect and
     // could drop the item.
     router.push("/checkout");
+  }
+
+  async function handleCopyCaption() {
+    try {
+      await navigator.clipboard.writeText(caption);
+      setCaptionCopied(true);
+      toastSuccess("Facebook marketing caption copied to clipboard!");
+      window.setTimeout(() => setCaptionCopied(false), 1800);
+    } catch {
+      setCaptionCopied(false);
+      toastError("Failed to copy caption to clipboard");
+    }
   }
 
   return (
@@ -99,7 +117,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
           product={product}
           productUrl={productUrl}
           suggestedPrice={product.content.reseller.suggestedPrice}
-          facebookCaption={product.content.reseller.facebookCaption}
+          caption={caption}
           marketingAssets={product.content.reseller.marketingAssets}
         />
       )}
@@ -114,9 +132,43 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
           url: productUrl,
           name: product.name,
           // Only resellers/admins get the marketing caption pre-filled.
-          caption: canSeeResellerInfo ? product.content.reseller.facebookCaption : undefined,
+          caption: canSeeResellerInfo ? caption : undefined,
         }}
       />
+
+      {/* Facebook Caption — after Buy Now, before Description (which follows
+          in ProductTabs below the fold), so it doesn't crowd the Reseller Kit. */}
+      {canSeeResellerInfo && (
+        <div className="rounded-2xl border border-gray-100 bg-white p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ink-800">Facebook Caption</h3>
+            <button
+              type="button"
+              onClick={handleCopyCaption}
+              className="inline-flex items-center gap-1.5 rounded-full bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              {captionCopied ? (
+                <>
+                  <Check className="size-3.5" aria-hidden="true" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" aria-hidden="true" />
+                  Copy
+                </>
+              )}
+            </button>
+          </div>
+          <textarea
+            value={caption}
+            onChange={(event) => setCaption(event.target.value)}
+            rows={5}
+            className="mt-2 w-full resize-y rounded-xl border border-gray-200 bg-white p-3 text-sm leading-relaxed text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            aria-label="Editable Facebook caption"
+          />
+        </div>
+      )}
     </div>
   );
 }

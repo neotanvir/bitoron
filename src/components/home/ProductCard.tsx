@@ -96,12 +96,14 @@ export default function ProductCard({
           </span>
         )}
 
-        {/* Wishlist stays interactive above the pass-through wrapper and the link. */}
-        {showWishlist && (
-          <div className="pointer-events-auto relative z-10">
-            <WishlistButton productName={product.name} product={product} />
-          </div>
-        )}
+        {/* Rendered as a direct child of the image wrapper (not an extra div)
+            so its own `absolute right-3 top-3` anchors to the image's
+            corner. A wrapping div here has no flow height (its only child is
+            absolutely positioned), so it collapses to zero-height right
+            after the image and the button ends up positioned below the
+            image instead of over it — invisibly overlapped and click-stolen
+            by the content block underneath. */}
+        {showWishlist && <WishlistButton productName={product.name} product={product} />}
 
         {onRemove && (
           <button

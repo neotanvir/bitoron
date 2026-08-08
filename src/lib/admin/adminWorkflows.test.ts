@@ -71,7 +71,6 @@ async function runAdminWorkflowTests() {
     "Order state machine rejects invalid status jump",
   );
 
-  await OrderService.updateOrderStatus(order.id, "CONFIRMED", adminId);
   await OrderService.updateOrderStatus(order.id, "PROCESSING", adminId);
   await OrderService.updateOrderStatus(order.id, "SHIPPED", adminId);
   const { order: deliveredOrder } = await OrderService.updateOrderStatus(order.id, "DELIVERED", adminId);

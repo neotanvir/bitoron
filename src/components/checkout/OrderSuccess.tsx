@@ -110,18 +110,13 @@ export default function OrderSuccess() {
             <h2 className="text-sm font-bold text-ink-900">Reseller Order — Action Needed</h2>
           </div>
           <p className="text-sm text-ink-700">
-            Your order has been placed successfully.
-          </p>
-          <p className="text-sm text-ink-700">
-            To process your order and receive approval status in{" "}
-            <span className="font-semibold">My Customer Orders</span>, please maintain your
-            required security deposit balance.
+            Your order has been submitted successfully. To process and approve this order,
+            please deposit the required security amount. After admin verification, the order
+            status will be updated and you can track it from{" "}
+            <span className="font-semibold">My Customer Orders</span>.
           </p>
           <p className="text-sm font-semibold text-ink-900">
             Required Security Deposit: {formatTaka(resellerStatus.requiredSecurityDeposit)}
-          </p>
-          <p className="text-sm text-ink-700">
-            Please login to your Bitoron account to track your order status.
           </p>
         </div>
       )}

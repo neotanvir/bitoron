@@ -28,7 +28,7 @@ export default function Badge({ tone = "gray", children }: BadgeProps) {
 /** Maps a domain status string to a badge tone for consistent status pills. */
 export function statusTone(status: string): BadgeTone {
   const value = status.toUpperCase();
-  if (["ACTIVE", "DELIVERED", "PUBLISHED", "COMPLETED", "PAID", "APPROVED"].includes(value)) {
+  if (["ACTIVE", "DELIVERED", "PUBLISHED", "COMPLETED", "PAID", "APPROVED", "HOLD_APPLIED"].includes(value)) {
     return "green";
   }
   if (["PENDING", "PROCESSING", "REQUESTED", "AUTHORIZED", "CONFIRMED"].includes(value)) {

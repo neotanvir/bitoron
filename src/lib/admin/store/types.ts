@@ -243,6 +243,8 @@ export interface AdminOrder {
   resellerCode?: string | null;
   referralNumber?: string | null;
   referralCode?: string | null;
+  /** Whether the attributing reseller's wallet currently meets their required security deposit. Null for non-reseller orders. */
+  depositStatus?: "PENDING" | "VERIFIED" | null;
   createdAt: string;
   updatedAt: string;
 }

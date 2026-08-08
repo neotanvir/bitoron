@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
+import { humanizeOrderStatus } from "@/lib/admin/orderLifecycle";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import OrderFormModal from "@/components/admin/orders/OrderFormModal";
 import OrderEditModal from "@/components/admin/orders/OrderEditModal";
@@ -158,7 +159,7 @@ export default function OrdersManager({
     },
     {
       header: "Status",
-      cell: (order) => <Badge tone={statusTone(order.status)}>{humanizeStatus(order.status)}</Badge>,
+      cell: (order) => <Badge tone={statusTone(order.status)}>{humanizeOrderStatus(order.status)}</Badge>,
     },
     {
       header: "",
@@ -207,7 +208,7 @@ export default function OrdersManager({
             <option value="">All statuses</option>
             {STATUS_FILTERS.map((status) => (
               <option key={status} value={status}>
-                {humanizeStatus(status)}
+                {humanizeOrderStatus(status)}
               </option>
             ))}
           </select>

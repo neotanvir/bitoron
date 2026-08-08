@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { requireRole, tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
-import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 export interface ResellerProfileData {
   id: string;
@@ -209,6 +208,7 @@ export async function lookupResellerByCodeAction(
 }
 
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 export interface ResellerDashboardData {
   hasResellerProfile: boolean;
@@ -221,10 +221,15 @@ export interface ResellerDashboardData {
     totalWithdrawn: number;
     currency: string;
   } | null;
+  /** Whether the reseller's own wallet currently meets their required security deposit — same figure the checkout success page shows. */
+  depositStatus: "PENDING" | "VERIFIED";
+  requiredSecurityDeposit: number;
   orders: Array<{
     id: string;
     orderNumber: string;
     customerName: string;
+    /** First item's product name; "<name> + N more" when the order has multiple line items. */
+    productSummary: string;
     status: string;
     financialStatus: string;
     grandTotal: number;
@@ -265,6 +270,8 @@ export async function getResellerDashboardDataAction(): Promise<{
           hasResellerProfile: false,
           reseller: null,
           wallet: null,
+          depositStatus: "PENDING",
+          requiredSecurityDeposit: 0,
           orders: [],
           withdrawals: [],
         },
@@ -272,6 +279,11 @@ export async function getResellerDashboardDataAction(): Promise<{
     }
 
     const walletProjection = await walletProjectionService.getProjectedBalance(user.id);
+    const requiredSecurityDeposit = await resolveResellerSecurityDeposit(
+      record.securityDepositOverride != null ? Number(record.securityDepositOverride) : null,
+    );
+    const depositStatus: "PENDING" | "VERIFIED" =
+      walletProjection.totalBalance >= requiredSecurityDeposit ? "VERIFIED" : "PENDING";
 
     const paidRequests = await prisma.withdrawalRequest.findMany({
       where: { wallet: { userId: user.id }, status: "Paid" },
@@ -281,19 +293,28 @@ export async function getResellerDashboardDataAction(): Promise<{
     const dbOrders = await prisma.order.findMany({
       where: { resellerId: record.id },
       orderBy: { createdAt: "desc" },
-      include: { user: true, shippingAddress: true },
+      include: { user: true, shippingAddress: true, items: { select: { productName: true } } },
     });
 
-    const orders = dbOrders.map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      customerName: o.shippingAddress?.fullName || o.user?.name || "Customer",
-      status: o.status,
-      financialStatus: o.financialStatus,
-      grandTotal: Number(o.grandTotal),
-      resellerProfit: Number(o.resellerProfit),
-      createdAt: o.createdAt.toISOString(),
-    }));
+    const orders = dbOrders.map((o) => {
+      const [firstItem, ...rest] = o.items;
+      const productSummary = firstItem
+        ? rest.length > 0
+          ? `${firstItem.productName} + ${rest.length} more`
+          : firstItem.productName
+        : "—";
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.shippingAddress?.fullName || o.user?.name || "Customer",
+        productSummary,
+        status: o.status,
+        financialStatus: o.financialStatus,
+        grandTotal: Number(o.grandTotal),
+        resellerProfit: Number(o.resellerProfit),
+        createdAt: o.createdAt.toISOString(),
+      };
+    });
 
     const dbWithdrawals = await prisma.withdrawalRequest.findMany({
       where: { wallet: { userId: user.id } },
@@ -334,6 +355,8 @@ export async function getResellerDashboardDataAction(): Promise<{
           totalWithdrawn,
           currency: walletProjection.currency,
         },
+        depositStatus,
+        requiredSecurityDeposit,
         orders,
         withdrawals,
       },

@@ -1,20 +1,57 @@
 import type { AdminOrderStatus } from "@/lib/admin/store/types";
 
 /**
- * The forward order lifecycle, in order. Terminal/cancellation statuses branch
+ * The forward order lifecycle, in order. Only real Prisma `OrderStatus`
+ * values — `AdminOrderStatus` (the legacy mock type) also includes
+ * "CONFIRMED"/"PACKED", which no real order can ever have, so they're
+ * deliberately excluded here (they'd render as permanently-unreached dead
+ * steps in the timeline otherwise). Terminal/cancellation statuses branch
  * off and are handled specially by `orderTimeline` below.
  */
 const FORWARD_LIFECYCLE: AdminOrderStatus[] = [
   "PENDING",
-  "CONFIRMED",
+  "HOLD_APPLIED",
   "PROCESSING",
-  "PACKED",
   "SHIPPED",
   "DELIVERED",
 ];
 
 /** Terminal statuses that end the lifecycle without reaching "Delivered". */
 const TERMINAL: AdminOrderStatus[] = ["CANCELLED", "RETURNED", "REFUNDED"];
+
+/**
+ * Business-facing labels for real order statuses — used everywhere a status
+ * is shown to an admin or reseller (table badges, filters, the edit modal's
+ * dropdown, this timeline), so the same status always reads the same way.
+ * Relabels HOLD_APPLIED/SHIPPED/RETURNED to match the requested admin
+ * vocabulary (Approved/In Transit/Delivery Failed) without changing the
+ * underlying `Order.status` enum — no schema/migration, no risk to the
+ * ledger-hold-transition logic in `orderService.updateOrderStatus`, which
+ * still switches on the real "SHIPPED"/"CANCELLED" values.
+ */
+export const ORDER_STATUS_LABELS: Record<
+  "PENDING" | "HOLD_APPLIED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "RETURNED" | "REFUNDED" | "CLOSED",
+  string
+> = {
+  PENDING: "Pending",
+  HOLD_APPLIED: "Approved",
+  PROCESSING: "Processing",
+  SHIPPED: "In Transit",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+  RETURNED: "Delivery Failed",
+  REFUNDED: "Refunded",
+  CLOSED: "Closed",
+};
+
+/** Looks up the business label for a real order status; falls back to a generic humanization for anything unexpected. */
+export function humanizeOrderStatus(status: string): string {
+  if (status in ORDER_STATUS_LABELS) {
+    return ORDER_STATUS_LABELS[status as keyof typeof ORDER_STATUS_LABELS];
+  }
+  const lower = status.toLowerCase().replace(/_/g, " ");
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
 
 export interface OrderTimelineStep {
   status: AdminOrderStatus;
@@ -31,18 +68,13 @@ export interface OrderTimeline {
   terminated: boolean;
 }
 
+// Matches ORDER_STATUS_LABELS above for the statuses that can actually
+// occur; CONFIRMED/PACKED are unreachable but kept here so this Record stays
+// exhaustive over the (wider, legacy) AdminOrderStatus type.
 const LABELS: Record<AdminOrderStatus, string> = {
-  PENDING: "Pending",
+  ...ORDER_STATUS_LABELS,
   CONFIRMED: "Confirmed",
-  HOLD_APPLIED: "Hold Applied",
-  PROCESSING: "Processing",
   PACKED: "Packed",
-  SHIPPED: "Shipped",
-  DELIVERED: "Delivered",
-  CANCELLED: "Cancelled",
-  RETURNED: "Returned",
-  REFUNDED: "Refunded",
-  CLOSED: "Closed",
 };
 
 /**
