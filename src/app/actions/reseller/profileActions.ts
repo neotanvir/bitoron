@@ -113,6 +113,13 @@ export async function updateResellerProfileAction(
       return { success: false, error: "No reseller profile found for current user." };
     }
 
+    if (existing.status !== "ACTIVE") {
+      return {
+        success: false,
+        error: `Your reseller account is currently ${existing.status} and cannot update its profile.`,
+      };
+    }
+
     const updated = await prisma.reseller.update({
       where: { userId: user.id },
       data: {

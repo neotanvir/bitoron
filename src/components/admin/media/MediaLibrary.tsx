@@ -52,11 +52,23 @@ function saveFolders(folders: MediaFolder[]): void {
 
 interface MediaLibraryProps {
   /**
-   * Called when an asset is picked. When provided, the library renders a
-   * "Select" affordance per asset (for use inside product/category editors).
-   * Omit for the standalone media-page mode (manage-only).
+   * Called when an asset is picked. When provided (and `multiple` isn't),
+   * the library renders a "Select" affordance per asset that picks
+   * immediately (for use inside product/category editors). Omit for the
+   * standalone media-page mode (manage-only).
    */
   onSelect?: (asset: MediaAsset) => void;
+  /**
+   * Called with every checked asset when the caller confirms a multi-select
+   * (see `multiple`). Receives them in selection order.
+   */
+  onSelectMultiple?: (assets: MediaAsset[]) => void;
+  /**
+   * Switches picker mode to checkbox multi-select with a confirm button
+   * ("Add Selected Images (N)") instead of selecting on first click.
+   * Requires `onSelectMultiple`.
+   */
+  multiple?: boolean;
   /** Locks browsing to a single top-level folder (album) — no navigation UI. Used by the product-image picker. */
   folder?: string;
 }
@@ -74,7 +86,7 @@ interface MediaLibraryProps {
  * Renaming a folder updates every asset tagged with the old name, so existing
  * media references never break.
  */
-export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
+export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, folder }: MediaLibraryProps) {
   const media = useMedia();
   const service = useAdminService();
   const notify = useAdminToast();
@@ -310,6 +322,18 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
   );
 
   const lockedToFolder = Boolean(folder);
+  const pickerMode = Boolean(onSelect || onSelectMultiple);
+  const multiSelectMode = pickerMode && Boolean(multiple && onSelectMultiple);
+
+  function confirmMultiSelect() {
+    if (!onSelectMultiple) return;
+    const chosen = Array.from(selected)
+      .map((id) => media.find((asset) => asset.id === id))
+      .filter((asset): asset is MediaAsset => Boolean(asset));
+    if (chosen.length === 0) return;
+    onSelectMultiple(chosen);
+    clearSelection();
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -425,8 +449,8 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
         />
       </label>
 
-      {/* Bulk actions */}
-      {selected.size > 0 && (
+      {/* Bulk delete (standalone manage mode only) */}
+      {!pickerMode && selected.size > 0 && (
         <div className="flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-2.5 text-sm">
           <span className="font-medium text-primary-700">{selected.size} selected</span>
           <div className="flex gap-2">
@@ -444,6 +468,30 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
               Delete selected
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-select confirm bar (picker mode with `multiple`) */}
+      {multiSelectMode && selected.size > 0 && (
+        <div className="flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-2.5 text-sm">
+          <span className="font-medium text-primary-700">{selected.size} selected</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="rounded-full px-3 py-1.5 text-xs font-semibold text-ink-600 hover:bg-white"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={confirmMultiSelect}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700"
+            >
+              <Check className="size-3.5" aria-hidden="true" />
+              Add Selected Images ({selected.size})
             </button>
           </div>
         </div>
@@ -567,7 +615,7 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
                   <p className="min-w-0 truncate text-xs font-medium text-ink-700" title={asset.name}>
                     {asset.name}
                   </p>
-                  {!onSelect && (
+                  {(!pickerMode || multiSelectMode) && (
                     <input
                       type="checkbox"
                       checked={isSelected}
@@ -577,7 +625,7 @@ export default function MediaLibrary({ onSelect, folder }: MediaLibraryProps) {
                     />
                   )}
                 </div>
-                {onSelect && (
+                {onSelect && !multiSelectMode && (
                   <button
                     type="button"
                     onClick={() => onSelect(asset)}

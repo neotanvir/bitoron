@@ -365,6 +365,51 @@ All notable changes to this project are documented here. Format follows
   today, understating recent activity by however many days had passed since
   that date. Now defaults to `new Date()`; `DEMO_NOW` is kept exported for
   any test/fixture that wants a stable reference date.
+- Reseller activation now provisions a wallet consistently. Two admin paths
+  could flip `Reseller.status` to ACTIVE — the quick "Activate Account"
+  action and the "Edit Details" form's Status dropdown — but only the first
+  created a `Wallet`. A reseller activated via the edit form ended up ACTIVE
+  with no wallet, breaking withdrawal requests and balance display until an
+  unrelated action happened to trigger the existing lazy-provisioning
+  backstop. Both paths now call a shared `ensureResellerWallet()` helper
+  (idempotent — checks for an existing wallet by `resellerId` before
+  creating one, never touches balances on an existing wallet).
+- Reseller dashboard/profile/withdrawal actions now enforce
+  `Reseller.status === "ACTIVE"` server-side, not just via UI. Previously,
+  `getResellerDashboardDataAction`, `getCurrentResellerProfileAction`,
+  `updateResellerProfileAction`, and `requestResellerWithdrawalAction` were
+  gated only on holding the RESELLER role — a self-registered reseller was
+  fully able to view the dashboard and edit their profile the instant they
+  signed up, before any admin approval (withdrawal was accidentally safe
+  only because a PENDING reseller has no wallet yet — a fragile invariant,
+  not a real check). `createResellerOrderAction` already had the correct
+  check; `updateResellerProfileAction` and `requestResellerWithdrawalAction`
+  now match it. `Reseller.status` is the sole authoritative field for all of
+  this — `verificationStatus` remains informational only, unchanged. The
+  dashboard (`ResellerDashboardClient.tsx`) now shows a status banner
+  ("Application Pending Review" / "Account Suspended" / "Application
+  Rejected") and disables the New Customer Order / Request Payout buttons
+  whenever `status !== "ACTIVE"`; this is a UX layer on top of the
+  server-side checks above, not a substitute for them.
+
+### Added
+- Admin Media Gallery picker supports multi-select. `MediaLibrary` /
+  `MediaLibraryModal` gained an opt-in `multiple` + `onSelectMultiple` mode
+  (checkbox per asset, "Add Selected Images (N)" confirm button) alongside
+  the existing single-click `onSelect` mode, which is unchanged and still
+  used wherever `multiple` isn't passed. `ProductImageUploader`'s "Choose
+  from Media Library" now uses the multi-select mode, so an admin can check
+  several images and attach them to a product in one action instead of
+  reopening the picker per image.
+- One-time backfill (`scripts/backfill-product-image-media-assets.ts`,
+  dry-run by default) linked 5 `ProductImage` rows that already held a
+  Cloudinary URL directly in `url` — uploaded through the media manager
+  before this link was correctly threaded through — to their matching
+  `MediaAsset` row, by exact `url`/`publicUrl` match. Purely additive: no
+  deletion, no re-upload, `url` itself untouched (it already rendered
+  correctly via the legacy fallback); this only restores the intended
+  `ProductImage.mediaAssetId` relation. Verified: all 5 rows now resolve
+  `mediaAsset.publicUrl` correctly.
 
 ## [0.1.0] — Homepage
 

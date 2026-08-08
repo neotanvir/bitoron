@@ -72,6 +72,31 @@ export default function ResellerDashboardClient({
   const orders = initialData?.orders ?? [];
   const withdrawals = initialData?.withdrawals ?? [];
 
+  // Reseller.status is the single authoritative field for what this account
+  // may actually do — selling/withdrawal actions are also rejected
+  // server-side (createResellerOrderAction, requestResellerWithdrawalAction,
+  // updateResellerProfileAction) if status isn't ACTIVE, so this only
+  // controls what the UI offers, never the only line of defense.
+  const isActive = reseller?.status === "ACTIVE";
+  const NON_ACTIVE_NOTICES: Partial<Record<string, { title: string; description: string }>> = {
+    PENDING: {
+      title: "Application Pending Review",
+      description:
+        "Your reseller application is awaiting admin approval. You can browse your dashboard, but placing customer orders and requesting payouts are disabled until you're approved.",
+    },
+    SUSPENDED: {
+      title: "Account Suspended",
+      description:
+        "Your reseller account has been suspended. Placing customer orders and requesting payouts are disabled. Contact support if you believe this is a mistake.",
+    },
+    REJECTED: {
+      title: "Application Rejected",
+      description:
+        "Your reseller application was not approved, so selling features are unavailable. Contact support for more information.",
+    },
+  };
+  const statusNotice = reseller && !isActive ? NON_ACTIVE_NOTICES[reseller.status] : null;
+
   const resellerCode = useMemo(() => {
     return reseller?.referralCode || reseller?.referralNumber || reseller?.storeSlug || "UNASSIGNED";
   }, [reseller]);
@@ -268,16 +293,34 @@ export default function ResellerDashboardClient({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => setOrderModalOpen(true)} size="lg" className="bg-white text-primary-700 hover:bg-gray-100">
+            <Button
+              onClick={() => setOrderModalOpen(true)}
+              size="lg"
+              disabled={!isActive}
+              className="bg-white text-primary-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
               <Plus className="size-4" aria-hidden="true" />
               New Customer Order
             </Button>
-            <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg">
+            <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" disabled={!isActive}>
               <Wallet className="size-4 text-primary-600" aria-hidden="true" />
               Request Payout
             </Button>
           </div>
         </div>
+
+        {/* Account status notice — shown whenever the reseller isn't ACTIVE.
+            Selling/withdrawal actions are also rejected server-side, so this
+            is purely explanatory, not the enforcement itself. */}
+        {statusNotice && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-bold text-ink-900">{statusNotice.title}</h2>
+              <p className="mt-1 text-sm text-ink-600">{statusNotice.description}</p>
+            </div>
+          </div>
+        )}
 
         {/* Metrics Overview — Powered strictly by WalletProjectionService */}
         <div className="grid gap-4 sm:grid-cols-4">

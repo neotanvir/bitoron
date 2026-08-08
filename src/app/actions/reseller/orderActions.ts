@@ -387,7 +387,18 @@ export async function requestResellerWithdrawalAction(input: {
       include: { wallet: true },
     });
 
-    if (!reseller || !reseller.wallet) {
+    if (!reseller) {
+      return { success: false, error: "Active reseller profile required to request a withdrawal." };
+    }
+
+    if (reseller.status !== "ACTIVE") {
+      return {
+        success: false,
+        error: `Your reseller account is currently ${reseller.status} and cannot request withdrawals.`,
+      };
+    }
+
+    if (!reseller.wallet) {
       return { success: false, error: "Reseller wallet not found." };
     }
 

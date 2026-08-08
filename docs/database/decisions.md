@@ -285,3 +285,62 @@ didn't pass `now` explicitly, including the *live* `/admin` dashboard's
 date-range presets, was silently scoped to that fixed date. Fixed to default
 to `new Date()`; `DEMO_NOW` stays exported for tests/fixtures that want a
 stable reference date.
+
+## 23. Reseller activation, dashboard/profile/withdrawal gating, and admin
+role-mutation audit — findings and what was (and wasn't) changed
+
+A security/lifecycle audit covering admin privilege escalation, reseller
+activation, and media storage was run before any code changed (see the
+audit report in conversation history for full detail). Recorded here is
+what the audit concluded and, separately, what got implemented from it —
+the two aren't the same set, since some findings had no code to fix.
+
+**Admin privilege escalation**: no live path was found anywhere in the
+codebase that lets an ADMIN (or anyone) grant ADMIN/SUPER_ADMIN to an
+account — `/admin/customers` has no role-editing UI, no server action
+mutates a user's role to ADMIN, and Better Auth has no `admin()` plugin
+configured. `AuthService.registerUser`'s `role?: "ADMIN"` parameter is
+unreachable with that value from any real caller and, even if it were,
+never writes a `UserRole` row in the live-DB path — it only tags an
+in-memory DTO. `src/lib/admin/rbac.ts` already has a `ROLE_RANK`/`hasAtLeast`
+hierarchy primitive, explicitly built for "future RBAC" but unused —
+nothing today distinguishes "who can grant what," because there's no
+role-mutation feature for that distinction to apply to. Not fixed, because
+there was nothing to fix; flagged as the thing to reach for if a
+role-management feature is ever built, rather than gating it the same way
+as everything else (`requireRole(["ADMIN","SUPER_ADMIN"])`, which treats
+the two identically).
+
+**Reseller activation / dashboard gating** (implemented — see the
+`ensureResellerWallet` helper in `resellerAdminActions.ts` and the status
+checks in `profileActions.ts`/`orderActions.ts`/`ResellerDashboardClient.tsx`):
+`Reseller.status` was confirmed as the sole field anything meaningful reads
+— `verificationStatus` is written once at creation (`"APPROVED"` for
+admin-created resellers, `"PENDING"` forever for self-registered ones,
+since no UI ever exposes it for editing afterward) and read nowhere. Two
+concrete gaps were fixed: (1) `updateAdminResellerAction` could flip status
+to ACTIVE without provisioning a wallet, unlike `toggleResellerStatusAction`
+— both now call a shared, idempotent `ensureResellerWallet(tx, reseller)`;
+(2) dashboard/profile-read actions were role-gated only, so a PENDING
+reseller (RESELLER role granted at self-signup, before any admin review)
+could already view the full dashboard and edit their own profile —
+`updateResellerProfileAction` and `requestResellerWithdrawalAction` now
+reject non-ACTIVE resellers explicitly, matching the check
+`createResellerOrderAction` already had. Read-only dashboard/profile
+fetches (`getResellerDashboardDataAction`, `getCurrentResellerProfileAction`)
+remain ungated deliberately — a PENDING/SUSPENDED/REJECTED reseller must
+still be able to load the dashboard to see *why* selling features are
+disabled, per the explicit requirement that PENDING resellers "can login."
+
+**Media**: the live catalog's 408 local `/products/*.svg` images are
+deliberate, git-committed placeholder art (`scripts/generate-demo-images.mjs`
+generates them; `scripts/migrate-catalog-data.ts` seeds them), not orphaned
+uploads — they cost nothing extra to host and were left untouched, pending
+real product photography per product rather than a bulk migration to
+Cloudinary that would just re-host placeholder shapes. The only genuine
+gap found — 5 `ProductImage` rows holding a Cloudinary URL directly in
+`url` with `mediaAssetId: null` — was backfilled (see the changelog entry);
+the upload code path itself (`ProductImageUploader.tsx` →
+`uploadMediaFileAction` → `catalogActions.ts`) was confirmed to already
+thread `mediaAssetId` correctly for new uploads, so this was a one-time
+data gap, not a recurring bug.

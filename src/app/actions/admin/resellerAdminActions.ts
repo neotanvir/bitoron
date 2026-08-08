@@ -8,6 +8,33 @@ import { randomBytes } from "crypto";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { getDefaultResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
+/**
+ * Creates a Wallet for a reseller inside an existing transaction, unless one
+ * already exists. Idempotent — never creates a duplicate, never touches an
+ * existing wallet's balances. The single place every ACTIVE-transition path
+ * must call, so a reseller activated via any admin flow always ends up with
+ * a wallet (previously only the quick "Activate" action did this).
+ */
+async function ensureResellerWallet(
+  tx: Prisma.TransactionClient,
+  reseller: { id: string; userId: string },
+): Promise<void> {
+  const existing = await tx.wallet.findUnique({ where: { resellerId: reseller.id } });
+  if (existing) return;
+
+  await tx.wallet.create({
+    data: {
+      userId: reseller.userId,
+      resellerId: reseller.id,
+      totalBalance: 0,
+      heldBalance: 0,
+      availableBalance: 0,
+      outstandingDue: 0,
+      currency: "BDT",
+    },
+  });
+}
+
 export interface AdminResellerListItem {
   id: string;
   userId: string;
@@ -382,7 +409,7 @@ export async function updateAdminResellerAction(
         });
       }
 
-      await tx.reseller.update({
+      const updated = await tx.reseller.update({
         where: { id: input.resellerId },
         data: {
           storeName: input.storeName !== undefined ? input.storeName : reseller.storeName,
@@ -412,6 +439,15 @@ export async function updateAdminResellerAction(
             input.securityDepositOverride !== undefined ? input.securityDepositOverride : reseller.securityDepositOverride,
         },
       });
+
+      // Same requirement as the quick "Activate Account" action — a reseller
+      // that becomes ACTIVE via this edit form must end up with a wallet too,
+      // not just the dedicated toggle action. ensureResellerWallet no-ops if
+      // one already exists (e.g. an ACTIVE reseller whose other fields are
+      // being edited here without a status change).
+      if (updated.status === "ACTIVE") {
+        await ensureResellerWallet(tx, updated);
+      }
 
       await tx.auditLog.create({
         data: {
@@ -461,18 +497,9 @@ export async function ensureResellerWalletAction(
         return reseller.wallet.id;
       }
 
-      const wallet = await tx.wallet.create({
-        data: {
-          userId: reseller.userId,
-          resellerId: reseller.id,
-          totalBalance: 0,
-          heldBalance: 0,
-          availableBalance: 0,
-          outstandingDue: 0,
-          currency: "BDT",
-        },
-      });
-      return wallet.id;
+      await ensureResellerWallet(tx, reseller);
+      const created = await tx.wallet.findUniqueOrThrow({ where: { resellerId: reseller.id } });
+      return created.id;
     });
 
     revalidatePath("/admin/resellers");
@@ -506,18 +533,8 @@ export async function toggleResellerStatusAction(
       // reseller activated here (rather than created ACTIVE) ended up with
       // no wallet at all — provision it now, lazily, so activation is always
       // sufficient on its own and never needs a separate "re-approve" step.
-      if (newStatus === "ACTIVE" && !reseller.wallet) {
-        await tx.wallet.create({
-          data: {
-            userId: reseller.userId,
-            resellerId: reseller.id,
-            totalBalance: 0,
-            heldBalance: 0,
-            availableBalance: 0,
-            outstandingDue: 0,
-            currency: "BDT",
-          },
-        });
+      if (newStatus === "ACTIVE") {
+        await ensureResellerWallet(tx, reseller);
       }
 
       await tx.auditLog.create({

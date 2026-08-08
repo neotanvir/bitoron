@@ -122,14 +122,20 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
       <MediaLibraryModal
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
-        onSelect={(asset) => {
+        onSelectMultiple={(assets) => {
           onChange([
             ...images,
-            { id: `med_${asset.id}`, url: asset.url, name: asset.name, mediaAssetId: asset.mediaAssetId },
+            ...assets.map((asset) => ({
+              id: `med_${asset.id}`,
+              url: asset.url,
+              name: asset.name,
+              mediaAssetId: asset.mediaAssetId,
+            })),
           ]);
         }}
+        multiple
         folder="Products"
-        title="Select Product Image"
+        title="Select Product Images"
       />
     </div>
   );
