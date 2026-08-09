@@ -9,6 +9,9 @@ import {
   getDefaultResellerSecurityDeposit,
   setDefaultResellerSecurityDeposit,
 } from "@/lib/reseller/depositSettings";
+import { emailError } from "@/lib/auth/validation";
+import { sendEmail } from "@/lib/email/service";
+import { testEmailTemplate } from "@/lib/email/templates/testEmail";
 
 export async function getDeliveryChargesAction(): Promise<
   { success: true; charges: DeliveryCharges } | { success: false; error: string }
@@ -106,6 +109,55 @@ export async function updateResellerDepositSettingAction(
     return { success: true, amount: saved };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update reseller deposit setting.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Admin-triggered SMTP connectivity check — sends a single test email via
+ * the `system` (noreply@) sender and reports back whether it actually went
+ * out. Every attempt (success or failure) is written to `EmailLog` by
+ * `sendEmail()` itself; this only adds the admin-facing audit trail on top.
+ */
+export async function sendTestEmailAction(
+  to: string,
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const trimmed = to.trim();
+    const validationError = emailError(trimmed);
+    if (validationError) {
+      return { success: false, error: validationError };
+    }
+
+    const { subject, html, text } = testEmailTemplate({ triggeredByName: admin.name });
+    const result = await sendEmail({
+      to: trimmed,
+      sender: "system",
+      template: "admin-test-email",
+      subject,
+      html,
+      text,
+      relatedType: "User",
+      relatedId: admin.id,
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "TEST_EMAIL_SENT",
+      targetType: "EmailLog",
+      targetId: admin.id,
+      remarks: `SMTP test email to ${trimmed}: ${result.success ? "sent" : `failed (${result.error ?? "unknown error"})`}`,
+    });
+
+    if (!result.success) {
+      return { success: false, error: result.error ?? "Failed to send test email. Check the SMTP settings and try again." };
+    }
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to send test email.";
     return { success: false, error: message };
   }
 }

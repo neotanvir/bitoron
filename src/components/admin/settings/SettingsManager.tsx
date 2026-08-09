@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm";
 import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
+import TestEmailForm from "@/components/admin/settings/TestEmailForm";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
@@ -258,6 +259,10 @@ export default function SettingsManager({
           initialUpdatedAt={initialResellerDepositUpdatedAt}
           embedded
         />
+      </Card>
+
+      <Card title="Email (SMTP)">
+        <TestEmailForm />
       </Card>
 
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">

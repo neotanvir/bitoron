@@ -551,6 +551,25 @@ Explicitly out of scope for this phase (tracked for later): order/reseller
 lifecycle emails, SMS, any change to the existing in-app
 `NotificationService`/`eventBus`.
 
+### Added — Email Phase 1 cleanup
+- `.env.example` is now tracked in git (previously excluded entirely by the
+  blanket `.env*` gitignore rule, so the SMTP variable names added above
+  existed only in the local, untracked `.env`). Every SMTP variable now has
+  its own comment explaining what it's for; no secrets, placeholders only.
+- Admin Settings (`/admin/settings`) gained an "Email (SMTP)" card
+  (`TestEmailForm.tsx` + `sendTestEmailAction`) — a one-click SMTP
+  connectivity check that sends a single test email via the `system`
+  sender and reports success/failure, following the same
+  fetch-action/embedded-`Card` pattern as the existing delivery-charges and
+  reseller-deposit settings. Every attempt is still recorded in `EmailLog`
+  (via `sendEmail()`) and separately audit-logged
+  (`TEST_EMAIL_SENT`). No new `SystemSetting` — this is a stateless action,
+  not a persisted setting.
+- Verified SMTP variable naming is identical across `src/lib/email/smtpClient.ts`
+  (the only file reading these env vars) and `.env.example` — 7 variables,
+  no drift. `betterAuth.ts` never reads SMTP env vars directly; it only
+  goes through `sendEmail()`.
+
 ## [0.1.0] — Homepage
 
 ### Added
