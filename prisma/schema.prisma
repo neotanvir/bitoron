@@ -978,6 +978,36 @@ model SystemSetting {
   @@index([key])
 }
 
+enum EmailStatus {
+  SENT
+  FAILED
+}
+
+/**
+ * Audit trail for every outbound email attempt (Phase 1: Better Auth
+ * password-reset and verification mail only). Not a foreign-key relation to
+ * `User`/`Order`/etc — `relatedType`/`relatedId` are a loose reference so
+ * logging a send attempt never blocks on, or cascades against, the record
+ * it's about.
+ */
+model EmailLog {
+  id          String      @id @default(cuid())
+  recipient   String
+  sender      String
+  template    String
+  subject     String
+  status      EmailStatus
+  error       String?
+  relatedType String?
+  relatedId   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([recipient])
+  @@index([template])
+  @@index([status])
+  @@index([relatedType, relatedId])
+}
+
 model CommissionRecord {
   id            String           @id @default(cuid())
   orderId       String

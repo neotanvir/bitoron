@@ -155,17 +155,65 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
       }
     },
 
-    async requestPasswordReset(): Promise<AuthResult> {
+    async requestPasswordReset(input): Promise<AuthResult> {
+      try {
+        // `redirectTo` points Better Auth's own reset-link redirect at our
+        // real /reset-password page (which reads ?token= from searchParams)
+        // instead of its default "/".
+        await betterAuthReactClient.requestPasswordReset({
+          email: input.email,
+          redirectTo: "/reset-password",
+        });
+      } catch {
+        // Swallowed intentionally — see the unconditional `ok: true` below.
+      }
+
+      // Always report success regardless of outcome: Better Auth's own
+      // endpoint already responds the same way whether or not the email
+      // exists, specifically to prevent account enumeration. Mirroring that
+      // here (rather than branching on the result) keeps that guarantee
+      // even if the underlying call throws.
       return { ok: true };
     },
 
-    async resetPassword(): Promise<AuthResult> {
-      return { ok: true };
+    async resetPassword(input): Promise<AuthResult> {
+      try {
+        const res = await betterAuthReactClient.resetPassword({
+          newPassword: input.password,
+          token: input.token,
+        });
+
+        if (res.error) {
+          return {
+            ok: false,
+            error: res.error.message || "Failed to reset password. The link may have expired.",
+          };
+        }
+
+        return { ok: true };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Failed to reset password.";
+        return { ok: false, error: message };
+      }
     },
 
-    async verifyEmail(): Promise<AuthResult> {
-      const session = storage.load();
-      return { ok: true, session: session ?? undefined };
+    async verifyEmail(token: string): Promise<AuthResult> {
+      try {
+        const res = await betterAuthReactClient.verifyEmail({ query: { token } });
+
+        if (res.error) {
+          return {
+            ok: false,
+            error: res.error.message || "Failed to verify email. The link may have expired.",
+          };
+        }
+
+        const session = storage.load();
+        return { ok: true, session: session ?? undefined };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Failed to verify email.";
+        return { ok: false, error: message };
+      }
     },
   };
 }

@@ -509,6 +509,48 @@ All notable changes to this project are documented here. Format follows
   Added a companion read-only audit script,
   `scripts/audit-local-product-images.ts`.
 
+### Added — Email Phase 1: SMTP foundation, password reset, verification
+- New `src/lib/email/` module: `smtpClient.ts` (nodemailer, two independent
+  sender identities — `noreply@bitoron.bd` system mail and
+  `info@bitoron.bd` support mail, each with its own SMTP credentials read
+  from env vars only, never hardcoded), `service.ts` (`sendEmail()` — the
+  single seam everything should call; never throws, always logs the
+  attempt), and `templates/` (shared branded layout +
+  password-reset/email-verification templates, HTML-escaped user input).
+- `EmailLog` model (`recipient`, `sender`, `template`, `subject`, `status`,
+  `error`, `relatedType`/`relatedId`, `createdAt`) — an audit trail for
+  every send attempt, success or failure. Not a foreign-key relation to any
+  domain model, so logging a send never blocks on or cascades against the
+  record it's about.
+- Better Auth (`src/lib/auth/betterAuth.ts`) now has real
+  `emailAndPassword.sendResetPassword` and
+  `emailVerification.sendVerificationEmail` callbacks (`sendOnSignUp: true`
+  so a verification email actually goes out at registration). Both skip
+  silently for phone-only customers' synthetic sentinel email
+  (`{phone}@phone.bitoron.bd`, see `isPhoneEmail()`) — there's nothing real
+  to send to. `requireEmailVerification` is deliberately left `false`:
+  Bitoron is phone-first and many customers never supply a real email, so
+  verification stays informational, never a login gate.
+- `src/lib/auth/betterAuthClient.ts`'s `requestPasswordReset`,
+  `resetPassword`, and `verifyEmail` were hardcoded no-op stubs that always
+  reported success without calling Better Auth at all — every auth email
+  flow silently did nothing. Replaced with real calls to Better Auth's
+  `requestPasswordReset`/`resetPassword`/`verifyEmail` client methods.
+  `requestPasswordReset` always returns `{ ok: true }` regardless of the
+  underlying result (matching Better Auth's own server-side behavior) to
+  prevent account enumeration via response difference.
+- Verified end-to-end against a live (deliberately unreachable) SMTP host:
+  registration and password-reset requests both complete normally and
+  return 200 even when the email send fails; the failure is logged to
+  `EmailLog` with the transport error only (never the SMTP password);
+  phone-only registration and a nonexistent-email reset request both
+  correctly produce zero send attempts. Real Hostinger credentials are not
+  yet configured — see `SMTP_SYSTEM_PASS`/`SMTP_SUPPORT_PASS` in `.env`.
+
+Explicitly out of scope for this phase (tracked for later): order/reseller
+lifecycle emails, SMS, any change to the existing in-app
+`NotificationService`/`eventBus`.
+
 ## [0.1.0] — Homepage
 
 ### Added

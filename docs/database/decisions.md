@@ -398,3 +398,79 @@ point above, since deleting the files while that script still exists
 unmodified would make any future accidental re-run fail loudly (file not
 found) rather than silently (which is arguably the safer of the two
 failure modes, but worth deciding deliberately rather than by accident).
+
+## 25. Email Phase 1 scope, the phone-sentinel send guard, and why the
+verification/reset URLs are never built by hand
+
+An architecture audit (recorded in conversation history) found that
+`betterAuthClient.ts`'s `requestPasswordReset`/`resetPassword`/`verifyEmail`
+were hardcoded stubs returning `{ ok: true }` without calling Better Auth at
+all, and that Better Auth itself had no `sendResetPassword`/
+`sendVerificationEmail` callbacks configured — every auth email flow was a
+no-op. Phase 1 (this entry) implements only the SMTP foundation and these
+two Better Auth flows; order/reseller lifecycle emails were audited and
+scoped for a later phase, not built here.
+
+**Two independent mailbox identities, not one.** Hostinger provides
+`noreply@bitoron.bd` and `info@bitoron.bd` as separate mailboxes, each
+presumably with its own SMTP password — `smtpClient.ts` therefore keeps two
+independent credential sets (`SMTP_SYSTEM_USER`/`PASS`,
+`SMTP_SUPPORT_USER`/`PASS`) and two lazily-created transporters, rather than
+one shared login with a rewritten `From` header. Phase 1 only ever sends as
+`system` (`noreply@`); `support` exists now so a later phase (e.g. an
+admin-initiated email to a reseller) doesn't need a `smtpClient.ts` change,
+just a `sender: "support"` argument.
+
+**Reset/verification URLs are Better Auth's own, not reconstructed.**
+`emailAndPassword.sendResetPassword`'s callback receives an already-built
+`url` (`{baseURL}/reset-password/{token}?callbackURL=...`) that, when
+visited, redirects the browser to `{callbackURL}?token=...`. Passing
+`redirectTo: "/reset-password"` from `betterAuthClient.ts`'s
+`requestPasswordReset()` calls makes that final redirect land exactly on
+our existing `/(auth)/reset-password` page, which already reads
+`searchParams.token` — no route or page changes were needed. Verification
+email links point straight at our `/(auth)/verify-email?token=...&callbackURL=...`
+page by Better Auth's own default (no `redirectTo` needed there). Both were
+confirmed by reading the installed `better-auth` package's route source
+rather than assumed — the templates render whatever `url` they're handed,
+they never construct one themselves.
+
+**Phone-sentinel guard, not a schema/config gate.** Bitoron issues a
+synthetic `{phone}@phone.bitoron.bd` email (`isPhoneEmail()`,
+`src/lib/auth/validation.ts`) for customers who register without a real
+email. `sendOnSignUp: true` means Better Auth calls
+`sendVerificationEmail` for every signup regardless — the callback itself
+checks `isPhoneEmail(user.email)` and returns immediately without sending
+or logging anything for sentinel addresses. The same guard is in
+`sendResetPassword`. This was chosen over *not* setting `sendOnSignUp`
+(which would mean no verification email is ever sent automatically, for
+anyone) because the guard makes `sendOnSignUp: true` safe outright: a real
+email gets a real verification email, a phone-only signup produces zero
+SMTP calls and zero `EmailLog` rows — verified directly (registered one of
+each, checked server logs and the `EmailLog` table).
+
+**`requireEmailVerification` stays `false`, deliberately.** Setting it
+`true` would block login for any unverified account — including every
+phone-only customer, who by definition never receives a verification email
+at all. Verification is informational only in this phase; nothing in the
+app currently checks `user.emailVerified` to gate access.
+
+**Enumeration safety relies on Better Auth's own behavior, not new code.**
+Better Auth's `/request-password-reset` endpoint always returns the same
+200/generic-message response whether or not the email matches a user, and
+simulates the verification-token/DB-lookup work for a miss to resist timing
+analysis — confirmed by reading the endpoint source, not assumed.
+`sendResetPassword` (this app's callback) is only ever invoked for a real
+match, so `betterAuthClient.ts`'s `requestPasswordReset()` returns
+`{ ok: true }` unconditionally rather than branching on the result, so a
+network-level exception can't leak a different code path either. Verified:
+a request for a nonexistent email produces the identical UI and zero
+`EmailLog` rows.
+
+**Never verified against real Hostinger credentials.** All verification
+above used a deliberately unreachable `SMTP_HOST` (`.env`, gitignored) —
+proving the failure path (200 response, no crash, `EmailLog` FAILED row,
+transport error only — never the password — in server logs) and the
+correct-recipient/correct-template attempt, but not actual mail delivery.
+`SMTP_SYSTEM_PASS`/`SMTP_SUPPORT_PASS` are blank in `.env` pending real
+mailbox passwords.

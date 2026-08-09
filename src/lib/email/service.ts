@@ -1,0 +1,83 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import { getSmtpTransport, senderAddress, type EmailSender } from "./smtpClient";
+
+export interface SendEmailInput {
+  to: string;
+  sender: EmailSender;
+  /** Identifies which template this is for `EmailLog`/debugging — e.g. "password-reset". */
+  template: string;
+  subject: string;
+  html: string;
+  text: string;
+  relatedType?: string;
+  relatedId?: string;
+}
+
+export interface SendEmailResult {
+  success: boolean;
+  error?: string;
+}
+
+/**
+ * The one place anything in this app should call to send email. Never
+ * throws — a failed send is caught, logged to `EmailLog`, and reported back
+ * as `{ success: false }` so callers (login, password reset, order
+ * placement, ...) can proceed regardless of whether the email went out.
+ */
+export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  const from = senderAddress(input.sender);
+
+  try {
+    const transport = getSmtpTransport(input.sender);
+    await transport.sendMail({
+      from: `"Bitoron.bd" <${from}>`,
+      to: input.to,
+      subject: input.subject,
+      html: input.html,
+      text: input.text,
+    });
+
+    await logEmailAttempt({ ...input, from, status: "SENT" });
+    return { success: true };
+  } catch (error) {
+    // Never log the SMTP password — only the transport's own error message,
+    // which nodemailer does not include credentials in.
+    const message = error instanceof Error ? error.message : "Failed to send email.";
+    console.error(`[email] Failed to send "${input.template}" to ${input.to}:`, message);
+    await logEmailAttempt({ ...input, from, status: "FAILED", error: message });
+    return { success: false, error: message };
+  }
+}
+
+async function logEmailAttempt(params: {
+  to: string;
+  from: string;
+  template: string;
+  subject: string;
+  status: "SENT" | "FAILED";
+  error?: string;
+  relatedType?: string;
+  relatedId?: string;
+}): Promise<void> {
+  try {
+    if (!process.env.DATABASE_URL) return;
+
+    await prisma.emailLog.create({
+      data: {
+        recipient: params.to,
+        sender: params.from,
+        template: params.template,
+        subject: params.subject,
+        status: params.status,
+        error: params.error ?? null,
+        relatedType: params.relatedType ?? null,
+        relatedId: params.relatedId ?? null,
+      },
+    });
+  } catch (logError) {
+    // The audit trail failing to write must never mask the actual send
+    // result or throw into the caller.
+    console.error("[email] Failed to write EmailLog:", logError);
+  }
+}

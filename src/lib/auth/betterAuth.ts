@@ -1,6 +1,10 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "@/lib/prisma";
+import { isPhoneEmail } from "./validation";
+import { sendEmail } from "@/lib/email/service";
+import { passwordResetTemplate } from "@/lib/email/templates/passwordReset";
+import { verifyEmailTemplate } from "@/lib/email/templates/verifyEmail";
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
@@ -20,6 +24,61 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+    // Called by Better Auth's own /request-password-reset endpoint with a
+    // pre-built, working reset URL (already pointed at our /reset-password
+    // page — see `redirectTo` passed from betterAuthClient.ts). Swallow any
+    // error from the callback body itself (not just the SMTP send, which
+    // sendEmail() already never throws for) so a template/logging bug here
+    // can never surface as a broken password-reset *request*.
+    sendResetPassword: async ({ user, url }) => {
+      try {
+        // Phone-only customers are stored with a synthetic, non-deliverable
+        // sentinel email (`{phone}@phone.bitoron.bd`, see validation.ts) —
+        // never attempt to send real mail to it.
+        if (isPhoneEmail(user.email)) return;
+
+        const { subject, html, text } = passwordResetTemplate({ name: user.name, url });
+        await sendEmail({
+          to: user.email,
+          sender: "system",
+          template: "password-reset",
+          subject,
+          html,
+          text,
+          relatedType: "User",
+          relatedId: user.id,
+        });
+      } catch (error) {
+        console.error("[auth] sendResetPassword callback failed:", error);
+      }
+    },
+  },
+  // `sendOnSignUp` dispatches a verification email at registration.
+  // `requireEmailVerification` is intentionally NOT set (defaults false) —
+  // Bitoron is phone-first and many customers register with no real email
+  // at all, so verification must stay informational, never a login gate.
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      try {
+        if (isPhoneEmail(user.email)) return;
+
+        const { subject, html, text } = verifyEmailTemplate({ name: user.name, url });
+        await sendEmail({
+          to: user.email,
+          sender: "system",
+          template: "email-verification",
+          subject,
+          html,
+          text,
+          relatedType: "User",
+          relatedId: user.id,
+        });
+      } catch (error) {
+        console.error("[auth] sendVerificationEmail callback failed:", error);
+      }
+    },
   },
   // Bitoron is phone-first: `phone` is the required, unique identifier on the
   // `User` model (NOT NULL, @unique in schema.prisma), while `email` is
