@@ -13,6 +13,7 @@ import {
   addWalletBalanceAction,
   getAdminWalletsAction,
   getAdminWalletTransactionsAction,
+  releaseMaturedResellerProfitAction,
   type AdminWalletRow,
   type AdminWalletTransactionRow,
 } from "@/app/actions/admin/financeActions";
@@ -35,6 +36,7 @@ export default function WalletsManager({
   const [remarks, setRemarks] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isReleasing, setIsReleasing] = useState(false);
   const { success, error } = useToast();
 
   async function refresh() {
@@ -93,15 +95,42 @@ export default function WalletsManager({
     [wallets],
   );
 
+  const totalPendingProfit = useMemo(
+    () => wallets.reduce((sum, w) => sum + (w.pendingProfit || 0), 0),
+    [wallets],
+  );
+
+  async function handleReleaseMaturedProfit() {
+    setIsReleasing(true);
+    const result = await releaseMaturedResellerProfitAction();
+    setIsReleasing(false);
+
+    if (!result.success) {
+      error(result.error ?? "Failed to release matured profit.");
+      return;
+    }
+    if (result.releasedCount === 0) {
+      success("No profit entries have matured yet.");
+    } else {
+      success(`Released ${formatTaka(result.totalAmount)} across ${result.releasedCount} order(s).`);
+    }
+    await refresh();
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <AdminPageHeader
         title="Reseller Wallets & Earnings"
         description="Monitor reseller earnings, pending delivery settlements, and immutable transaction ledgers."
+        action={
+          <Button onClick={handleReleaseMaturedProfit} disabled={isReleasing} variant="secondary">
+            {isReleasing ? "Releasing…" : "Release Matured Profits"}
+          </Button>
+        }
       />
 
       {/* Metrics Row */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Available Balance</p>
           <p className="mt-1 text-2xl font-extrabold text-ink-900">{formatTaka(totalAvailableBalance)}</p>
@@ -111,6 +140,11 @@ export default function WalletsManager({
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Held Balance</p>
           <p className="mt-1 text-2xl font-extrabold text-accent-500">{formatTaka(totalHeldBalance)}</p>
           <p className="mt-1 text-xs text-ink-500">Held pending order delivery settlement</p>
+        </div>
+        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Pending Profit</p>
+          <p className="mt-1 text-2xl font-extrabold text-amber-600">{formatTaka(totalPendingProfit)}</p>
+          <p className="mt-1 text-xs text-ink-500">Accrued on delivery, not yet released to available balance</p>
         </div>
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Total Lifetime Withdrawn</p>
@@ -182,6 +216,14 @@ export default function WalletsManager({
               align: "right",
               cell: (w) => (
                 <span className="font-semibold text-accent-500">{formatTaka(w.heldBalance)}</span>
+              ),
+            },
+            {
+              header: "Pending Profit",
+              align: "right",
+              hideOnMobile: true,
+              cell: (w) => (
+                <span className="font-semibold text-amber-600">{formatTaka(w.pendingProfit)}</span>
               ),
             },
             {

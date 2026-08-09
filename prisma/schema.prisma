@@ -117,6 +117,8 @@ enum WalletTransactionType {
   delivery_deduction
   deposit_refund
   delivery_cost_deduction
+  /** Reseller's earned profit on a delivered order — see WalletProjectionService for how PENDING/COMPLETED/REVERSED status affects balance. */
+  reseller_profit
 }
 
 enum WalletTransactionStatus {
@@ -848,6 +850,7 @@ model WalletTransaction {
 
   wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
+  @@unique([orderId, type])
   @@index([walletId])
   @@index([orderId])
 }

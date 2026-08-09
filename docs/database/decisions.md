@@ -474,3 +474,87 @@ transport error only — never the password — in server logs) and the
 correct-recipient/correct-template attempt, but not actual mail delivery.
 `SMTP_SYSTEM_PASS`/`SMTP_SUPPORT_PASS` are blank in `.env` pending real
 mailbox passwords.
+
+## 26. Reseller profit settlement: accrue-then-release, not instant credit —
+why, and what protects against double-crediting the wrong wallet
+
+An audit (recorded in conversation history) found the single most severe
+gap in the platform: `Order.resellerProfit` was computed and displayed
+everywhere but never converted into a real, withdrawable `WalletTransaction`
+— `WalletTransactionType` had no "profit" case at all, and
+`OrderService.settleOrder()` (the only function that touched anything
+adjacent) was unreachable from any live UI and only ever handled the
+security deposit, never profit. This entry records the design actually
+implemented, and why each piece is shaped the way it is.
+
+**Accrue-then-release, not instant crediting.** `DELIVERED` is not a final
+state in the current `OrderStatus` machine — an order can still be
+disputed. Crediting profit as instantly spendable at delivery risks a fast
+withdrawal clearing before a dispute resolves. Instead: a `reseller_profit`
+`WalletTransaction` is written with `status: PENDING` on delivery (counts
+toward `lifetimeEarnings`, never `availableBalance`); an admin action
+(`ResellerEarningsService.releaseMaturedProfit()`, exposed as a "Release
+Matured Profits" button on `/admin/wallets` — manual for MVP, callable from
+a future scheduled job unchanged) transitions matured entries to
+`COMPLETED` after a clearance window. The window length is a business
+decision, not a technical one — stored as the `reseller_profit_clearance_days`
+`SystemSetting` (default 7), following the exact pattern already used for
+the reseller deposit default, specifically so it's admin-editable without a
+deploy.
+
+**Wallet owner is resolved via `resellerId → Reseller.userId`, never
+`Order.userId` — traced and confirmed with a real order, not assumed.**
+`Order.userId` is the order's *owner* — for a reseller-self-submitted order
+that's genuinely the reseller's own account, but for a storefront order
+attributed via a referral code (`checkoutActions.ts`'s after-the-fact
+`resellerId` update) it's the *customer's* account. Verified live using an
+existing referral-attributed order (`Order.userId` ≠ `Reseller.userId`):
+delivering it credited the reseller's wallet, confirmed by checking which
+wallet the resulting `WalletTransaction.walletId` actually belonged to, not
+just that *a* transaction was created.
+
+**Three independent layers against double-crediting, not one.** (1) A
+structural guard in `orderService.updateOrderStatus()`: only a genuine
+`currentStatus !== "DELIVERED" && newStatus === "DELIVERED"` transition
+accrues — re-saving an order that's already `DELIVERED` (e.g. an admin
+re-clicking, or the UI's own "only send status if it changed" optimization
+means this mostly can't even reach the server, but a raw retried request
+still could) is a no-op. (2) A defensive existence check
+(`findLedgerEntryByOrderAndType`) before inserting, inside the same
+transaction. (3) A new `@@unique([orderId, type])` constraint on
+`WalletTransaction` — the real backstop, verified by attempting a raw
+duplicate insert directly against the database (bypassing the application
+entirely), which Postgres correctly rejected with a unique-violation error.
+Checked before adding this constraint that no existing transaction type
+legitimately inserts more than once per `(orderId, type)` pair — `hold`
+already follows a find-then-update pattern for the exact same reason, so
+this formalizes an invariant that was already implicit.
+
+**Atomicity**: the profit-accrual write happens inside the *same*
+`prisma.$transaction` that updates the order's status — reusing exactly the
+transaction boundary already used for the security-deposit hold/release
+transition on the same code path. This required `PrismaWalletRepository.appendLedgerEntry()`
+to accept an optional external transaction client (it previously always
+opened its own, which would have made the order-status write and the
+profit-credit write two separate, non-atomic operations — a crash between
+them would have left an order marked `DELIVERED` with no corresponding
+ledger entry, silently losing the reseller's earnings).
+
+**Reversal exists as a capability, not a wired trigger.** `ResellerEarningsService.reverseAccruedProfit()`
+(`PENDING → REVERSED`, audit-logged) is implemented because a `PENDING`
+entry can only safely be released or reversed, never left ambiguous — but
+nothing calls it yet. The current `OrderStatus` state machine has no
+transition representing a *post-delivery* return (`DELIVERED`'s only next
+state is `CLOSED`, itself unreachable from any live path); `CANCELLED` and
+`RETURNED` are both only reachable *before* `DELIVERED`, so an order that
+takes either path never accrued profit in the first place — nothing to
+reverse. Wiring a real post-delivery-return status transition is a
+follow-on decision for whoever owns that product call, not assumed here.
+
+**Reports were deliberately left untouched.** `reportActions.ts` still sums
+`Order.resellerProfit` directly — "how much profit has this business
+generated" is intentionally a different question from "how much can this
+reseller withdraw right now," and conflating them would make a report for
+a past period change retroactively as profit clears. `Order.resellerProfit`
+(the snapshot) and the `reseller_profit` ledger entry it produces (the
+payout mechanism) are related but deliberately separate sources of truth.

@@ -1,21 +1,30 @@
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
+import ProfitClearanceForm from "@/components/admin/settings/ProfitClearanceForm";
 import { getDefaultResellerSecurityDepositWithMeta } from "@/lib/reseller/depositSettings";
+import { getResellerProfitClearanceDaysWithMeta } from "@/lib/reseller/profitSettings";
 
 export const metadata = {
-  title: "Reseller Security Deposit | Bitoron.bd Admin",
+  title: "Reseller Finance Settings | Bitoron.bd Admin",
 };
 
 export default async function AdminResellerSettingsPage() {
-  const { amount, updatedAt } = await getDefaultResellerSecurityDepositWithMeta();
+  const [{ amount, updatedAt }, profitClearance] = await Promise.all([
+    getDefaultResellerSecurityDepositWithMeta(),
+    getResellerProfitClearanceDaysWithMeta(),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
       <AdminPageHeader
-        title="Reseller Security Deposit"
-        description="Set the default required security deposit balance for resellers. Individual resellers can still have a custom amount set on their profile."
+        title="Reseller Finance Settings"
+        description="Security deposit and profit clearance defaults for resellers. Individual resellers can still have a custom deposit amount set on their profile."
       />
       <ResellerDepositForm initialAmount={amount} initialUpdatedAt={updatedAt ? updatedAt.toISOString() : null} />
+      <ProfitClearanceForm
+        initialDays={profitClearance.days}
+        initialUpdatedAt={profitClearance.updatedAt ? profitClearance.updatedAt.toISOString() : null}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm";
 import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
+import ProfitClearanceForm from "@/components/admin/settings/ProfitClearanceForm";
 import TestEmailForm from "@/components/admin/settings/TestEmailForm";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
@@ -27,6 +28,8 @@ interface SettingsManagerProps {
   initialDeliveryUpdatedAt: string | null;
   initialResellerDepositAmount: number;
   initialResellerDepositUpdatedAt: string | null;
+  initialProfitClearanceDays: number;
+  initialProfitClearanceUpdatedAt: string | null;
 }
 
 export default function SettingsManager({
@@ -34,6 +37,8 @@ export default function SettingsManager({
   initialDeliveryUpdatedAt,
   initialResellerDepositAmount,
   initialResellerDepositUpdatedAt,
+  initialProfitClearanceDays,
+  initialProfitClearanceUpdatedAt,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -257,6 +262,14 @@ export default function SettingsManager({
         <ResellerDepositForm
           initialAmount={initialResellerDepositAmount}
           initialUpdatedAt={initialResellerDepositUpdatedAt}
+          embedded
+        />
+      </Card>
+
+      <Card title="Reseller profit clearance">
+        <ProfitClearanceForm
+          initialDays={initialProfitClearanceDays}
+          initialUpdatedAt={initialProfitClearanceUpdatedAt}
           embedded
         />
       </Card>

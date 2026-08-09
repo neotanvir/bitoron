@@ -227,6 +227,14 @@ export class OrderService {
       );
     }
 
+    // Structural idempotency guard: only a genuine transition INTO DELIVERED
+    // accrues profit — re-running this on an order that's already DELIVERED
+    // (e.g. an admin re-clicking, or a retried request) must never re-credit.
+    // Combined with the defensive ledger-existence check below and the
+    // @@unique([orderId, type]) DB constraint, this is protected at three
+    // independent layers.
+    const isEnteringDelivered = currentStatus !== "DELIVERED" && newStatus === "DELIVERED";
+
     await prisma.$transaction(async (tx) => {
       const order = await tx.order.update({
         where: { id: orderId },
@@ -259,6 +267,44 @@ export class OrderService {
           await walletRepository.transitionLedgerHoldStatus(orderId, "CONSUMED", tx);
         } else if (newStatus === "CANCELLED" && !existing.handedToCourierAt) {
           await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
+        }
+      }
+
+      // Reseller profit accrual — atomic with the status write. The wallet
+      // owner is ALWAYS resolved via resellerId -> Reseller.userId, never
+      // Order.userId: for storefront orders attributed via a referral code,
+      // Order.userId is the *customer's* own account, not the reseller's
+      // (see checkoutActions.ts's after-the-fact resellerId attribution).
+      const profitAmount = Number(existing.resellerProfit);
+      if (isEnteringDelivered && existing.resellerId && profitAmount > 0) {
+        const reseller = await tx.reseller.findUnique({
+          where: { id: existing.resellerId },
+          select: { userId: true },
+        });
+
+        if (reseller) {
+          const alreadyCredited = await walletRepository.findLedgerEntryByOrderAndType(
+            orderId,
+            "reseller_profit",
+            tx,
+          );
+
+          if (!alreadyCredited) {
+            await walletRepository.appendLedgerEntry(
+              {
+                userId: reseller.userId,
+                orderId,
+                type: "reseller_profit",
+                status: "PENDING",
+                amount: profitAmount,
+                referenceId: orderId,
+                remarks: `Reseller profit accrued on delivery of order #${existing.orderNumber}`,
+                description: `Reseller profit accrued on delivery of order #${existing.orderNumber}`,
+                createdBy: updatedBy,
+              },
+              tx,
+            );
+          }
         }
       }
 

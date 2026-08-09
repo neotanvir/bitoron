@@ -220,6 +220,10 @@ export interface ResellerDashboardData {
     outstandingDue: number;
     totalWithdrawn: number;
     currency: string;
+    /** Reseller profit accrued on delivered orders but still inside its clearance window — real, but never withdrawable until an admin releases it. */
+    pendingProfit: number;
+    /** Total reseller profit ever accrued (pending + released), unaffected by later withdrawals — "how much I've earned, ever." */
+    lifetimeEarnings: number;
   } | null;
   /** Whether the reseller's own wallet currently meets their required security deposit — same figure the checkout success page shows. */
   depositStatus: "PENDING" | "VERIFIED";
@@ -354,6 +358,8 @@ export async function getResellerDashboardDataAction(): Promise<{
           outstandingDue: walletProjection.outstandingDue,
           totalWithdrawn,
           currency: walletProjection.currency,
+          pendingProfit: walletProjection.pendingProfit,
+          lifetimeEarnings: walletProjection.lifetimeEarnings,
         },
         depositStatus,
         requiredSecurityDeposit,

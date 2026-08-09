@@ -9,6 +9,10 @@ import {
   getDefaultResellerSecurityDeposit,
   setDefaultResellerSecurityDeposit,
 } from "@/lib/reseller/depositSettings";
+import {
+  getResellerProfitClearanceDays,
+  setResellerProfitClearanceDays,
+} from "@/lib/reseller/profitSettings";
 import { emailError } from "@/lib/auth/validation";
 import { sendEmail } from "@/lib/email/service";
 import { testEmailTemplate } from "@/lib/email/templates/testEmail";
@@ -109,6 +113,49 @@ export async function updateResellerDepositSettingAction(
     return { success: true, amount: saved };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update reseller deposit setting.";
+    return { success: false, error: message };
+  }
+}
+
+export async function getResellerProfitClearanceSettingAction(): Promise<
+  { success: true; days: number } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const days = await getResellerProfitClearanceDays();
+    return { success: true, days };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load profit clearance setting.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateResellerProfitClearanceSettingAction(
+  days: number,
+): Promise<{ success: true; days: number } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (!Number.isFinite(days) || days < 0) {
+      return { success: false, error: "Clearance period must be a non-negative number of days." };
+    }
+
+    const saved = await setResellerProfitClearanceDays(Math.round(days));
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "RESELLER_PROFIT_CLEARANCE_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "reseller_profit_clearance_days",
+      remarks: `Reseller profit clearance window set to ${saved} day(s)`,
+    });
+
+    revalidatePath("/admin/settings/resellers");
+    revalidatePath("/admin/settings");
+
+    return { success: true, days: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update profit clearance setting.";
     return { success: false, error: message };
   }
 }

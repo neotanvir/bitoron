@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { ResellerEarningsService } from "@/lib/finance/ResellerEarningsService";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -19,6 +20,8 @@ export interface AdminWalletRow {
   heldBalance: number;
   totalBalance: number;
   totalWithdrawn: number;
+  /** Reseller profit accrued on delivered orders but still inside its clearance window — see ResellerEarningsService. */
+  pendingProfit: number;
   currency: string;
 }
 
@@ -104,6 +107,7 @@ export async function getAdminWalletsAction(): Promise<{
         heldBalance: projection.heldBalance,
         totalBalance: projection.totalBalance,
         totalWithdrawn,
+        pendingProfit: projection.pendingProfit,
         currency: w.currency,
       });
     }
@@ -439,6 +443,31 @@ export async function addWalletBalanceAction(input: {
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to add balance.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Releases every reseller-profit ledger entry whose clearance window has
+ * elapsed since delivery, moving it from pending to real available balance.
+ * Manual/admin-triggered for MVP — see `ResellerEarningsService`.
+ */
+export async function releaseMaturedResellerProfitAction(): Promise<
+  { success: true; releasedCount: number; totalAmount: number } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const { releasedCount, totalAmount } = await ResellerEarningsService.releaseMaturedProfit({
+      releasedBy: admin.id,
+    });
+
+    revalidatePath("/admin/wallets");
+    revalidatePath("/reseller");
+
+    return { success: true, releasedCount, totalAmount };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to release matured reseller profit.";
     return { success: false, error: message };
   }
 }

@@ -570,6 +570,72 @@ lifecycle emails, SMS, any change to the existing in-app
   no drift. `betterAuth.ts` never reads SMTP env vars directly; it only
   goes through `sendEmail()`.
 
+### Added — Reseller profit settlement
+- Resellers now actually get paid for delivered orders. `Order.resellerProfit`
+  was computed and displayed everywhere but never converted into a real,
+  withdrawable wallet balance — this closes that gap with a two-phase
+  accrue-then-release model, not instant crediting: on a genuine transition
+  into `DELIVERED` (never on a re-save of an already-delivered order), a new
+  `reseller_profit` `WalletTransaction` is appended with `status: PENDING`,
+  atomically with the order status write (same `prisma.$transaction` that
+  already handles the security-deposit hold transition). PENDING profit
+  counts toward `lifetimeEarnings` but never `availableBalance` — an admin
+  releases it (`PENDING` → `COMPLETED`) once its clearance window has
+  elapsed, via a new "Release Matured Profits" button on `/admin/wallets`
+  (manual for MVP; the same `ResellerEarningsService.releaseMaturedProfit()`
+  can be called from a scheduled job later with no logic change).
+- Wallet owner is always resolved via `Order.resellerId` → `Reseller.userId`
+  — **never** `Order.userId`. For storefront orders attributed via a
+  referral code, `Order.userId` is the *customer's* own account, not the
+  reseller's; using it would have credited the wrong wallet (or none at
+  all). Verified live: a referral-attributed order credited the referring
+  reseller's wallet, not the customer's.
+- New `reseller_profit_clearance_days` `SystemSetting` (default 7,
+  admin-editable at `/admin/settings` and `/admin/settings/resellers`,
+  `ProfitClearanceForm.tsx`) — the same env-free, DB-backed pattern already
+  used for the reseller deposit default.
+- Double-crediting is prevented at three independent layers: (1) a
+  structural guard — only `currentStatus !== "DELIVERED" && newStatus === "DELIVERED"`
+  accrues, so re-saving an already-delivered order is a no-op; (2) a
+  defensive existence check before inserting; (3) a new
+  `@@unique([orderId, type])` constraint on `WalletTransaction` — verified
+  by attempting a raw duplicate insert directly against the DB, which
+  Postgres correctly rejected.
+- `WalletProjectionService`'s `WalletProjection` gained `pendingProfit` and
+  `lifetimeEarnings`, computed from the ledger alongside the existing
+  balance fields — `pendingProfit` for `PENDING` `reseller_profit` entries
+  (real, but never counted in `availableBalance`), `lifetimeEarnings` as a
+  monotonically-increasing "total ever earned" figure unaffected by later
+  withdrawals. `PrismaWalletRepository.appendLedgerEntry()` now accepts an
+  optional external transaction client (mirroring its sibling
+  `transitionLedgerHoldStatus`) so it can participate in the caller's own
+  `prisma.$transaction` instead of always opening its own.
+- Reseller dashboard gained "Pending Profit" and "Lifetime Earnings" cards,
+  visually distinct (amber) from "Available Balance" specifically so
+  pending profit is never mistaken for withdrawable balance. Admin
+  `/admin/wallets` gained matching "Total Pending Profit" metrics and a
+  "Pending Profit" column per wallet.
+- Every release and reversal writes an `AuditLogService` entry
+  (`RESELLER_PROFIT_RELEASED` / `RESELLER_PROFIT_REVERSED`). Reversal
+  (`ResellerEarningsService.reverseAccruedProfit()`) exists as a
+  ready-to-use capability but isn't wired to any order-status transition
+  yet — the current `OrderStatus` state machine has no transition
+  representing a *post-delivery* return (`DELIVERED`'s only next state is
+  `CLOSED`); a `CANCELLED`/`RETURNED` order never accrues profit in the
+  first place since those are only reachable *before* `DELIVERED`.
+- Verified live end-to-end: a direct customer order (no `resellerId`)
+  reaching `DELIVERED` created zero `reseller_profit` entries even though
+  its `Order.resellerProfit` snapshot was non-zero (confirms the code
+  gates on `resellerId` presence, not profit amount); a referral order
+  correctly credited the referring reseller's wallet as `PENDING`; backdating
+  that entry past the clearance window and clicking "Release Matured
+  Profits" moved it to `COMPLETED` and increased available balance by
+  exactly the released amount, visible immediately on `/admin/wallets`.
+- Explicitly unchanged, as required: `reportActions.ts` (still reads
+  `Order.resellerProfit` directly — a different, intentionally separate
+  question from wallet balance), checkout/pricing, withdrawal
+  request/approval logic, payment gateway.
+
 ## [0.1.0] — Homepage
 
 ### Added

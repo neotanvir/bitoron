@@ -10,7 +10,7 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate, humanizeOrderStatus } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag } from "lucide-react";
+import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag, Clock, TrendingUp } from "lucide-react";
 import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
 import {
   getResellerProductsAction,
@@ -323,8 +323,13 @@ export default function ResellerDashboardClient({
           </div>
         )}
 
-        {/* Metrics Overview — Powered strictly by WalletProjectionService */}
-        <div className="grid gap-4 sm:grid-cols-4">
+        {/* Metrics Overview — Powered strictly by WalletProjectionService.
+            "Available Balance" is the only figure that's actually
+            withdrawable right now — Pending Profit is real money you've
+            earned but is still inside its clearance window, deliberately
+            kept visually and semantically separate so it's never mistaken
+            for spendable balance. */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Available Balance</span>
@@ -334,6 +339,30 @@ export default function ResellerDashboardClient({
               {formatTaka(wallet?.availableBalance || 0)}
             </p>
             <p className="mt-1 text-xs text-ink-500">Ready for instant payout</p>
+          </div>
+
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">Pending Profit</span>
+              <Clock className="size-4 text-amber-600" aria-hidden="true" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-amber-600">
+              {formatTaka(wallet?.pendingProfit || 0)}
+            </p>
+            <p className="mt-1 text-xs text-amber-700/80">
+              Earned on delivered orders — not yet withdrawable, released after admin review
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Lifetime Earnings</span>
+              <TrendingUp className="size-4 text-primary-600" aria-hidden="true" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-ink-900">
+              {formatTaka(wallet?.lifetimeEarnings || 0)}
+            </p>
+            <p className="mt-1 text-xs text-ink-500">Total profit ever earned, pending + released</p>
           </div>
 
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">

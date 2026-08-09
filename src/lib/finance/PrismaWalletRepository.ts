@@ -18,8 +18,16 @@ export interface AppendLedgerEntryInput {
 export class PrismaWalletRepository {
   /**
    * Append-only ledger transaction writer. Never modifies or deletes past records.
+   *
+   * Pass `tx` when this write must be atomic with other changes in the same
+   * request (e.g. an order status update) — without it, this opens its own
+   * transaction, which is fine for standalone callers but would NOT be
+   * atomic with a caller's own `prisma.$transaction` block.
    */
-  public async appendLedgerEntry(input: AppendLedgerEntryInput) {
+  public async appendLedgerEntry(
+    input: AppendLedgerEntryInput,
+    tx?: import("@prisma/client").Prisma.TransactionClient,
+  ) {
     const {
       userId,
       orderId,
@@ -33,11 +41,11 @@ export class PrismaWalletRepository {
       createdBy,
     } = input;
 
-    return prisma.$transaction(async (tx) => {
+    const run = async (client: import("@prisma/client").Prisma.TransactionClient) => {
       // Find or create wallet for user
-      let wallet = await tx.wallet.findUnique({ where: { userId } });
+      let wallet = await client.wallet.findUnique({ where: { userId } });
       if (!wallet) {
-        wallet = await tx.wallet.create({
+        wallet = await client.wallet.create({
           data: {
             userId,
             totalBalance: 0,
@@ -51,7 +59,7 @@ export class PrismaWalletRepository {
       const balanceBefore = Number(wallet.totalBalance);
       const balanceAfter = balanceBefore + (type === "withdrawal" || type === "delivery_deduction" ? -amount : amount);
 
-      const entry = await tx.walletTransaction.create({
+      const entry = await client.walletTransaction.create({
         data: {
           walletId: wallet.id,
           orderId: orderId ?? null,
@@ -69,6 +77,64 @@ export class PrismaWalletRepository {
       });
 
       return entry;
+    };
+
+    if (tx) return run(tx);
+    return prisma.$transaction(run);
+  }
+
+  /**
+   * Looks up the most recent ledger entry of a given type for an order —
+   * used as a defensive existence check before appending a once-per-order
+   * entry (e.g. `reseller_profit`), on top of the `@@unique([orderId, type])`
+   * DB constraint that makes a genuine duplicate insert fail outright.
+   */
+  public async findLedgerEntryByOrderAndType(
+    orderId: string,
+    type: WalletTransactionType,
+    tx?: import("@prisma/client").Prisma.TransactionClient,
+  ) {
+    const client = tx ?? prisma;
+    return client.walletTransaction.findFirst({
+      where: { orderId, type },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  /**
+   * Transitions a PENDING `reseller_profit` entry to COMPLETED (released to
+   * available balance) or REVERSED (order was cancelled/returned before
+   * release — no money ever became spendable, so no clawback needed).
+   * Idempotent: calling with the entry's current status is a no-op.
+   */
+  public async transitionProfitEntryStatus(
+    orderId: string,
+    targetStatus: "COMPLETED" | "REVERSED",
+    tx?: import("@prisma/client").Prisma.TransactionClient,
+  ) {
+    const client = tx ?? prisma;
+    const existing = await client.walletTransaction.findFirst({
+      where: { orderId, type: "reseller_profit" },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!existing) {
+      throw new Error(`No reseller_profit ledger entry found for order '${orderId}'`);
+    }
+
+    if (existing.status === targetStatus) {
+      return existing;
+    }
+
+    if (existing.status !== "PENDING") {
+      throw new Error(
+        `Reseller profit entry for order '${orderId}' has status '${existing.status}', expected 'PENDING'`,
+      );
+    }
+
+    return client.walletTransaction.update({
+      where: { id: existing.id },
+      data: { status: targetStatus },
     });
   }
 

@@ -7,6 +7,10 @@ export interface WalletProjection {
   availableBalance: number;
   outstandingDue: number;
   currency: string;
+  /** Reseller profit accrued on delivered orders but still inside its clearance window — real, but not yet spendable/withdrawable. Never counted in availableBalance. */
+  pendingProfit: number;
+  /** Total reseller profit ever accrued (PENDING + COMPLETED, excluding REVERSED) — monotonically increasing, unaffected by later withdrawals. A "how much have I earned, ever" figure, distinct from totalBalance. */
+  lifetimeEarnings: number;
 }
 
 export class WalletProjectionService {
@@ -33,11 +37,15 @@ export class WalletProjectionService {
         availableBalance: 0,
         outstandingDue: 0,
         currency: "BDT",
+        pendingProfit: 0,
+        lifetimeEarnings: 0,
       };
     }
 
     let totalBalance = 0;
     let heldBalance = 0;
+    let pendingProfit = 0;
+    let lifetimeEarnings = 0;
 
     for (const tx of wallet.transactions) {
       const amount = Number(tx.amount);
@@ -62,6 +70,19 @@ export class WalletProjectionService {
         case "delivery_cost_deduction":
           totalBalance -= amount;
           break;
+        case "reseller_profit":
+          // PENDING: accrued but still inside its clearance window — real
+          // earnings, but never spendable until released. COMPLETED: released,
+          // now real balance. REVERSED: order was cancelled/returned before
+          // release — contributes nothing, as if it never happened.
+          if (status === "PENDING") {
+            pendingProfit += amount;
+            lifetimeEarnings += amount;
+          } else if (status === "COMPLETED") {
+            totalBalance += amount;
+            lifetimeEarnings += amount;
+          }
+          break;
       }
     }
 
@@ -78,6 +99,8 @@ export class WalletProjectionService {
       availableBalance,
       outstandingDue: Number(wallet.outstandingDue),
       currency: wallet.currency,
+      pendingProfit,
+      lifetimeEarnings,
     };
   }
 }
