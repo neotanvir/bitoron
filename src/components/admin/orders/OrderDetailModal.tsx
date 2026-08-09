@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import { Check, Truck, X } from "lucide-react";
 import Modal from "@/components/admin/Modal";
@@ -16,12 +17,16 @@ import {
   useProduct,
 } from "@/lib/admin/store";
 import type { AdminOrder } from "@/lib/admin/store";
+import { verifyOrderDepositProofAction } from "@/app/actions/admin/orderActions";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface OrderDetailModalProps {
   order: AdminOrder;
   onClose: () => void;
   /** Opens the edit modal for this order. */
   onEdit: () => void;
+  /** Refetches orders after an in-modal action (e.g. deposit proof verify/reject). */
+  onSaved?: () => void;
 }
 
 /** Payment-method enum → human label. */
@@ -93,7 +98,22 @@ function OrderItemRow({ item }: { item: AdminOrder["items"][number] }) {
  * All data is read from the shared order store (through `useProduct` for line
  * thumbnails), so the view stays in sync with status updates automatically.
  */
-export default function OrderDetailModal({ order, onClose, onEdit }: OrderDetailModalProps) {
+export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: OrderDetailModalProps) {
+  const { success, error: toastError } = useToast();
+  const [verifying, setVerifying] = useState(false);
+
+  async function handleVerifyDeposit(approve: boolean) {
+    setVerifying(true);
+    const result = await verifyOrderDepositProofAction({ orderId: order.id, approve });
+    setVerifying(false);
+    if (!result.success) {
+      toastError(result.error ?? "Failed to update deposit proof.");
+      return;
+    }
+    success(approve ? "Deposit proof verified" : "Deposit proof rejected");
+    onSaved?.();
+  }
+
   const timeline = orderTimeline(order.status);
   const subtotal = orderSubtotal(order.items);
   const itemDiscount = order.items.reduce((sum, item) => sum + item.discount, 0);
@@ -147,6 +167,55 @@ export default function OrderDetailModal({ order, onClose, onEdit }: OrderDetail
                 <Badge tone="green">Verified</Badge>
               ) : (
                 <Badge tone="amber">Pending</Badge>
+              )}
+            </Field>
+          )}
+          {order.depositProofStatus && order.depositProofStatus !== "NOT_REQUIRED" && (
+            <Field label="Deposit proof">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  tone={
+                    order.depositProofStatus === "VERIFIED"
+                      ? "green"
+                      : order.depositProofStatus === "REJECTED"
+                        ? "red"
+                        : "amber"
+                  }
+                >
+                  {humanizeStatus(order.depositProofStatus)}
+                </Badge>
+                {order.depositProofUrl && (
+                  <a
+                    href={order.depositProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-primary-600 underline"
+                  >
+                    View proof
+                  </a>
+                )}
+                {order.depositProofStatus === "SUBMITTED" && (
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() => handleVerifyDeposit(true)}
+                      disabled={verifying}
+                      className="!h-8 !px-3 !text-xs"
+                    >
+                      Verify
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => handleVerifyDeposit(false)}
+                      disabled={verifying}
+                      className="!h-8 !px-3 !text-xs"
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                )}
+              </div>
+              {order.depositProofRemarks && (
+                <p className="mt-1 text-xs text-ink-500">Remarks: {order.depositProofRemarks}</p>
               )}
             </Field>
           )}

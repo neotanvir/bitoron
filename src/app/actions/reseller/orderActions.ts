@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
+import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 export interface ResellerOrderItemInput {
   productId: string;
@@ -215,6 +216,17 @@ export async function createResellerOrderAction(
       input.shippingAddress.city,
     );
 
+    // Security deposit proof gate: only required when the reseller's own
+    // wallet balance doesn't already meet their required deposit floor (the
+    // same figure the dashboard's deposit-status badge already compares
+    // against). A reseller already collateralized skips the proof step
+    // entirely — this never adds friction for resellers in good standing.
+    const requiredDeposit = await resolveResellerSecurityDeposit(
+      reseller.securityDepositOverride != null ? Number(reseller.securityDepositOverride) : null,
+    );
+    const walletProjectionForDeposit = await walletProjectionService.getProjectedBalance(user.id);
+    const depositAlreadyMet = walletProjectionForDeposit.totalBalance >= requiredDeposit;
+
     const { orderId, orderNumber } = await prisma.$transaction(async (tx) => {
       // 1. Create Customer Address
       const address = await tx.address.create({
@@ -308,6 +320,7 @@ export async function createResellerOrderAction(
           platformCost,
           shippingAddressId: address.id,
           createdBy: user.id,
+          depositProofStatus: depositAlreadyMet ? "NOT_REQUIRED" : "PENDING_SUBMISSION",
         },
       });
 
@@ -445,6 +458,73 @@ export async function requestResellerWithdrawalAction(input: {
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to submit withdrawal request.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Reseller submits payment proof for an order's outstanding security
+ * deposit. Only valid while the order is awaiting submission or was
+ * previously rejected (resubmission). Does not touch wallet balances or
+ * order status — admin verification (`verifyOrderDepositProofAction`) is
+ * what unblocks the order's own status transitions.
+ */
+export async function submitOrderDepositProofAction(input: {
+  orderId: string;
+  proofUrl: string;
+  note?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
+
+    if (!input.proofUrl?.trim()) {
+      return { success: false, error: "Payment proof (screenshot/receipt URL) is required." };
+    }
+
+    const reseller = await prisma.reseller.findUnique({ where: { userId: user.id } });
+    if (!reseller) {
+      return { success: false, error: "Active reseller profile required." };
+    }
+
+    const order = await prisma.order.findUnique({ where: { id: input.orderId } });
+    if (!order || order.resellerId !== reseller.id) {
+      return { success: false, error: "Order not found or not accessible." };
+    }
+
+    if (order.depositProofStatus !== "PENDING_SUBMISSION" && order.depositProofStatus !== "REJECTED") {
+      return {
+        success: false,
+        error: `Deposit proof cannot be submitted while its status is '${order.depositProofStatus}'.`,
+      };
+    }
+
+    await prisma.order.update({
+      where: { id: input.orderId },
+      data: {
+        depositProofStatus: "SUBMITTED",
+        depositProofUrl: input.proofUrl.trim(),
+        depositProofNote: input.note?.trim() || null,
+        depositProofSubmittedAt: new Date(),
+        depositProofRemarks: null,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "DEPOSIT_PROOF_SUBMITTED",
+        entityType: "Order",
+        entityId: input.orderId,
+        details: { proofUrl: input.proofUrl.trim() },
+      },
+    });
+
+    revalidatePath("/reseller");
+    revalidatePath("/admin/orders");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to submit deposit proof.";
     return { success: false, error: message };
   }
 }

@@ -12,23 +12,9 @@ import { NotificationService } from "./NotificationService";
 import { AuditLogService } from "./AuditLogService";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { prisma } from "@/lib/prisma";
+import { VALID_ORDER_TRANSITIONS } from "@/lib/admin/orderLifecycle";
 
 const walletRepository = new PrismaWalletRepository();
-
-// Real Prisma OrderStatus values only — this previously referenced
-// "CONFIRMED"/"PACKED", which don't exist in the schema and would make
-// `tx.order.update()` throw if a transition ever actually reached them.
-const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  PENDING: ["HOLD_APPLIED", "PROCESSING", "CANCELLED"],
-  HOLD_APPLIED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["SHIPPED", "CANCELLED"],
-  SHIPPED: ["DELIVERED", "RETURNED", "CANCELLED"],
-  DELIVERED: ["CLOSED"],
-  CANCELLED: [],
-  RETURNED: ["CLOSED"],
-  REFUNDED: ["CLOSED"],
-  CLOSED: [],
-};
 
 const repository = new PrismaOrderRepository();
 
@@ -219,11 +205,28 @@ export class OrderService {
     }
 
     const currentStatus = existing.status as OrderStatus;
-    const allowed = VALID_TRANSITIONS[currentStatus] || [];
+    const allowed = VALID_ORDER_TRANSITIONS[currentStatus] || [];
 
     if (currentStatus !== newStatus && !allowed.includes(newStatus)) {
       throw new Error(
         `Invalid order status transition from '${currentStatus}' to '${newStatus}'. Allowed: [${allowed.join(", ")}]`,
+      );
+    }
+
+    // Security deposit proof gate: a reseller order created while the
+    // reseller's wallet balance didn't meet their required deposit floor
+    // must have that deposit proof verified before it can progress past
+    // PENDING — cancellation is always still allowed regardless. Independent
+    // of the wallet hold/release/profit-accrual logic below; this only
+    // blocks the transition itself.
+    if (
+      currentStatus === "PENDING" &&
+      newStatus !== "CANCELLED" &&
+      existing.resellerId &&
+      (existing.depositProofStatus === "PENDING_SUBMISSION" || existing.depositProofStatus === "SUBMITTED")
+    ) {
+      throw new Error(
+        `Order cannot progress until its security deposit proof is verified (current proof status: '${existing.depositProofStatus}').`,
       );
     }
 

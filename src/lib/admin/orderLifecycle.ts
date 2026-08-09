@@ -1,4 +1,5 @@
 import type { AdminOrderStatus } from "@/lib/admin/store/types";
+import type { OrderStatus } from "@prisma/client";
 
 /**
  * The forward order lifecycle, in order. Only real Prisma `OrderStatus`
@@ -42,6 +43,27 @@ export const ORDER_STATUS_LABELS: Record<
   RETURNED: "Delivery Failed",
   REFUNDED: "Refunded",
   CLOSED: "Closed",
+};
+
+/**
+ * The single source of truth for which order status transitions are
+ * allowed, shared by the server-side enforcement in
+ * `OrderService.updateOrderStatus` and the admin status-picker UI (which
+ * filters its options against this so an admin can never even select an
+ * invalid target). Keeping this in `orderLifecycle.ts` (no Prisma/server
+ * imports) rather than `orderService.ts` lets client components import it
+ * safely.
+ */
+export const VALID_ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  PENDING: ["HOLD_APPLIED", "PROCESSING", "CANCELLED"],
+  HOLD_APPLIED: ["PROCESSING", "CANCELLED"],
+  PROCESSING: ["SHIPPED", "CANCELLED"],
+  SHIPPED: ["DELIVERED", "RETURNED", "CANCELLED"],
+  DELIVERED: ["CLOSED"],
+  CANCELLED: [],
+  RETURNED: ["CLOSED"],
+  REFUNDED: ["CLOSED"],
+  CLOSED: [],
 };
 
 /** Looks up the business label for a real order status; falls back to a generic humanization for anything unexpected. */

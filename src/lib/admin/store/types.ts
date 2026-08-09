@@ -245,6 +245,10 @@ export interface AdminOrder {
   referralCode?: string | null;
   /** Whether the attributing reseller's wallet currently meets their required security deposit. Null for non-reseller orders. */
   depositStatus?: "PENDING" | "VERIFIED" | null;
+  /** Per-order deposit proof-of-payment gate status; null/"NOT_REQUIRED" when no proof was ever needed for this order. */
+  depositProofStatus?: "NOT_REQUIRED" | "PENDING_SUBMISSION" | "SUBMITTED" | "VERIFIED" | "REJECTED" | null;
+  depositProofUrl?: string | null;
+  depositProofRemarks?: string | null;
   createdAt: string;
   updatedAt: string;
 }

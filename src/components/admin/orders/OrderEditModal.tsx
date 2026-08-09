@@ -5,20 +5,22 @@ import Modal from "@/components/admin/Modal";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/admin/Badge";
 import { TextField, SelectField, TextareaField } from "@/components/admin/form";
-import { COURIER_COMPANIES, ORDER_STATUS_LABELS } from "@/lib/admin";
+import { COURIER_COMPANIES, ORDER_STATUS_LABELS, VALID_ORDER_TRANSITIONS } from "@/lib/admin";
 import { updateAdminOrderDetailsAction } from "@/app/actions/admin/orderActions";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { AdminOrder } from "@/lib/admin/store";
 import type { OrderStatus } from "@prisma/client";
 
-// Sourced from the real Prisma OrderStatus enum, not the hand-written
-// AdminOrderStatus mock type — that type includes "CONFIRMED"/"PACKED",
-// which don't exist in the database and make prisma.order.update() throw.
-// Labels match ORDER_STATUS_LABELS (shared with the orders table, detail
-// view, and timeline) so a status reads the same way everywhere.
-const ORDER_STATUS_OPTIONS: { value: OrderStatus; label: string }[] = (
-  Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]
-).map((value) => ({ value, label: ORDER_STATUS_LABELS[value] }));
+// Only the current status plus its valid forward transitions are offered —
+// previously every status was listed unconditionally, letting an admin pick
+// e.g. "Delivered" from "Pending" and only find out it's invalid after
+// submitting (OrderService.updateOrderStatus enforces the same table
+// server-side and would reject it). Keeping the current status itself in
+// the list lets the dropdown stay on it when no change is intended.
+function buildStatusOptions(currentStatus: OrderStatus): { value: OrderStatus; label: string }[] {
+  const allowed = [currentStatus, ...VALID_ORDER_TRANSITIONS[currentStatus]];
+  return allowed.map((value) => ({ value, label: ORDER_STATUS_LABELS[value] }));
+}
 
 interface OrderEditModalProps {
   order: AdminOrder;
@@ -45,6 +47,7 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
   const [courierId, setCourierId] = useState(currentCourierId);
   const [trackingNumber, setTrackingNumber] = useState(order.trackingNumber ?? "");
   const [newNote, setNewNote] = useState("");
+  const [noteVisibleToReseller, setNoteVisibleToReseller] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -60,6 +63,7 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
       courierName: courierName || undefined,
       trackingNumber: trackingNumber.trim() || undefined,
       note: newNote.trim() || undefined,
+      noteVisibleToReseller: newNote.trim() ? noteVisibleToReseller : undefined,
     });
 
     setSaving(false);
@@ -136,7 +140,7 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
           label="Order status"
           value={status}
           onChange={(value) => setStatus(value as OrderStatus)}
-          options={ORDER_STATUS_OPTIONS}
+          options={buildStatusOptions(initialStatus)}
         />
 
         <SelectField
@@ -168,6 +172,16 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
           onChange={setNewNote}
           placeholder="Internal note visible to admin staff only"
         />
+
+        <label className="flex items-center gap-2 text-xs font-medium text-ink-700">
+          <input
+            type="checkbox"
+            checked={noteVisibleToReseller}
+            onChange={(e) => setNoteVisibleToReseller(e.target.checked)}
+            className="size-4 rounded border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          />
+          Share this note with the reseller (visible on their order thread)
+        </label>
       </div>
     </Modal>
   );

@@ -68,6 +68,14 @@ enum OrderFinancialStatus {
   CANCELLED
 }
 
+enum OrderDepositProofStatus {
+  NOT_REQUIRED
+  PENDING_SUBMISSION
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
 enum PaymentStatus {
   PENDING
   AUTHORIZED
@@ -592,6 +600,14 @@ model Order {
   settledBy         String?
   createdBy         String?
   updatedBy         String?
+  /** Per-order security deposit proof-of-payment gate — independent of the wallet hold/release mechanism above. Set at order-creation time for reseller orders whose wallet balance doesn't yet meet their required deposit floor. */
+  depositProofStatus     OrderDepositProofStatus @default(NOT_REQUIRED)
+  depositProofUrl        String?
+  depositProofNote       String?
+  depositProofSubmittedAt DateTime?
+  depositProofVerifiedAt  DateTime?
+  depositProofVerifiedBy  String?
+  depositProofRemarks    String?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
 
@@ -652,13 +668,19 @@ model OrderTimeline {
   @@index([orderId])
 }
 
+enum OrderNoteAuthorRole {
+  ADMIN
+  RESELLER
+}
+
 model OrderNote {
-  id        String   @id @default(cuid())
-  orderId   String
-  note      String
-  isPrivate Boolean  @default(true)
-  createdBy String?
-  createdAt DateTime @default(now())
+  id         String              @id @default(cuid())
+  orderId    String
+  note       String
+  isPrivate  Boolean             @default(true)
+  authorRole OrderNoteAuthorRole @default(ADMIN)
+  createdBy  String?
+  createdAt  DateTime            @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

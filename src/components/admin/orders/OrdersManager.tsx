@@ -302,6 +302,7 @@ export default function OrdersManager({
           key={`detail-${viewing.id}`}
           order={viewing}
           onClose={() => setViewing(null)}
+          onSaved={refreshOrders}
           onEdit={() => {
             const target = viewing;
             setViewing(null);

@@ -238,6 +238,9 @@ export interface ResellerDashboardData {
     financialStatus: string;
     grandTotal: number;
     resellerProfit: number;
+    depositProofStatus: "NOT_REQUIRED" | "PENDING_SUBMISSION" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+    depositProofUrl: string | null;
+    depositProofRemarks: string | null;
     createdAt: string;
   }>;
   withdrawals: Array<{
@@ -316,6 +319,9 @@ export async function getResellerDashboardDataAction(): Promise<{
         financialStatus: o.financialStatus,
         grandTotal: Number(o.grandTotal),
         resellerProfit: Number(o.resellerProfit),
+        depositProofStatus: o.depositProofStatus,
+        depositProofUrl: o.depositProofUrl,
+        depositProofRemarks: o.depositProofRemarks,
         createdAt: o.createdAt.toISOString(),
       };
     });

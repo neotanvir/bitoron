@@ -31,7 +31,8 @@ function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<stri
   const latestTracking = (o.courierTrackings || [])[0] as any;
   const noteLines: string[] = (o.notes || []).map(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (n: any) => `[${formatDate(new Date(n.createdAt))}] ${n.note}`,
+    (n: any) =>
+      `[${formatDate(new Date(n.createdAt))}] ${n.authorRole === "RESELLER" ? "Reseller" : "Admin"}${n.isPrivate ? " (internal)" : ""}: ${n.note}`,
   );
   if (o.couponId) noteLines.push(`Coupon: ${o.couponId}`);
 
@@ -66,6 +67,9 @@ function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<stri
     resellerName: o.reseller?.user?.name || o.reseller?.storeName || null,
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
     depositStatus: o.resellerId ? (depositStatusByResellerId?.get(o.resellerId) ?? "PENDING") : null,
+    depositProofStatus: o.depositProofStatus ?? null,
+    depositProofUrl: o.depositProofUrl ?? null,
+    depositProofRemarks: o.depositProofRemarks ?? null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
   };
@@ -133,7 +137,13 @@ export async function getAdminOrdersAction(filter?: {
     );
   }
 
-  return dbOrders.map((o) => mapPrismaOrderToAdminOrder(o, depositStatusByResellerId));
+  // Non-admin callers (resellers viewing their own orders via this action)
+  // never see admin-internal notes — only ones explicitly marked visible.
+  const scopedOrders = isAdmin
+    ? dbOrders
+    : dbOrders.map((o) => ({ ...o, notes: o.notes.filter((n) => !n.isPrivate) }));
+
+  return scopedOrders.map((o) => mapPrismaOrderToAdminOrder(o, depositStatusByResellerId));
 }
 
 export async function updateOrderStatusAction(input: {
@@ -312,6 +322,8 @@ export interface UpdateAdminOrderDetailsInput {
   courierName?: string | null;
   trackingNumber?: string | null;
   note?: string | null;
+  /** When true, the note is shared with the reseller's order thread instead of staying admin-internal-only. */
+  noteVisibleToReseller?: boolean;
 }
 
 /**
@@ -370,7 +382,8 @@ export async function updateAdminOrderDetailsAction(
         data: {
           orderId: input.orderId,
           note,
-          isPrivate: true,
+          isPrivate: !input.noteVisibleToReseller,
+          authorRole: "ADMIN",
           createdBy: admin.id,
         },
       });
@@ -390,6 +403,61 @@ export async function updateAdminOrderDetailsAction(
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update order.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Admin verifies or rejects a reseller's submitted security deposit proof.
+ * Only valid while the proof is in `SUBMITTED` state — this is the
+ * duplicate-action guard (an already-verified/rejected proof can't be
+ * re-actioned here). Does not touch wallet balances; it only unblocks (or
+ * keeps blocking) the order's own status transitions via the guard in
+ * `OrderService.updateOrderStatus`.
+ */
+export async function verifyOrderDepositProofAction(input: {
+  orderId: string;
+  approve: boolean;
+  remarks?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const order = await prisma.order.findUnique({ where: { id: input.orderId } });
+    if (!order) {
+      return { success: false, error: "Order not found." };
+    }
+    if (order.depositProofStatus !== "SUBMITTED") {
+      return {
+        success: false,
+        error: `Deposit proof is '${order.depositProofStatus}', not awaiting verification.`,
+      };
+    }
+
+    await prisma.order.update({
+      where: { id: input.orderId },
+      data: {
+        depositProofStatus: input.approve ? "VERIFIED" : "REJECTED",
+        depositProofVerifiedAt: new Date(),
+        depositProofVerifiedBy: admin.id,
+        depositProofRemarks: input.remarks?.trim() || null,
+      },
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: input.approve ? "DEPOSIT_PROOF_VERIFIED" : "DEPOSIT_PROOF_REJECTED",
+      targetType: "Order",
+      targetId: input.orderId,
+      remarks: input.remarks || undefined,
+    });
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/reseller");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to verify deposit proof.";
     return { success: false, error: message };
   }
 }

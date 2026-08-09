@@ -16,7 +16,13 @@ import {
   getResellerProductsAction,
   createResellerOrderAction,
   requestResellerWithdrawalAction,
+  submitOrderDepositProofAction,
 } from "@/app/actions/reseller/orderActions";
+import {
+  getOrderNoteThreadAction,
+  addOrderNoteAction,
+  type OrderNoteEntry,
+} from "@/app/actions/orders/orderNoteActions";
 import { useRouter } from "next/navigation";
 
 interface CatalogProduct {
@@ -65,6 +71,20 @@ export default function ResellerDashboardClient({
   const [quantity, setQuantity] = useState(1);
   const [sellingPrice, setSellingPrice] = useState(0);
   const [orderError, setOrderError] = useState<string | null>(null);
+
+  // Order conversation thread state
+  const [threadOrderId, setThreadOrderId] = useState<string | null>(null);
+  const [threadOrderNumber, setThreadOrderNumber] = useState("");
+  const [threadNotes, setThreadNotes] = useState<OrderNoteEntry[]>([]);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadError, setThreadError] = useState<string | null>(null);
+  const [newThreadNote, setNewThreadNote] = useState("");
+
+  // Deposit proof submission state
+  const [depositProofOrderId, setDepositProofOrderId] = useState<string | null>(null);
+  const [depositProofUrl, setDepositProofUrl] = useState("");
+  const [depositProofNote, setDepositProofNote] = useState("");
+  const [depositProofError, setDepositProofError] = useState<string | null>(null);
 
   const hasReseller = initialData?.hasResellerProfile && initialData?.reseller;
   const reseller = initialData?.reseller;
@@ -155,6 +175,62 @@ export default function ResellerDashboardClient({
         setSelectedVariantId("");
       }
     }
+  }
+
+  function openThread(orderId: string, orderNumber: string) {
+    setThreadOrderId(orderId);
+    setThreadOrderNumber(orderNumber);
+    setThreadNotes([]);
+    setThreadError(null);
+    setNewThreadNote("");
+    setThreadLoading(true);
+    getOrderNoteThreadAction(orderId).then((res) => {
+      setThreadLoading(false);
+      if (!res.success) {
+        setThreadError(res.error || "Failed to load order conversation.");
+        return;
+      }
+      setThreadNotes(res.notes);
+    });
+  }
+
+  function handleSendThreadNote() {
+    if (!threadOrderId || !newThreadNote.trim()) return;
+    setThreadError(null);
+    startTransition(async () => {
+      const res = await addOrderNoteAction({ orderId: threadOrderId, note: newThreadNote.trim() });
+      if (!res.success) {
+        setThreadError(res.error || "Failed to send message.");
+        return;
+      }
+      setNewThreadNote("");
+      const refreshed = await getOrderNoteThreadAction(threadOrderId);
+      if (refreshed.success) setThreadNotes(refreshed.notes);
+    });
+  }
+
+  function handleSubmitDepositProof() {
+    if (!depositProofOrderId) return;
+    if (!depositProofUrl.trim()) {
+      setDepositProofError("Payment proof (screenshot/receipt URL) is required.");
+      return;
+    }
+    setDepositProofError(null);
+    startTransition(async () => {
+      const res = await submitOrderDepositProofAction({
+        orderId: depositProofOrderId,
+        proofUrl: depositProofUrl.trim(),
+        note: depositProofNote.trim() || undefined,
+      });
+      if (!res.success) {
+        setDepositProofError(res.error || "Failed to submit deposit proof.");
+        return;
+      }
+      setDepositProofOrderId(null);
+      setDepositProofUrl("");
+      setDepositProofNote("");
+      router.refresh();
+    });
   }
 
   function handleRequestWithdrawal() {
@@ -437,6 +513,45 @@ export default function ResellerDashboardClient({
                 },
                 { header: "Profit", align: "right", cell: (o) => <span className="font-bold text-success-600">{formatTaka(o.resellerProfit)}</span> },
                 { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
+                {
+                  header: "Deposit Proof",
+                  cell: (o) => {
+                    if (o.depositProofStatus === "NOT_REQUIRED") return <span className="text-xs text-ink-400">—</span>;
+                    if (o.depositProofStatus === "PENDING_SUBMISSION" || o.depositProofStatus === "REJECTED") {
+                      return (
+                        <div className="flex flex-col gap-1">
+                          <Badge tone={o.depositProofStatus === "REJECTED" ? "red" : "amber"}>
+                            {o.depositProofStatus === "REJECTED" ? "Rejected" : "Proof needed"}
+                          </Badge>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setDepositProofOrderId(o.id);
+                              setDepositProofUrl("");
+                              setDepositProofNote("");
+                              setDepositProofError(null);
+                            }}
+                          >
+                            Submit proof
+                          </Button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <Badge tone={o.depositProofStatus === "VERIFIED" ? "green" : "amber"}>
+                        {o.depositProofStatus === "VERIFIED" ? "Verified" : "Under review"}
+                      </Badge>
+                    );
+                  },
+                },
+                {
+                  header: "Thread",
+                  cell: (o) => (
+                    <Button variant="secondary" onClick={() => openThread(o.id, o.orderNumber)}>
+                      View
+                    </Button>
+                  ),
+                },
               ]}
               rows={orders}
               getRowId={(o) => o.id}
@@ -587,6 +702,96 @@ export default function ResellerDashboardClient({
                   </span>
                 </div>
               </div>
+            </div>
+          </Modal>
+        )}
+
+        {/* Deposit Proof Submission Modal */}
+        {depositProofOrderId && (
+          <Modal
+            open
+            onClose={() => setDepositProofOrderId(null)}
+            title="Submit Security Deposit Proof"
+            description="Paste a link to your payment screenshot/receipt (e.g. from Cloudinary, Google Drive, or Imgur). An admin will verify it before this order can proceed."
+            footer={
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setDepositProofOrderId(null)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleSubmitDepositProof} disabled={isPending}>
+                  {isPending ? "Submitting…" : "Submit Proof"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="flex flex-col gap-4">
+              {depositProofError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">{depositProofError}</div>
+              )}
+              <TextField
+                label="Payment proof URL"
+                value={depositProofUrl}
+                onChange={setDepositProofUrl}
+                placeholder="https://…"
+                required
+              />
+              <TextField
+                label="Note (optional)"
+                value={depositProofNote}
+                onChange={setDepositProofNote}
+                placeholder="e.g. bKash transaction ID"
+              />
+            </div>
+          </Modal>
+        )}
+
+        {/* Order Conversation Thread Modal */}
+        {threadOrderId && (
+          <Modal
+            open
+            onClose={() => setThreadOrderId(null)}
+            title={`Order ${threadOrderNumber} — Conversation`}
+            description="Messages here are shared between you and the Bitoron admin team for this order."
+            footer={
+              <div className="flex w-full items-end gap-2">
+                <TextField
+                  label="Message"
+                  className="flex-1"
+                  value={newThreadNote}
+                  onChange={setNewThreadNote}
+                  placeholder="Write a message…"
+                />
+                <Button onClick={handleSendThreadNote} disabled={isPending || !newThreadNote.trim()}>
+                  {isPending ? "Sending…" : "Send"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="flex flex-col gap-3">
+              {threadError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">{threadError}</div>
+              )}
+              {threadLoading ? (
+                <p className="text-sm text-ink-500">Loading conversation…</p>
+              ) : threadNotes.length === 0 ? (
+                <p className="text-sm text-ink-500">No messages yet on this order.</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {threadNotes.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`rounded-xl p-3 text-sm ${
+                        n.authorRole === "RESELLER" ? "self-end bg-primary-50 text-ink-900" : "self-start bg-gray-100 text-ink-900"
+                      }`}
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                        {n.authorRole === "RESELLER" ? "You" : "Admin"} · {formatDate(new Date(n.createdAt))}
+                      </p>
+                      <p className="mt-1">{n.note}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Modal>
         )}
