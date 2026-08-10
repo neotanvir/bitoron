@@ -29,7 +29,7 @@ export const adminNavItems: AdminNavItem[] = [
   { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
   { label: "Reports", href: "/admin/reports", icon: BarChart3 },
   { label: "Courier", href: "/admin/courier", icon: Truck },
-  { label: "Users", href: "/admin/customers", icon: Users },
+  { label: "Users", href: "/admin/users", icon: Users },
   { label: "Resellers", href: "/admin/resellers", icon: Store },
   { label: "Wallets", href: "/admin/wallets", icon: Wallet },
   { label: "Withdrawals", href: "/admin/withdrawals", icon: Banknote },

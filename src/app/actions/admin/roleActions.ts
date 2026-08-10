@@ -62,14 +62,19 @@ export async function getRoleAssignableUsersAction(params?: {
 
 /**
  * Grants `newRole` to `userId`, replacing any role(s) they currently hold.
- * SUPER_ADMIN-only (enforced via the `role.assign` permission, seeded only
- * to SUPER_ADMIN — see prisma/seedRbac.ts). This is the sole runtime path
- * that can grant ADMIN/MANAGER/SUPER_ADMIN in the whole codebase.
+ * Held by SUPER_ADMIN and ADMIN (`role.assign`, seeded to both —
+ * prisma/seedRbac.ts). This is the sole runtime path that can grant
+ * ADMIN/MANAGER/SUPER_ADMIN in the whole codebase.
+ *
+ * Phase 2C-B hierarchy rule — SUPER_ADMIN is the only protected root role:
+ * ADMIN may grant/change ADMIN, MANAGER, RESELLER, or CUSTOMER freely, but
+ * can neither grant SUPER_ADMIN to anyone nor change the role of a user who
+ * already holds it. Only a SUPER_ADMIN caller can do either.
  *
  * Safety rules (non-negotiable, not just validation — see Phase 2C-A audit):
  * - An actor cannot change their own role through this action (prevents
  *   accidental self-lockout; a second SUPER_ADMIN must do it).
- * - Demoting/removing the last active SUPER_ADMIN is refused.
+ * - Demoting/removing the last *active* SUPER_ADMIN is refused.
  * - The target's active sessions are revoked in the same transaction as the
  *   role change, so the new role takes effect immediately — no cookie-cache
  *   window where a stale session still carries old permissions.
@@ -81,6 +86,7 @@ export async function changeUserRoleAction(input: {
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const admin = await requirePermission("role.assign");
+    const adminIsSuperAdmin = admin.roles.includes("SUPER_ADMIN");
 
     if (!ROLE_VALUES.includes(input.newRole)) {
       return { success: false, error: "Invalid role." };
@@ -88,6 +94,10 @@ export async function changeUserRoleAction(input: {
 
     if (input.userId === admin.id) {
       return { success: false, error: "You cannot change your own role. Ask another SUPER_ADMIN to do it." };
+    }
+
+    if (input.newRole === "SUPER_ADMIN" && !adminIsSuperAdmin) {
+      return { success: false, error: "Only a SUPER_ADMIN can grant SUPER_ADMIN." };
     }
 
     const target = await prisma.user.findUnique({
@@ -101,17 +111,22 @@ export async function changeUserRoleAction(input: {
     const currentRoleNames = target.roles.map((r) => r.role.name);
     const targetIsSuperAdmin = currentRoleNames.includes("SUPER_ADMIN");
 
+    if (targetIsSuperAdmin && !adminIsSuperAdmin) {
+      return { success: false, error: "Only a SUPER_ADMIN can change the role of a SUPER_ADMIN." };
+    }
+
     if (targetIsSuperAdmin && input.newRole !== "SUPER_ADMIN") {
-      const otherSuperAdmins = await prisma.userRole.count({
+      const otherActiveSuperAdmins = await prisma.userRole.count({
         where: {
           role: { name: "SUPER_ADMIN" },
           userId: { not: target.id },
+          user: { status: "ACTIVE" },
         },
       });
-      if (otherSuperAdmins === 0) {
+      if (otherActiveSuperAdmins === 0) {
         return {
           success: false,
-          error: "Cannot demote the last SUPER_ADMIN. Promote another user to SUPER_ADMIN first.",
+          error: "Cannot demote the last active SUPER_ADMIN. Promote another user to SUPER_ADMIN first.",
         };
       }
     }
@@ -141,6 +156,7 @@ export async function changeUserRoleAction(input: {
     ]);
 
     revalidatePath("/admin/settings/roles");
+    revalidatePath("/admin/users");
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to change user role.";

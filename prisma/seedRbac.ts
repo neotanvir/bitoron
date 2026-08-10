@@ -6,8 +6,11 @@ import type { PrismaClient } from "@prisma/client";
  * repeatedly against a live database (`npx tsx prisma/seedRbac.ts`) without
  * touching the sample product/order data `prisma/seed.ts` also creates.
  *
- * `role.assign` is the only permission wired into a real guard this phase
- * (`changeUserRoleAction`, SUPER_ADMIN-only). The other 5 are seeded now so
+ * `role.assign` is the only permission wired into a real guard
+ * (`changeUserRoleAction`/`getRoleAssignableUsersAction`), held by
+ * `SUPER_ADMIN` and `ADMIN` (Phase 2C-B) — the action itself still carves
+ * out `SUPER_ADMIN` so only a `SUPER_ADMIN` caller can grant it or touch a
+ * user who already holds it. The other 5 permission keys are seeded now so
  * the Phase 2C.3 maker-checker/SoD work can adopt them later without another
  * seed migration — they are not enforced anywhere yet.
  */
@@ -47,8 +50,13 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
     });
   }
 
-  // role.assign -> SUPER_ADMIN only (the one permission actually enforced this phase).
+  // role.assign -> SUPER_ADMIN and ADMIN (Phase 2C-B: ADMIN can create/manage
+  // ADMIN/MANAGER/RESELLER/CUSTOMER roles; changeUserRoleAction itself still
+  // carves out SUPER_ADMIN — only a SUPER_ADMIN caller may grant SUPER_ADMIN
+  // or modify a user who already holds it). MANAGER never receives this
+  // permission — it has no role-management capability at all.
   await grant(prisma, roles.SUPER_ADMIN.id, permissions["role.assign"].id);
+  await grant(prisma, roles.ADMIN.id, permissions["role.assign"].id);
 
   // Reserved-for-future keys -> ADMIN + SUPER_ADMIN (not enforced anywhere yet).
   const reservedKeys = [
