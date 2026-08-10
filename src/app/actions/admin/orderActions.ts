@@ -12,6 +12,10 @@ import { formatDate } from "@/lib/admin/format";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
+import { sendEmail } from "@/lib/email/service";
+import { depositApprovedTemplate } from "@/lib/email/templates/depositApproved";
+import { depositRejectedTemplate } from "@/lib/email/templates/depositRejected";
+import { isPhoneEmail } from "@/lib/auth/validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">): AdminOrder {
@@ -137,11 +141,17 @@ export async function getAdminOrdersAction(filter?: {
     );
   }
 
-  // Non-admin callers (resellers viewing their own orders via this action)
-  // never see admin-internal notes — only ones explicitly marked visible.
+  // Notes are the admin<->reseller conversation channel — `isPrivate: false`
+  // means "visible to the reseller", never "visible to the customer". A
+  // customer (or any other non-admin, non-reseller caller) calling this
+  // action directly must get no note content at all, regardless of privacy
+  // flag; only a reseller viewing their own order sees the non-private ones.
+  const isReseller = !isAdmin && requester.roles.includes("RESELLER");
   const scopedOrders = isAdmin
     ? dbOrders
-    : dbOrders.map((o) => ({ ...o, notes: o.notes.filter((n) => !n.isPrivate) }));
+    : isReseller
+      ? dbOrders.map((o) => ({ ...o, notes: o.notes.filter((n) => !n.isPrivate) }))
+      : dbOrders.map((o) => ({ ...o, notes: [] }));
 
   return scopedOrders.map((o) => mapPrismaOrderToAdminOrder(o, depositStatusByResellerId));
 }
@@ -414,6 +424,12 @@ export async function updateAdminOrderDetailsAction(
  * re-actioned here). Does not touch wallet balances; it only unblocks (or
  * keeps blocking) the order's own status transitions via the guard in
  * `OrderService.updateOrderStatus`.
+ *
+ * The status check + write is a single conditional `updateMany` (WHERE id
+ * AND depositProofStatus = 'SUBMITTED') rather than a separate read then
+ * write, so two concurrent verify/reject calls on the same proof can't both
+ * succeed — Postgres serializes the two UPDATEs on the row, and whichever
+ * runs second finds the WHERE clause no longer matches and affects 0 rows.
  */
 export async function verifyOrderDepositProofAction(input: {
   orderId: string;
@@ -423,25 +439,29 @@ export async function verifyOrderDepositProofAction(input: {
   try {
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
-    const order = await prisma.order.findUnique({ where: { id: input.orderId } });
-    if (!order) {
-      return { success: false, error: "Order not found." };
-    }
-    if (order.depositProofStatus !== "SUBMITTED") {
-      return {
-        success: false,
-        error: `Deposit proof is '${order.depositProofStatus}', not awaiting verification.`,
-      };
-    }
+    const order = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({ where: { id: input.orderId } });
+      if (!existing) {
+        throw new Error("Order not found.");
+      }
 
-    await prisma.order.update({
-      where: { id: input.orderId },
-      data: {
-        depositProofStatus: input.approve ? "VERIFIED" : "REJECTED",
-        depositProofVerifiedAt: new Date(),
-        depositProofVerifiedBy: admin.id,
-        depositProofRemarks: input.remarks?.trim() || null,
-      },
+      const claimed = await tx.order.updateMany({
+        where: { id: input.orderId, depositProofStatus: "SUBMITTED" },
+        data: {
+          depositProofStatus: input.approve ? "VERIFIED" : "REJECTED",
+          depositProofVerifiedAt: new Date(),
+          depositProofVerifiedBy: admin.id,
+          depositProofRemarks: input.remarks?.trim() || null,
+        },
+      });
+
+      if (claimed.count === 0) {
+        throw new Error(
+          `Deposit proof is '${existing.depositProofStatus}', not awaiting verification.`,
+        );
+      }
+
+      return existing;
     });
 
     await AuditLogService.logAction({
@@ -451,6 +471,32 @@ export async function verifyOrderDepositProofAction(input: {
       targetId: input.orderId,
       remarks: input.remarks || undefined,
     });
+
+    // Notify the reseller by email — best-effort, never blocks the action
+    // itself (sendEmail() never throws) and skipped for phone-only accounts
+    // whose email is a non-deliverable synthetic placeholder.
+    if (order.resellerId) {
+      const reseller = await prisma.reseller.findUnique({
+        where: { id: order.resellerId },
+        select: { user: { select: { name: true, email: true } } },
+      });
+      if (reseller?.user.email && !isPhoneEmail(reseller.user.email)) {
+        const { subject, html, text } = input.approve
+          ? depositApprovedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber })
+          : depositRejectedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber, remarks: input.remarks });
+
+        await sendEmail({
+          to: reseller.user.email,
+          sender: "system",
+          template: input.approve ? "deposit-approved" : "deposit-rejected",
+          subject,
+          html,
+          text,
+          relatedType: "Order",
+          relatedId: input.orderId,
+        });
+      }
+    }
 
     revalidatePath("/admin/orders");
     revalidatePath("/reseller");

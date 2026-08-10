@@ -463,6 +463,81 @@ export async function requestResellerWithdrawalAction(input: {
 }
 
 /**
+ * Lets a reseller cancel their own withdrawal request while it's still
+ * Pending (before an admin has approved or rejected it). Reuses the
+ * `Rejected` status — there's no separate `Cancelled` value in
+ * `WithdrawalRequestStatus` — with `remarks`/audit action distinguishing a
+ * reseller's own cancellation from an admin rejection. No ledger entry is
+ * needed: a Pending request was never debited (see WalletProjectionService,
+ * which already excludes it from availableBalance while pending), so
+ * cancelling simply releases that reservation.
+ *
+ * Ownership and the Pending guard are enforced with the same conditional
+ * `updateMany` claim used in `approveWithdrawalAction`/`rejectWithdrawalAction`,
+ * so this can't race an admin's simultaneous approve/reject on the same request.
+ */
+export async function cancelWithdrawalRequestAction(input: {
+  withdrawalId: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
+
+    const reseller = await prisma.reseller.findUnique({
+      where: { userId: user.id },
+      include: { wallet: true },
+    });
+    if (!reseller?.wallet) {
+      return { success: false, error: "Active reseller profile required." };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const withdrawal = await tx.withdrawalRequest.findUnique({
+        where: { id: input.withdrawalId },
+      });
+
+      if (!withdrawal || withdrawal.walletId !== reseller.wallet!.id) {
+        throw new Error("Withdrawal request not found or not accessible.");
+      }
+
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id: input.withdrawalId, status: "Pending" },
+        data: {
+          status: "Rejected",
+          processedAt: new Date(),
+          processedBy: user.id,
+          remarks: "Cancelled by reseller",
+        },
+      });
+
+      if (claimed.count === 0) {
+        throw new Error(
+          `Withdrawal request is already ${withdrawal.status} and cannot be cancelled.`,
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "WITHDRAWAL_CANCELLED_BY_RESELLER",
+          entityType: "WithdrawalRequest",
+          entityId: withdrawal.id,
+          details: { amount: Number(withdrawal.amount) },
+        },
+      });
+    });
+
+    revalidatePath("/reseller");
+    revalidatePath("/admin/withdrawals");
+    revalidatePath("/admin/wallets");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to cancel withdrawal request.";
+    return { success: false, error: message };
+  }
+}
+
+/**
  * Reseller submits payment proof for an order's outstanding security
  * deposit. Only valid while the order is awaiting submission or was
  * previously rejected (resubmission). Does not touch wallet balances or

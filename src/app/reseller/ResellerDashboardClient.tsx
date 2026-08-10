@@ -16,6 +16,7 @@ import {
   getResellerProductsAction,
   createResellerOrderAction,
   requestResellerWithdrawalAction,
+  cancelWithdrawalRequestAction,
   submitOrderDepositProofAction,
 } from "@/app/actions/reseller/orderActions";
 import {
@@ -258,6 +259,13 @@ export default function ResellerDashboardClient({
 
       setWithdrawModalOpen(false);
       setAccountDetails("");
+      router.refresh();
+    });
+  }
+
+  function handleCancelWithdrawal(withdrawalId: string) {
+    startTransition(async () => {
+      await cancelWithdrawalRequestAction({ withdrawalId });
       router.refresh();
     });
   }
@@ -569,6 +577,21 @@ export default function ResellerDashboardClient({
                 { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountNumber})` },
                 { header: "Status", cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge> },
                 { header: "Date", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
+                {
+                  header: "",
+                  align: "right",
+                  cell: (w) =>
+                    w.status === "Pending" ? (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                        disabled={isPending}
+                        onClick={() => handleCancelWithdrawal(w.id)}
+                      >
+                        Cancel
+                      </button>
+                    ) : null,
+                },
               ]}
               rows={withdrawals}
               getRowId={(w) => w.id}

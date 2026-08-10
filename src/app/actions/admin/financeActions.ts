@@ -235,6 +235,15 @@ export async function getAdminWithdrawalsAction(params?: {
  * Approves a withdrawal request in Prisma inside an atomic transaction.
  * Updates the WithdrawalRequest status to Paid and appends a withdrawal
  * transaction to the immutable ledger.
+ *
+ * The "Pending" guard is a conditional `updateMany` (WHERE id AND status =
+ * 'Pending'), claimed *before* the ledger entry is appended, rather than a
+ * separate read-then-write check — a read-then-write here would let two
+ * concurrent approve calls (or an approve racing a reject/cancel) both pass
+ * the check and both append a payout, double-paying the same request.
+ * Postgres serializes the two UPDATEs on the row; whichever runs second
+ * finds status is no longer 'Pending' and claims 0 rows, so at most one
+ * caller ever reaches the ledger-append step below.
  */
 export async function approveWithdrawalAction(input: {
   withdrawalId: string;
@@ -253,13 +262,6 @@ export async function approveWithdrawalAction(input: {
         throw new Error("Withdrawal request not found.");
       }
 
-      // Guard against double approvals/concurrency
-      if (withdrawal.status !== "Pending") {
-        throw new Error(
-          `Withdrawal request is already ${withdrawal.status} and cannot be approved.`,
-        );
-      }
-
       const amount = Number(withdrawal.amount);
 
       // Compute real-time available balance via ledger projection inside the transaction boundary
@@ -274,9 +276,10 @@ export async function approveWithdrawalAction(input: {
         );
       }
 
-      // Mark the withdrawal as Paid
-      await tx.withdrawalRequest.update({
-        where: { id: input.withdrawalId },
+      // Atomically claim the request — see function doc for why this must
+      // be a conditional write, not a separate read-then-write.
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id: input.withdrawalId, status: "Pending" },
         data: {
           status: "Paid",
           processedAt: new Date(),
@@ -284,6 +287,12 @@ export async function approveWithdrawalAction(input: {
           remarks: input.notes ?? "Approved by admin",
         },
       });
+
+      if (claimed.count === 0) {
+        throw new Error(
+          `Withdrawal request is already ${withdrawal.status} and cannot be approved.`,
+        );
+      }
 
       // Append an immutable withdrawal ledger entry
       await tx.walletTransaction.create({
@@ -329,7 +338,9 @@ export async function approveWithdrawalAction(input: {
 }
 
 /**
- * Rejects a withdrawal request in Prisma inside an atomic transaction.
+ * Rejects a withdrawal request in Prisma inside an atomic transaction. Same
+ * conditional-claim pattern as `approveWithdrawalAction` — prevents a reject
+ * racing an approve (or another reject) on the same request.
  */
 export async function rejectWithdrawalAction(input: {
   withdrawalId: string;
@@ -347,14 +358,8 @@ export async function rejectWithdrawalAction(input: {
         throw new Error("Withdrawal request not found.");
       }
 
-      if (withdrawal.status !== "Pending") {
-        throw new Error(
-          `Withdrawal request is already ${withdrawal.status} and cannot be rejected.`,
-        );
-      }
-
-      await tx.withdrawalRequest.update({
-        where: { id: input.withdrawalId },
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id: input.withdrawalId, status: "Pending" },
         data: {
           status: "Rejected",
           processedAt: new Date(),
@@ -362,6 +367,12 @@ export async function rejectWithdrawalAction(input: {
           remarks: input.reason ?? "Rejected by admin",
         },
       });
+
+      if (claimed.count === 0) {
+        throw new Error(
+          `Withdrawal request is already ${withdrawal.status} and cannot be rejected.`,
+        );
+      }
 
       await tx.auditLog.create({
         data: {
