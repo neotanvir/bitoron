@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Check, Truck, X } from "lucide-react";
+import { Truck } from "lucide-react";
 import Modal from "@/components/admin/Modal";
 import Button from "@/components/ui/Button";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate } from "@/lib/admin";
-import { COURIER_COMPANIES, orderTimeline, humanizeOrderStatus } from "@/lib/admin";
+import { COURIER_COMPANIES, humanizeOrderStatus } from "@/lib/admin";
 import { getMediaUrl } from "@/lib/media";
+import OrderTimelineView from "@/components/orders/OrderTimelineView";
+import OrderNoteThread from "@/components/orders/OrderNoteThread";
 import {
   orderGrandTotal,
   orderItemTotal,
@@ -114,7 +116,6 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
     onSaved?.();
   }
 
-  const timeline = orderTimeline(order.status);
   const subtotal = orderSubtotal(order.items);
   const itemDiscount = order.items.reduce((sum, item) => sum + item.discount, 0);
   const grandTotal = orderGrandTotal(order);
@@ -230,47 +231,18 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
             </span>
           </Field>
           <Field label="Tracking number">{order.trackingNumber || "—"}</Field>
-          {order.notes ? (
-            <div className="sm:col-span-2">
-              <Field label="Notes">{order.notes}</Field>
-            </div>
-          ) : null}
         </dl>
 
-        {/* Timeline */}
+        {/* Timeline — real OrderTimeline history (Phase 3A), not a synthetic position indicator */}
         <section className="flex flex-col gap-3">
           <h3 className="text-sm font-bold text-ink-900">Order timeline</h3>
-          <ol className="flex flex-wrap items-center gap-2">
-            {timeline.steps.map((step, index) => (
-              <li key={step.status} className="flex items-center gap-2">
-                <span
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                    step.current
-                      ? timeline.terminated
-                        ? "bg-accent-500 text-white"
-                        : "bg-primary-600 text-white"
-                      : step.reached
-                        ? "bg-success-500/15 text-success-600"
-                        : "bg-gray-100 text-ink-400"
-                  }`}
-                  aria-current={step.current ? "step" : undefined}
-                >
-                  {step.reached && !step.current ? (
-                    <Check className="size-3.5" aria-hidden="true" />
-                  ) : null}
-                  {step.current && timeline.terminated ? (
-                    <X className="size-3.5" aria-hidden="true" />
-                  ) : null}
-                  {step.label}
-                </span>
-                {index < timeline.steps.length - 1 ? (
-                  <span aria-hidden="true" className="text-ink-300">
-                    →
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ol>
+          <OrderTimelineView orderId={order.id} />
+        </section>
+
+        {/* Conversation — structured thread (Phase 3A), replaces the old flattened notes text */}
+        <section className="flex flex-col gap-3">
+          <h3 className="text-sm font-bold text-ink-900">Conversation</h3>
+          <OrderNoteThread orderId={order.id} viewerIsAdminTier />
         </section>
 
         {/* Line items */}

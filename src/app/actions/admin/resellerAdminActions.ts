@@ -51,6 +51,7 @@ export interface AdminResellerListItem {
   totalSales: number;
   totalEarnings: number;
   createdAt: string;
+  approvedAt: string | null;
 
   // Subscription — admin bookkeeping only, not automated billing.
   subscriptionPlan: string | null;
@@ -220,6 +221,7 @@ export async function getAdminResellersAction(params?: {
           totalSales,
           totalEarnings,
           createdAt: r.createdAt.toISOString(),
+          approvedAt: r.approvedAt ? r.approvedAt.toISOString() : null,
           subscriptionPlan: r.subscriptionPlan,
           subscriptionFee: r.subscriptionFee != null ? Number(r.subscriptionFee) : null,
           subscriptionPaymentStatus: r.subscriptionPaymentStatus,

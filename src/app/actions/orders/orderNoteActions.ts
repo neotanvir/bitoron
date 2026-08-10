@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/auth/serverAuth";
+import { resolveOrderAccess } from "@/lib/orders/orderAccess";
+import { resolveActors, type ResolvedActor } from "@/lib/admin/actorResolution";
 import { revalidatePath } from "next/cache";
 
 export interface OrderNoteEntry {
@@ -10,55 +11,47 @@ export interface OrderNoteEntry {
   authorRole: "ADMIN" | "RESELLER";
   isPrivate: boolean;
   createdAt: string;
+  createdByName: string | null;
+  /** The author's actual current role (may differ from `authorRole` for a
+   * MANAGER, who is stored as `authorRole: "ADMIN"` since the DB enum has
+   * no MANAGER value — this is the real one, resolved at read time). */
+  createdByRole: ResolvedActor["role"];
 }
 
 /**
- * Shared access check for the order note thread — admins may read/write any
- * order; a reseller may only read/write notes on an order they own
- * (`Order.resellerId` matches their own Reseller row), never another
- * reseller's order.
- */
-async function resolveOrderNoteAccess(orderId: string) {
-  const requester = await requireRole(["ADMIN", "SUPER_ADMIN", "RESELLER"]);
-  const isAdmin = requester.roles.includes("ADMIN") || requester.roles.includes("SUPER_ADMIN");
-
-  if (isAdmin) {
-    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true } });
-    if (!order) throw new Error("Order not found.");
-    return { requester, isAdmin: true as const };
-  }
-
-  const reseller = await prisma.reseller.findUnique({ where: { userId: requester.id } });
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, resellerId: true } });
-  if (!order || !reseller || order.resellerId !== reseller.id) {
-    throw new Error("Order not found or not accessible.");
-  }
-  return { requester, isAdmin: false as const };
-}
-
-/**
- * Loads the note thread for an order. Admins see every note (private
- * internal notes included); resellers only ever see notes explicitly marked
- * visible-to-reseller (`isPrivate: false`).
+ * Loads the note thread for an order.
+ * - ADMIN/SUPER_ADMIN see every note, including private admin-only ones.
+ * - MANAGER and RESELLER only ever see notes explicitly marked
+ *   visible/operational (`isPrivate: false`) — MANAGER never sees private
+ *   admin-only notes (Phase 3A decision: MANAGER gets operational
+ *   visibility only, no financial or internal-admin content).
  */
 export async function getOrderNoteThreadAction(
   orderId: string,
 ): Promise<{ success: boolean; notes: OrderNoteEntry[]; error?: string }> {
   try {
-    const { isAdmin } = await resolveOrderNoteAccess(orderId);
+    const { actorKind } = await resolveOrderAccess(orderId);
     const notes = await prisma.orderNote.findMany({
-      where: { orderId, ...(isAdmin ? {} : { isPrivate: false }) },
+      where: { orderId, ...(actorKind === "ADMIN" ? {} : { isPrivate: false }) },
       orderBy: { createdAt: "asc" },
     });
+
+    const actors = await resolveActors(notes.map((n) => n.createdBy));
+
     return {
       success: true,
-      notes: notes.map((n) => ({
-        id: n.id,
-        note: n.note,
-        authorRole: n.authorRole,
-        isPrivate: n.isPrivate,
-        createdAt: n.createdAt.toISOString(),
-      })),
+      notes: notes.map((n) => {
+        const actor = n.createdBy ? actors.get(n.createdBy) : undefined;
+        return {
+          id: n.id,
+          note: n.note,
+          authorRole: n.authorRole,
+          isPrivate: n.isPrivate,
+          createdAt: n.createdAt.toISOString(),
+          createdByName: actor?.name ?? null,
+          createdByRole: actor?.role ?? null,
+        };
+      }),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load order notes.";
@@ -67,10 +60,17 @@ export async function getOrderNoteThreadAction(
 }
 
 /**
- * Adds a note to an order's thread. Admin notes default to private
- * (internal-only) unless `visibleToReseller` is set; reseller notes are
- * always visible to admin (there's no "private from admin" concept for a
- * reseller's own notes).
+ * Adds a note to an order's thread.
+ * - ADMIN/SUPER_ADMIN notes default to private (internal-only) unless
+ *   `visibleToReseller` is set.
+ * - MANAGER notes are always operational/visible — MANAGER can never create
+ *   a private admin-only note (Phase 3A decision). Stored with
+ *   `authorRole: "ADMIN"` (the DB enum has no MANAGER value — no schema
+ *   change per the Phase 3A constraint); the note-thread UI resolves and
+ *   shows the real role via `createdByRole` above, so this is never
+ *   user-visible as a misattribution.
+ * - RESELLER notes are always visible to admin (there's no "private from
+ *   admin" concept for a reseller's own notes).
  */
 export async function addOrderNoteAction(input: {
   orderId: string;
@@ -78,7 +78,7 @@ export async function addOrderNoteAction(input: {
   visibleToReseller?: boolean;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const { requester, isAdmin } = await resolveOrderNoteAccess(input.orderId);
+    const { requester, actorKind } = await resolveOrderAccess(input.orderId);
     const note = input.note.trim();
     if (!note) return { success: false, error: "Note cannot be empty." };
 
@@ -86,8 +86,8 @@ export async function addOrderNoteAction(input: {
       data: {
         orderId: input.orderId,
         note,
-        authorRole: isAdmin ? "ADMIN" : "RESELLER",
-        isPrivate: isAdmin ? !input.visibleToReseller : false,
+        authorRole: actorKind === "RESELLER" ? "RESELLER" : "ADMIN",
+        isPrivate: actorKind === "ADMIN" ? !input.visibleToReseller : false,
         createdBy: requester.id,
       },
     });

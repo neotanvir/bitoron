@@ -7,8 +7,9 @@ import Modal from "@/components/admin/Modal";
 import ActionMenu from "@/components/admin/ActionMenu";
 import Button from "@/components/ui/Button";
 import { TextField } from "@/components/admin/form";
+import Badge, { statusTone, humanizeStatus } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
-import { formatDate } from "@/lib/admin";
+import { formatDate, formatDateTime } from "@/lib/admin";
 import {
   addWalletBalanceAction,
   getAdminWalletsAction,
@@ -263,6 +264,7 @@ export default function WalletsManager({
               cell: (t) => <span className="font-medium text-ink-900">{t.resellerName}</span>,
             },
             { header: "Type", cell: (t) => <span className="text-xs uppercase text-ink-600">{t.type}</span> },
+            { header: "Status", hideOnMobile: true, cell: (t) => <Badge tone={statusTone(t.status)}>{humanizeStatus(t.status)}</Badge> },
             {
               header: "Description",
               cell: (t) => (
@@ -281,6 +283,12 @@ export default function WalletsManager({
               align: "right",
               hideOnMobile: true,
               cell: (t) => formatDate(new Date(t.createdAt)),
+            },
+            {
+              header: "Released/Reversed",
+              align: "right",
+              hideOnMobile: true,
+              cell: (t) => (t.resolvedAt ? formatDateTime(new Date(t.resolvedAt)) : "—"),
             },
           ]}
           rows={transactions}

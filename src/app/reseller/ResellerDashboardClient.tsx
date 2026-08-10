@@ -19,11 +19,8 @@ import {
   cancelWithdrawalRequestAction,
   submitOrderDepositProofAction,
 } from "@/app/actions/reseller/orderActions";
-import {
-  getOrderNoteThreadAction,
-  addOrderNoteAction,
-  type OrderNoteEntry,
-} from "@/app/actions/orders/orderNoteActions";
+import OrderTimelineView from "@/components/orders/OrderTimelineView";
+import OrderNoteThread from "@/components/orders/OrderNoteThread";
 import { useRouter } from "next/navigation";
 
 interface CatalogProduct {
@@ -73,13 +70,10 @@ export default function ResellerDashboardClient({
   const [sellingPrice, setSellingPrice] = useState(0);
   const [orderError, setOrderError] = useState<string | null>(null);
 
-  // Order conversation thread state
+  // Order conversation/timeline thread state — OrderNoteThread/OrderTimelineView
+  // fetch and manage their own data; this only tracks which order is open.
   const [threadOrderId, setThreadOrderId] = useState<string | null>(null);
   const [threadOrderNumber, setThreadOrderNumber] = useState("");
-  const [threadNotes, setThreadNotes] = useState<OrderNoteEntry[]>([]);
-  const [threadLoading, setThreadLoading] = useState(false);
-  const [threadError, setThreadError] = useState<string | null>(null);
-  const [newThreadNote, setNewThreadNote] = useState("");
 
   // Deposit proof submission state
   const [depositProofOrderId, setDepositProofOrderId] = useState<string | null>(null);
@@ -181,33 +175,6 @@ export default function ResellerDashboardClient({
   function openThread(orderId: string, orderNumber: string) {
     setThreadOrderId(orderId);
     setThreadOrderNumber(orderNumber);
-    setThreadNotes([]);
-    setThreadError(null);
-    setNewThreadNote("");
-    setThreadLoading(true);
-    getOrderNoteThreadAction(orderId).then((res) => {
-      setThreadLoading(false);
-      if (!res.success) {
-        setThreadError(res.error || "Failed to load order conversation.");
-        return;
-      }
-      setThreadNotes(res.notes);
-    });
-  }
-
-  function handleSendThreadNote() {
-    if (!threadOrderId || !newThreadNote.trim()) return;
-    setThreadError(null);
-    startTransition(async () => {
-      const res = await addOrderNoteAction({ orderId: threadOrderId, note: newThreadNote.trim() });
-      if (!res.success) {
-        setThreadError(res.error || "Failed to send message.");
-        return;
-      }
-      setNewThreadNote("");
-      const refreshed = await getOrderNoteThreadAction(threadOrderId);
-      if (refreshed.success) setThreadNotes(refreshed.notes);
-    });
   }
 
   function handleSubmitDepositProof() {
@@ -580,7 +547,13 @@ export default function ResellerDashboardClient({
                 { header: "Amount", cell: (w) => <span className="font-bold text-ink-900">{formatTaka(w.amount)}</span> },
                 { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountNumber})` },
                 { header: "Status", cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge> },
-                { header: "Date", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
+                { header: "Requested", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
+                {
+                  header: "Processed",
+                  align: "right",
+                  hideOnMobile: true,
+                  cell: (w) => (w.processedAt ? formatDate(new Date(w.processedAt)) : "—"),
+                },
                 {
                   header: "",
                   align: "right",
@@ -772,53 +745,24 @@ export default function ResellerDashboardClient({
           </Modal>
         )}
 
-        {/* Order Conversation Thread Modal */}
+        {/* Order Timeline & Conversation Modal */}
         {threadOrderId && (
           <Modal
             open
             onClose={() => setThreadOrderId(null)}
-            title={`Order ${threadOrderNumber} — Conversation`}
-            description="Messages here are shared between you and the Bitoron admin team for this order."
-            footer={
-              <div className="flex w-full items-end gap-2">
-                <TextField
-                  label="Message"
-                  className="flex-1"
-                  value={newThreadNote}
-                  onChange={setNewThreadNote}
-                  placeholder="Write a message…"
-                />
-                <Button onClick={handleSendThreadNote} disabled={isPending || !newThreadNote.trim()}>
-                  {isPending ? "Sending…" : "Send"}
-                </Button>
-              </div>
-            }
+            title={`Order ${threadOrderNumber}`}
+            description="Status history and messages shared between you and the Bitoron admin team for this order."
+            size="lg"
           >
-            <div className="flex flex-col gap-3">
-              {threadError && (
-                <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">{threadError}</div>
-              )}
-              {threadLoading ? (
-                <p className="text-sm text-ink-500">Loading conversation…</p>
-              ) : threadNotes.length === 0 ? (
-                <p className="text-sm text-ink-500">No messages yet on this order.</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {threadNotes.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`rounded-xl p-3 text-sm ${
-                        n.authorRole === "RESELLER" ? "self-end bg-primary-50 text-ink-900" : "self-start bg-gray-100 text-ink-900"
-                      }`}
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
-                        {n.authorRole === "RESELLER" ? "You" : "Admin"} · {formatDate(new Date(n.createdAt))}
-                      </p>
-                      <p className="mt-1">{n.note}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className="flex flex-col gap-6">
+              <section className="flex flex-col gap-3">
+                <h3 className="text-sm font-bold text-ink-900">Order timeline</h3>
+                <OrderTimelineView orderId={threadOrderId} />
+              </section>
+              <section className="flex flex-col gap-3">
+                <h3 className="text-sm font-bold text-ink-900">Conversation</h3>
+                <OrderNoteThread orderId={threadOrderId} />
+              </section>
             </div>
           </Modal>
         )}

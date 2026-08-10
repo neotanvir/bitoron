@@ -8,7 +8,7 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import ResellerStatusBadge from "@/components/admin/resellers/ResellerStatusBadge";
 import ResellerFormModal from "@/components/admin/resellers/ResellerFormModal";
 import { formatTaka } from "@/lib/format";
-import { formatDate } from "@/lib/admin";
+import { formatDate, formatDateTime } from "@/lib/admin";
 import type { ResellerStatus } from "@prisma/client";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -145,6 +145,11 @@ export default function ResellersManager({ initialResellers = [] }: ResellersMan
       header: "Created",
       hideOnMobile: true,
       cell: (r) => (r.createdAt ? formatDate(new Date(r.createdAt)) : "—"),
+    },
+    {
+      header: "Approved",
+      hideOnMobile: true,
+      cell: (r) => (r.approvedAt ? formatDateTime(new Date(r.approvedAt)) : "—"),
     },
     {
       header: "",

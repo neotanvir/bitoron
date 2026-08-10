@@ -2,6 +2,7 @@ import {
   Banknote,
   BarChart3,
   FolderTree,
+  History,
   Image,
   LayoutDashboard,
   MonitorPlay,
@@ -38,4 +39,7 @@ export const adminNavItems: AdminNavItem[] = [
   { label: "Settings", href: "/admin/settings", icon: Settings },
   // SUPER_ADMIN-only — filtered out for every other role in AdminSidebar.
   { label: "Roles", href: "/admin/settings/roles", icon: ShieldCheck },
+  // ADMIN/SUPER_ADMIN only — MANAGER excluded (Phase 3A decision), filtered
+  // out in AdminSidebar.
+  { label: "Audit Log", href: "/admin/audit-log", icon: History },
 ];

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import { formatDateTime } from "@/lib/admin";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -13,7 +14,7 @@ import {
 function formatWhen(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(date);
 }
 
 export default function NotificationsManager({ initialNotifications }: { initialNotifications: AdminNotificationItem[] }) {

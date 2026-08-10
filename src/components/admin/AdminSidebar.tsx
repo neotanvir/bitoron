@@ -12,6 +12,7 @@ import { useAdminRole } from "@/components/admin/useAdminRole";
 // link that would just 403/redirect for ADMIN and MANAGER.
 const NAV_ITEM_ROLES: Record<string, readonly string[]> = {
   "/admin/settings/roles": ["SUPER_ADMIN"],
+  "/admin/audit-log": ["ADMIN", "SUPER_ADMIN"],
 };
 
 interface AdminSidebarProps {

@@ -250,6 +250,7 @@ export interface ResellerDashboardData {
     accountNumber: string;
     status: string;
     createdAt: string;
+    processedAt: string | null;
   }>;
 }
 
@@ -338,6 +339,7 @@ export async function getResellerDashboardDataAction(): Promise<{
       accountNumber: w.accountNumber,
       status: w.status,
       createdAt: w.createdAt.toISOString(),
+      processedAt: w.processedAt ? w.processedAt.toISOString() : null,
     }));
 
     return {

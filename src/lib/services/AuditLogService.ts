@@ -71,22 +71,32 @@ export class AuditLogService {
   }
 
   /**
-   * Queries audit logs filtered by target or actor.
+   * Queries audit logs filtered by target, actor, and/or action — extended
+   * (Phase 3A) with an `action` filter and `take`/`skip` pagination for the
+   * admin audit-log viewer, on top of the pre-existing filter set. Purely
+   * additive: every existing call site that passes none of the new params
+   * behaves exactly as before.
    */
   public static async getLogs(params?: {
     targetType?: string;
     targetId?: string;
     actorId?: string;
+    action?: string;
+    take?: number;
+    skip?: number;
   }): Promise<AuditLog[]> {
     if (this.isLiveDbConfigured()) {
       const where: Record<string, unknown> = {};
       if (params?.targetType) where.targetType = params.targetType;
       if (params?.targetId) where.targetId = params.targetId;
       if (params?.actorId) where.actorId = params.actorId;
+      if (params?.action) where.action = params.action;
 
       const records = await prisma.auditLog.findMany({
         where,
         orderBy: { createdAt: "desc" },
+        take: params?.take,
+        skip: params?.skip,
       });
 
       return records.map((r) => ({
@@ -97,6 +107,7 @@ export class AuditLogService {
         targetId: r.entityId ?? "",
         ipAddress: r.ipAddress,
         remarks: (r.details as { remarks?: string } | null)?.remarks ?? null,
+        details: (r.details as Record<string, unknown> | null) ?? undefined,
         createdAt: r.createdAt,
       }));
     }

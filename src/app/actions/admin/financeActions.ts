@@ -36,6 +36,14 @@ export interface AdminWalletTransactionRow {
   description: string | null;
   remarks: string | null;
   createdAt: string;
+  /** When a `reseller_profit` entry was released (status COMPLETED) or
+   * reversed (status REVERSED) — sourced from the `AuditLog` entry written
+   * at that moment (`RESELLER_PROFIT_RELEASED`/`RESELLER_PROFIT_REVERSED`),
+   * since the ledger row itself has no `updatedAt` column and is mutated in
+   * place rather than superseded. Null for PENDING entries or any other
+   * transaction type. Read-only display enrichment — never used to compute
+   * a balance. */
+  resolvedAt: string | null;
 }
 
 export interface AdminWithdrawalRow {
@@ -151,6 +159,38 @@ export async function getAdminWalletTransactionsAction(params?: {
       take: 200,
     });
 
+    // Profit release/reversal has no timestamp on the ledger row itself
+    // (`WalletTransaction` has no `updatedAt` — release/reversal mutates
+    // `status` in place). The only place that event's timestamp exists is
+    // the `AuditLog` entry written alongside it (`ResellerEarningsService`
+    // for release, `OrderService.updateOrderStatus` for reversal) — batch
+    // that up for the transactions on this page rather than per-row.
+    const releasedTxIds = dbTxs.filter((tx) => tx.type === "reseller_profit" && tx.status === "COMPLETED").map((tx) => tx.id);
+    const reversedOrderIds = dbTxs
+      .filter((tx) => tx.type === "reseller_profit" && tx.status === "REVERSED" && tx.orderId)
+      .map((tx) => tx.orderId as string);
+
+    const resolutionLogs = await prisma.auditLog.findMany({
+      where: {
+        OR: [
+          { action: "RESELLER_PROFIT_RELEASED", entityType: "WalletTransaction", entityId: { in: releasedTxIds } },
+          { action: "RESELLER_PROFIT_REVERSED", entityType: "Order", entityId: { in: reversedOrderIds } },
+        ],
+      },
+      select: { action: true, entityType: true, entityId: true, createdAt: true },
+    });
+
+    const releasedAtByTxId = new Map<string, string>();
+    const reversedAtByOrderId = new Map<string, string>();
+    for (const log of resolutionLogs) {
+      if (!log.entityId) continue;
+      if (log.action === "RESELLER_PROFIT_RELEASED" && log.entityType === "WalletTransaction") {
+        releasedAtByTxId.set(log.entityId, log.createdAt.toISOString());
+      } else if (log.action === "RESELLER_PROFIT_REVERSED" && log.entityType === "Order") {
+        reversedAtByOrderId.set(log.entityId, log.createdAt.toISOString());
+      }
+    }
+
     const transactions: AdminWalletTransactionRow[] = dbTxs.map((tx) => ({
       id: tx.id,
       walletId: tx.walletId,
@@ -162,6 +202,12 @@ export async function getAdminWalletTransactionsAction(params?: {
       description: tx.description,
       remarks: tx.remarks,
       createdAt: tx.createdAt.toISOString(),
+      resolvedAt:
+        tx.status === "COMPLETED"
+          ? (releasedAtByTxId.get(tx.id) ?? null)
+          : tx.status === "REVERSED" && tx.orderId
+            ? (reversedAtByOrderId.get(tx.orderId) ?? null)
+            : null,
     }));
 
     return { success: true, transactions };

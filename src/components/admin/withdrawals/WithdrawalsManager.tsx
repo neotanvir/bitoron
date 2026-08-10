@@ -7,7 +7,7 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/admin/Modal";
 import { formatTaka } from "@/lib/format";
-import { formatDate } from "@/lib/admin";
+import { formatDate, formatDateTime } from "@/lib/admin";
 import {
   approveWithdrawalAction,
   rejectWithdrawalAction,
@@ -136,6 +136,11 @@ export default function WithdrawalsManager({
       header: "Requested Date",
       hideOnMobile: true,
       cell: (w) => formatDate(new Date(w.requestedAt)),
+    },
+    {
+      header: "Processed Date",
+      hideOnMobile: true,
+      cell: (w) => (w.processedAt ? formatDateTime(new Date(w.processedAt)) : "—"),
     },
     {
       header: "Status",
