@@ -59,9 +59,14 @@ export const VALID_ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   HOLD_APPLIED: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["SHIPPED", "CANCELLED"],
   SHIPPED: ["DELIVERED", "RETURNED", "CANCELLED"],
-  DELIVERED: ["CLOSED"],
+  // RETURNED/REFUNDED here represent a post-delivery return (customer sent
+  // the item back, or was refunded after receiving it) — distinct from the
+  // pre-delivery "Delivery Failed" RETURNED reachable from SHIPPED above.
+  // OrderService.updateOrderStatus reverses any accrued reseller profit
+  // when entering either of these from DELIVERED.
+  DELIVERED: ["CLOSED", "RETURNED", "REFUNDED"],
   CANCELLED: [],
-  RETURNED: ["CLOSED"],
+  RETURNED: ["CLOSED", "REFUNDED"],
   REFUNDED: ["CLOSED"],
   CLOSED: [],
 };

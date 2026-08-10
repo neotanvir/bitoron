@@ -73,30 +73,81 @@ export class ResellerEarningsService {
   }
 
   /**
-   * Reverses a PENDING `reseller_profit` entry — used when an order is
-   * cancelled or returned before its profit was released, so it never
-   * became spendable and no clawback from a completed withdrawal is
-   * needed. Not wired to any order-status transition yet: the current
-   * OrderStatus state machine has no transition representing a
-   * post-delivery return (DELIVERED's only next state is CLOSED) — this
-   * exists as a ready service-layer capability for whenever that's added,
-   * or for direct admin use in the meantime.
+   * Reverses a PENDING `reseller_profit` entry — called from
+   * `OrderService.updateOrderStatus` when an order transitions
+   * DELIVERED -> RETURNED/REFUNDED, so profit is never paid out on an item
+   * that was later returned. Only ever touches an entry that is still
+   * PENDING (i.e. still inside its clearance window and not yet spendable):
+   *
+   * - PENDING          -> reversed (the normal case)
+   * - REVERSED already -> no-op (idempotent; guards re-invocation)
+   * - COMPLETED        -> NOT reversed. That profit has already been
+   *   released to available balance and may already be withdrawn —
+   *   silently clawing it back would violate the append-only,
+   *   never-surprise-debit ledger invariant. Instead this is reported back
+   *   as `requires-manual-review` so an admin can handle it deliberately
+   *   (e.g. a manual adjustment entry), rather than the system doing it
+   *   automatically.
+   * - no entry at all  -> no-op (order never had reseller profit accrued,
+   *   e.g. no resellerId, or it never reached DELIVERED).
+   *
+   * Pass `tx` to run atomically inside a caller's own transaction (e.g. the
+   * order-status-update transaction) — in that case audit logging is the
+   * caller's responsibility, since it shouldn't run before the outer
+   * transaction is known to commit. Without `tx`, this opens its own
+   * transaction and logs the outcome itself, for standalone/direct use.
    */
   public static async reverseAccruedProfit(
     orderId: string,
     reversedBy: string,
     reason?: string,
-  ): Promise<void> {
-    await prisma.$transaction(async (tx) => {
-      await walletRepository.transitionProfitEntryStatus(orderId, "REVERSED", tx);
-    });
+    tx?: import("@prisma/client").Prisma.TransactionClient,
+  ): Promise<ProfitReversalOutcome> {
+    const run = async (
+      client: import("@prisma/client").Prisma.TransactionClient,
+    ): Promise<ProfitReversalOutcome> => {
+      const entry = await walletRepository.findLedgerEntryByOrderAndType(orderId, "reseller_profit", client);
 
-    await AuditLogService.logAction({
-      actorId: reversedBy,
-      action: "RESELLER_PROFIT_REVERSED",
-      targetType: "Order",
-      targetId: orderId,
-      remarks: reason ?? `Reversed pending reseller profit for order ${orderId}`,
-    });
+      if (!entry) return { status: "no-profit-entry" };
+      if (entry.status === "REVERSED") return { status: "already-reversed" };
+      if (entry.status !== "PENDING") {
+        return { status: "requires-manual-review", currentEntryStatus: entry.status };
+      }
+
+      await walletRepository.transitionProfitEntryStatus(orderId, "REVERSED", client);
+      return { status: "reversed" };
+    };
+
+    if (tx) {
+      return run(tx);
+    }
+
+    const outcome = await prisma.$transaction(run);
+
+    if (outcome.status === "reversed") {
+      await AuditLogService.logAction({
+        actorId: reversedBy,
+        action: "RESELLER_PROFIT_REVERSED",
+        targetType: "Order",
+        targetId: orderId,
+        remarks: reason ?? `Reversed pending reseller profit for order ${orderId}`,
+      });
+    } else if (outcome.status === "requires-manual-review") {
+      await AuditLogService.logAction({
+        actorId: reversedBy,
+        action: "RESELLER_PROFIT_REVERSAL_NEEDS_REVIEW",
+        targetType: "Order",
+        targetId: orderId,
+        remarks: `Reseller profit for order ${orderId} was already '${outcome.currentEntryStatus}' — automatic reversal skipped, needs manual admin review. ${reason ?? ""}`.trim(),
+      });
+    }
+
+    return outcome;
   }
 }
+
+export type ProfitReversalOutcome =
+  | { status: "reversed" }
+  | { status: "already-reversed" }
+  | { status: "no-profit-entry" }
+  | { status: "requires-manual-review"; currentEntryStatus: string };

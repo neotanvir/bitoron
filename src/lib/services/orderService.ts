@@ -8,6 +8,7 @@ import type {
 } from "@/lib/database";
 import { WalletService } from "@/lib/finance/WalletService";
 import { PrismaWalletRepository } from "@/lib/finance/PrismaWalletRepository";
+import { ResellerEarningsService, type ProfitReversalOutcome } from "@/lib/finance/ResellerEarningsService";
 import { NotificationService } from "./NotificationService";
 import { AuditLogService } from "./AuditLogService";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
@@ -238,7 +239,16 @@ export class OrderService {
     // independent layers.
     const isEnteringDelivered = currentStatus !== "DELIVERED" && newStatus === "DELIVERED";
 
-    await prisma.$transaction(async (tx) => {
+    // Same structural guard as isEnteringDelivered above, mirrored for the
+    // reverse direction: this is only true for the single transition out of
+    // DELIVERED into a post-delivery return/refund. No transition in
+    // VALID_ORDER_TRANSITIONS ever leads back into DELIVERED, so
+    // currentStatus can be "DELIVERED" at most once per order — this branch
+    // structurally cannot fire twice for the same order.
+    const isPostDeliveryReversal =
+      currentStatus === "DELIVERED" && (newStatus === "RETURNED" || newStatus === "REFUNDED");
+
+    const { profitReversalOutcome } = await prisma.$transaction(async (tx) => {
       const order = await tx.order.update({
         where: { id: orderId },
         data: {
@@ -311,7 +321,22 @@ export class OrderService {
         }
       }
 
-      return order;
+      // Post-delivery reversal — atomic with the status write, same tx as
+      // accrual above. Reversal itself only ever moves a PENDING entry to
+      // REVERSED (see ResellerEarningsService.reverseAccruedProfit); if the
+      // profit already cleared (COMPLETED) it is intentionally left alone
+      // and flagged for manual review instead of being auto-clawed-back.
+      let profitReversalOutcome: ProfitReversalOutcome | null = null;
+      if (isPostDeliveryReversal && existing.resellerId) {
+        profitReversalOutcome = await ResellerEarningsService.reverseAccruedProfit(
+          orderId,
+          updatedBy,
+          `Order #${existing.orderNumber} moved to ${newStatus} after delivery`,
+          tx,
+        );
+      }
+
+      return { order, profitReversalOutcome };
     });
 
     const updated = (await repository.findById(orderId))!;
@@ -334,6 +359,45 @@ export class OrderService {
       targetId: updated.id,
       remarks: description ?? `Updated order #${updated.orderNumber} status from ${currentStatus} to ${newStatus}`,
     });
+
+    // Audit logging (and, on success, notifying the reseller) happens after
+    // the transaction above is known to have committed — reverseAccruedProfit
+    // was called with `tx` so it deliberately skipped its own audit logging.
+    if (profitReversalOutcome) {
+      if (profitReversalOutcome.status === "reversed") {
+        await AuditLogService.logAction({
+          actorId: updatedBy,
+          action: "RESELLER_PROFIT_REVERSED",
+          targetType: "Order",
+          targetId: updated.id,
+          remarks: `Reversed pending reseller profit for order #${updated.orderNumber} after status changed to ${newStatus}`,
+        });
+
+        if (existing.resellerId) {
+          const reseller = await prisma.reseller.findUnique({
+            where: { id: existing.resellerId },
+            select: { userId: true },
+          });
+          if (reseller) {
+            NotificationService.sendNotification({
+              userId: reseller.userId,
+              type: "ORDER_UPDATE",
+              title: "Reseller profit reversed",
+              body: `Order #${updated.orderNumber} was marked ${newStatus.toLowerCase()}, so its pending profit was reversed and will not be paid out.`,
+              data: { orderId: updated.id, orderNumber: updated.orderNumber, newStatus },
+            });
+          }
+        }
+      } else if (profitReversalOutcome.status === "requires-manual-review") {
+        await AuditLogService.logAction({
+          actorId: updatedBy,
+          action: "RESELLER_PROFIT_REVERSAL_NEEDS_REVIEW",
+          targetType: "Order",
+          targetId: updated.id,
+          remarks: `Order #${updated.orderNumber} moved to ${newStatus}, but its reseller profit was already '${profitReversalOutcome.currentEntryStatus}' — automatic reversal skipped, needs manual admin review.`,
+        });
+      }
+    }
 
     if (newStatus === "SHIPPED") {
       NotificationService.sendNotification({
