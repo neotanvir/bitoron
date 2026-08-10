@@ -1,7 +1,7 @@
 import { createAuthClient } from "better-auth/react";
 import { inferAdditionalFields } from "better-auth/client/plugins";
 import type { AuthClient } from "./authClient";
-import type { AuthResult, LoginCredentials, RegisterInput } from "./types";
+import type { AuthResult, ChangePasswordInput, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
 import {
   createPhoneEmail,
@@ -193,6 +193,33 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         return { ok: true };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Failed to reset password.";
+        return { ok: false, error: message };
+      }
+    },
+
+    async changePassword(input: ChangePasswordInput): Promise<AuthResult> {
+      try {
+        if (input.newPassword !== input.confirmNewPassword) {
+          return { ok: false, error: "New password and confirmation do not match." };
+        }
+
+        // `revokeOtherSessions: true` — session invalidation on password change:
+        // every other device's session is revoked server-side; the session
+        // making this request is deliberately left alone so the user isn't
+        // logged out of the device they're using.
+        const res = await betterAuthReactClient.changePassword({
+          currentPassword: input.currentPassword,
+          newPassword: input.newPassword,
+          revokeOtherSessions: true,
+        });
+
+        if (res.error) {
+          return { ok: false, error: res.error.message || "Failed to change password." };
+        }
+
+        return { ok: true };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Failed to change password.";
         return { ok: false, error: message };
       }
     },

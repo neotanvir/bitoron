@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ExternalLink, LogOut, Menu, User } from "lucide-react";
+import { Bell, ExternalLink, LogOut, Menu, Shield, User } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { ROLE_LABELS } from "@/lib/admin";
@@ -54,6 +54,14 @@ export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopba
           <span className="text-sm font-semibold text-ink-800">{user?.name ?? "Admin"}</span>
           {role && <span className="text-[11px] text-ink-400">{ROLE_LABELS[role]}</span>}
         </span>
+
+        <Link
+          href="/profile"
+          aria-label="Account security"
+          className="flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          <Shield className="size-4" aria-hidden="true" />
+        </Link>
 
         <button
           type="button"

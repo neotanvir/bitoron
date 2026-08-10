@@ -1,4 +1,5 @@
 import type {
+  ChangePasswordInput,
   FieldErrors,
   ForgotPasswordInput,
   LoginCredentials,
@@ -154,6 +155,21 @@ export function validateResetPassword(
   if (password) errors.password = password;
   const confirm = matchError(values.confirmPassword, values.password);
   if (confirm) errors.confirmPassword = confirm;
+  return errors;
+}
+
+export function validateChangePassword(
+  values: ChangePasswordInput,
+): FieldErrors<ChangePasswordInput> {
+  const errors: FieldErrors<ChangePasswordInput> = {};
+  if (!values.currentPassword) errors.currentPassword = "Current password is required.";
+  const newPassword = passwordError(values.newPassword);
+  if (newPassword) errors.newPassword = newPassword;
+  const confirm = matchError(values.confirmNewPassword, values.newPassword);
+  if (confirm) errors.confirmNewPassword = confirm;
+  if (values.currentPassword && values.newPassword && values.currentPassword === values.newPassword) {
+    errors.newPassword = "New password must be different from your current password.";
+  }
   return errors;
 }
 

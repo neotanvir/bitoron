@@ -1,5 +1,6 @@
 import type {
   AuthResult,
+  ChangePasswordInput,
   ForgotPasswordInput,
   LoginCredentials,
   RegisterInput,
@@ -19,4 +20,6 @@ export interface AuthClient {
   requestPasswordReset(input: ForgotPasswordInput): Promise<AuthResult>;
   resetPassword(input: ResetPasswordInput): Promise<AuthResult>;
   verifyEmail(token: string): Promise<AuthResult>;
+  /** Changes the signed-in user's own password. Revokes every other session on success. */
+  changePassword(input: ChangePasswordInput): Promise<AuthResult>;
 }

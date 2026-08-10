@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, LogOut, User } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { useAuth, type AuthContextUser } from "@/components/auth/AuthProvider";
 
 /**
@@ -52,6 +52,14 @@ export default function AccountMenu() {
         >
           <LayoutDashboard className="size-3.5" aria-hidden="true" />
           <span className="hidden lg:inline">Dashboard</span>
+        </Link>
+        <Link
+          href="/profile"
+          aria-label="Account settings"
+          className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 sm:inline-flex"
+        >
+          <Settings className="size-3.5" aria-hidden="true" />
+          <span className="hidden lg:inline">Account</span>
         </Link>
         <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left">
           <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">

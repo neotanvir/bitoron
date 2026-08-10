@@ -4,6 +4,7 @@ import { cache } from "react";
 import type { UserRoleType } from "@prisma/client";
 import { auth } from "@/lib/auth/betterAuth";
 import { prisma } from "@/lib/prisma";
+import { ROLE_RANK, ROLE_VALUES, type Role } from "@/lib/admin/rbac";
 
 // Domain Error Types
 export class AuthenticationError extends Error {
@@ -167,4 +168,22 @@ export async function requirePermission(
     roles,
     permissions,
   };
+}
+
+/**
+ * Resolves a user's single highest-ranked role (per `ROLE_RANK`) from their
+ * raw DB role-name array. Returns `null` if none of the roles they hold are
+ * part of the canonical hierarchy (`rbac.ts`'s `ROLE_VALUES`) — e.g. a role
+ * name that only exists as legacy/free-text data.
+ */
+export function getHighestRole(roles: string[]): Role | null {
+  let highest: Role | null = null;
+  for (const roleName of roles) {
+    if (!(ROLE_VALUES as readonly string[]).includes(roleName)) continue;
+    const candidate = roleName as Role;
+    if (highest === null || ROLE_RANK[candidate] > ROLE_RANK[highest]) {
+      highest = candidate;
+    }
+  }
+  return highest;
 }

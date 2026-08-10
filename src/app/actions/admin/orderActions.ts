@@ -88,13 +88,22 @@ const ORDER_INCLUDE = {
   notes: { orderBy: { createdAt: "desc" as const } },
 };
 
+/**
+ * Read-only for the admin branch — accessible by ADMIN, SUPER_ADMIN, and
+ * MANAGER (Phase 2C-A: MANAGER's operational read-only slice). This action
+ * has no write path; every order mutation lives in separate, still
+ * ADMIN/SUPER_ADMIN-only actions below.
+ */
 export async function getAdminOrdersAction(filter?: {
   resellerId?: string;
   customerId?: string;
   status?: string;
 }): Promise<AdminOrder[]> {
-  const requester = await requireRole(["ADMIN", "SUPER_ADMIN", "RESELLER", "CUSTOMER"]);
-  const isAdmin = requester.roles.includes("ADMIN") || requester.roles.includes("SUPER_ADMIN");
+  const requester = await requireRole(["ADMIN", "SUPER_ADMIN", "MANAGER", "RESELLER", "CUSTOMER"]);
+  const isAdmin =
+    requester.roles.includes("ADMIN") ||
+    requester.roles.includes("SUPER_ADMIN") ||
+    requester.roles.includes("MANAGER");
 
   const where: Record<string, unknown> = {};
   if (isAdmin) {

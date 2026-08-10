@@ -4,6 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { adminNavItems } from "@/lib/admin";
+import { useAdminRole } from "@/components/admin/useAdminRole";
+
+// Nav items restricted to a subset of admin-tier roles. Absent from this map
+// = visible to every admin-tier role (ADMIN/SUPER_ADMIN/MANAGER), matching
+// today's behavior. Keeps the one Phase 2C-A addition (Roles) from showing a
+// link that would just 403/redirect for ADMIN and MANAGER.
+const NAV_ITEM_ROLES: Record<string, readonly string[]> = {
+  "/admin/settings/roles": ["SUPER_ADMIN"],
+};
 
 interface AdminSidebarProps {
   open: boolean;
@@ -12,10 +21,16 @@ interface AdminSidebarProps {
 
 export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
   const pathname = usePathname();
+  const role = useAdminRole();
 
   function isActive(href: string): boolean {
     return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
   }
+
+  const visibleNavItems = adminNavItems.filter((item) => {
+    const allowed = NAV_ITEM_ROLES[item.href];
+    return !allowed || (role !== null && (allowed as readonly string[]).includes(role));
+  });
 
   return (
     <>
@@ -48,7 +63,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
 
         <nav aria-label="Admin" className="flex-1 overflow-y-auto p-3">
           <ul className="flex flex-col gap-1">
-            {adminNavItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = isActive(item.href);
               return (
                 <li key={item.href}>

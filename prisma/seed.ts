@@ -3,37 +3,21 @@ import { PrismaClient, UserStatus, ProductStatus, CouponType, ResellerStatus } f
 // API verifies at sign-in time. Using any other algorithm (bcrypt, argon2)
 // produces an incompatible hash format and causes "Invalid credentials".
 import { hashPassword } from "@better-auth/utils/password";
+import { seedRolesAndPermissions } from "./seedRbac";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("🌱 Starting Bitoron.bd production seed script...");
 
-  // 1. Seed Roles
-  console.log("1. Seeding system roles...");
-  const superAdminRole = await prisma.role.upsert({
-    where: { name: "SUPER_ADMIN" },
-    update: {},
-    create: { name: "SUPER_ADMIN", description: "Super Administrator with full system control" },
-  });
-
-  const adminRole = await prisma.role.upsert({
-    where: { name: "ADMIN" },
-    update: {},
-    create: { name: "ADMIN", description: "Administrator for product, order, and reseller operations" },
-  });
-
-  const resellerRole = await prisma.role.upsert({
-    where: { name: "RESELLER" },
-    update: {},
-    create: { name: "RESELLER", description: "Authenticated Reseller with profit margin access" },
-  });
-
-  const customerRole = await prisma.role.upsert({
-    where: { name: "CUSTOMER" },
-    update: {},
-    create: { name: "CUSTOMER", description: "Retail Customer" },
-  });
+  // 1. Seed Roles + curated Permissions (MANAGER role and Permission/RolePermission
+  // grants added in Phase 2C-A — see prisma/seedRbac.ts).
+  console.log("1. Seeding system roles and permissions...");
+  const { roles } = await seedRolesAndPermissions(prisma);
+  const superAdminRole = roles.SUPER_ADMIN;
+  const adminRole = roles.ADMIN;
+  const resellerRole = roles.RESELLER;
+  const customerRole = roles.CUSTOMER;
 
   // 2. Seed Users via Better Auth
   console.log("2. Seeding default accounts via Better Auth...");

@@ -32,7 +32,9 @@ export interface AdminUserRow {
 
 /**
  * Fetches all users from Prisma with their primary role.
- * Only accessible by ADMIN and SUPER_ADMIN.
+ * Read-only — accessible by ADMIN, SUPER_ADMIN, and MANAGER (Phase 2C-A:
+ * MANAGER's operational read-only slice). Every write action in this file
+ * (update, suspend/reactivate) remains ADMIN/SUPER_ADMIN-only below.
  */
 export async function getAdminUsersAction(params?: {
   search?: string;
@@ -44,7 +46,7 @@ export async function getAdminUsersAction(params?: {
   error?: string;
 }> {
   try {
-    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN", "MANAGER"]);
 
     const query = params?.search?.trim().toLowerCase();
 
@@ -150,6 +152,11 @@ export async function updateAdminUserAction(
  * Suspends (revoking all active sessions) or reactivates a user. There is no
  * hard-delete path for user accounts — "Delete" in the admin UI maps to this
  * suspend action, never to removing the database row.
+ *
+ * Last-administrator protection (Phase 2C-A safety fix A): an admin can
+ * never suspend their own account, and the last active SUPER_ADMIN can never
+ * be suspended by anyone — both would leave the platform with no one able to
+ * manage roles or reverse the suspension.
  */
 export async function setUserStatusAction(
   userId: string,
@@ -158,9 +165,32 @@ export async function setUserStatusAction(
   try {
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
-    const existing = await prisma.user.findUnique({ where: { id: userId } });
+    if (status === "SUSPENDED" && userId === admin.id) {
+      return { success: false, error: "You cannot suspend your own account." };
+    }
+
+    const existing = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: { include: { role: true } } },
+    });
     if (!existing) {
       return { success: false, error: "User not found." };
+    }
+
+    if (status === "SUSPENDED" && existing.roles.some((r) => r.role.name === "SUPER_ADMIN")) {
+      const otherActiveSuperAdmins = await prisma.userRole.count({
+        where: {
+          role: { name: "SUPER_ADMIN" },
+          userId: { not: userId },
+          user: { status: "ACTIVE" },
+        },
+      });
+      if (otherActiveSuperAdmins === 0) {
+        return {
+          success: false,
+          error: "Cannot suspend the last active SUPER_ADMIN. Promote another user to SUPER_ADMIN first.",
+        };
+      }
     }
 
     if (status === "SUSPENDED") {

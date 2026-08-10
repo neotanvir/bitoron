@@ -67,6 +67,13 @@ export interface ResetPasswordInput {
   confirmPassword: string;
 }
 
+/** For a signed-in user changing their own password (not the forgot-password flow). */
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
 /**
  * Result of an auth operation. `session` is present on successful login /
  * register / verify. Shaped to mirror what Better Auth / NextAuth callbacks

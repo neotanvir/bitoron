@@ -8,6 +8,8 @@ export interface LogActionInput {
   targetId: string;
   ipAddress?: string;
   remarks?: string;
+  /** Structured before/after or context data, merged alongside `remarks` into `AuditLog.details`. */
+  details?: Record<string, unknown>;
 }
 
 export class AuditLogService {
@@ -25,8 +27,10 @@ export class AuditLogService {
    * Records an immutable admin audit log entry.
    */
   public static async logAction(input: LogActionInput): Promise<AuditLog> {
-    const { actorId, action, targetType, targetId, ipAddress, remarks } = input;
+    const { actorId, action, targetType, targetId, ipAddress, remarks, details } = input;
     const now = new Date();
+    const mergedDetails =
+      remarks || details ? { ...(remarks ? { remarks } : {}), ...(details ?? {}) } : undefined;
 
     if (this.isLiveDbConfigured()) {
       const record = await prisma.auditLog.create({
@@ -36,7 +40,7 @@ export class AuditLogService {
           entityType: targetType,
           entityId: targetId,
           ipAddress: ipAddress ?? null,
-          details: remarks ? { remarks } : undefined,
+          details: mergedDetails,
         },
       });
       return {

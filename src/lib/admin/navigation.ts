@@ -7,6 +7,7 @@ import {
   MonitorPlay,
   Package,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Star,
   Store,
@@ -35,4 +36,6 @@ export const adminNavItems: AdminNavItem[] = [
   { label: "Coupons", href: "/admin/coupons", icon: Ticket },
   { label: "Reviews", href: "/admin/reviews", icon: Star },
   { label: "Settings", href: "/admin/settings", icon: Settings },
+  // SUPER_ADMIN-only — filtered out for every other role in AdminSidebar.
+  { label: "Roles", href: "/admin/settings/roles", icon: ShieldCheck },
 ];

@@ -140,6 +140,10 @@ function handleActionError(error: unknown, fallbackMessage: string): { success: 
 
 /**
  * Fetches reseller list for Admin dashboard with optional search, status filter, and pagination.
+ * Read-only — accessible by ADMIN, SUPER_ADMIN, and MANAGER (Phase 2C-A:
+ * MANAGER's operational read-only slice). Every write action in this file
+ * (create, update, status toggle, wallet provisioning) remains
+ * ADMIN/SUPER_ADMIN-only below.
  */
 export async function getAdminResellersAction(params?: {
   search?: string;
@@ -150,7 +154,7 @@ export async function getAdminResellersAction(params?: {
   error?: string;
 }> {
   try {
-    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN", "MANAGER"]);
 
     const query = params?.search?.trim().toLowerCase();
 
@@ -510,6 +514,12 @@ export async function ensureResellerWalletAction(
   }
 }
 
+/**
+ * Phase 2C-A safety fix B: suspending a reseller must also lock out their
+ * underlying User account, not just the Reseller profile — otherwise a
+ * suspended reseller keeps a live login and can still view their dashboard.
+ * Reactivating a reseller whose User was suspended this way restores access.
+ */
 export async function toggleResellerStatusAction(
   resellerId: string,
   newStatus: ResellerStatus,
@@ -535,6 +545,13 @@ export async function toggleResellerStatusAction(
       // sufficient on its own and never needs a separate "re-approve" step.
       if (newStatus === "ACTIVE") {
         await ensureResellerWallet(tx, reseller);
+      }
+
+      if (newStatus === "SUSPENDED") {
+        await tx.user.update({ where: { id: reseller.userId }, data: { status: "SUSPENDED" } });
+        await tx.session.deleteMany({ where: { userId: reseller.userId } });
+      } else if (newStatus === "ACTIVE" && reseller.user.status === "SUSPENDED") {
+        await tx.user.update({ where: { id: reseller.userId }, data: { status: "ACTIVE" } });
       }
 
       await tx.auditLog.create({
