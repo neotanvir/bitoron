@@ -65,6 +65,12 @@ export default function AccountMenu() {
     const firstName = user.name.split(" ")[0] || user.name;
     const dashboardHref = getDashboardHref(user);
     const accountHref = getAccountHref(user);
+    // Admin-tier and reseller accounts have their own dashboard, which
+    // already carries a Settings entry point (`/admin/settings/profile`,
+    // `/reseller/settings`) — showing this shortcut too is redundant for
+    // them. Customers have no dashboard, so it's their only account entry
+    // point and stays visible.
+    const hasOwnDashboard = dashboardHref !== "/";
 
     return (
       <div className="flex items-center justify-end gap-2">
@@ -75,14 +81,16 @@ export default function AccountMenu() {
           <LayoutDashboard className="size-3.5" aria-hidden="true" />
           <span className="hidden lg:inline">Dashboard</span>
         </Link>
-        <Link
-          href={accountHref}
-          aria-label="Account settings"
-          className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 sm:inline-flex"
-        >
-          <Settings className="size-3.5" aria-hidden="true" />
-          <span className="hidden lg:inline">Account</span>
-        </Link>
+        {!hasOwnDashboard && (
+          <Link
+            href={accountHref}
+            aria-label="Account settings"
+            className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 sm:inline-flex"
+          >
+            <Settings className="size-3.5" aria-hidden="true" />
+            <span className="hidden lg:inline">Account</span>
+          </Link>
+        )}
         <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left">
           <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">
             <User className="size-4" aria-hidden="true" />
