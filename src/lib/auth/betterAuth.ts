@@ -5,6 +5,7 @@ import { isPhoneEmail } from "./validation";
 import { sendEmail } from "@/lib/email/service";
 import { passwordResetTemplate } from "@/lib/email/templates/passwordReset";
 import { verifyEmailTemplate } from "@/lib/email/templates/verifyEmail";
+import { changeEmailConfirmationTemplate } from "@/lib/email/templates/changeEmailConfirmation";
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
@@ -94,6 +95,46 @@ export const auth = betterAuth({
         unique: true,
         input: true,
         returned: true,
+      },
+    },
+    // Self-service email change (Profile Settings phase). Deliberately
+    // verification-gated end to end — never instant:
+    //  - `updateEmailWithoutVerification` is left unset/false, so an email
+    //    is never overwritten before its new owner proves they control it.
+    //  - `sendChangeEmailConfirmation` only fires for accounts whose
+    //    *current* email is already verified — it sends a confirmation link
+    //    to that OLD address first, so a hijacked session alone can't
+    //    silently redirect account recovery to an attacker's inbox. Most
+    //    Bitoron accounts (phone-first, unverified/sentinel email) skip this
+    //    step and go straight to the next one.
+    //  - The final step always goes through the existing
+    //    `emailVerification.sendVerificationEmail` callback below, sending a
+    //    verification link to the NEW address — the email in `User.email`
+    //    only changes once that link is clicked.
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        try {
+          if (isPhoneEmail(user.email)) return;
+
+          const { subject, html, text } = changeEmailConfirmationTemplate({
+            name: user.name,
+            newEmail,
+            url,
+          });
+          await sendEmail({
+            to: user.email,
+            sender: "system",
+            template: "change-email-confirmation",
+            subject,
+            html,
+            text,
+            relatedType: "User",
+            relatedId: user.id,
+          });
+        } catch (error) {
+          console.error("[auth] sendChangeEmailConfirmation callback failed:", error);
+        }
       },
     },
   },

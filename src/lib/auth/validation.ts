@@ -1,4 +1,5 @@
 import type {
+  ChangeEmailInput,
   ChangePasswordInput,
   FieldErrors,
   ForgotPasswordInput,
@@ -170,6 +171,27 @@ export function validateChangePassword(
   if (values.currentPassword && values.newPassword && values.currentPassword === values.newPassword) {
     errors.newPassword = "New password must be different from your current password.";
   }
+  return errors;
+}
+
+export interface ProfileInfoInput {
+  name: string;
+  phone: string;
+}
+
+export function validateProfileInfo(values: ProfileInfoInput): FieldErrors<ProfileInfoInput> {
+  const errors: FieldErrors<ProfileInfoInput> = {};
+  const name = requiredError(values.name, "Name");
+  if (name) errors.name = name;
+  const phone = phoneError(values.phone);
+  if (phone) errors.phone = phone;
+  return errors;
+}
+
+export function validateChangeEmail(values: ChangeEmailInput): FieldErrors<ChangeEmailInput> {
+  const errors: FieldErrors<ChangeEmailInput> = {};
+  const newEmail = emailError(values.newEmail);
+  if (newEmail) errors.newEmail = newEmail;
   return errors;
 }
 

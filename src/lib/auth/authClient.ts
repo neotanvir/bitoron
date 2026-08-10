@@ -1,5 +1,6 @@
 import type {
   AuthResult,
+  ChangeEmailInput,
   ChangePasswordInput,
   ForgotPasswordInput,
   LoginCredentials,
@@ -22,4 +23,11 @@ export interface AuthClient {
   verifyEmail(token: string): Promise<AuthResult>;
   /** Changes the signed-in user's own password. Revokes every other session on success. */
   changePassword(input: ChangePasswordInput): Promise<AuthResult>;
+  /**
+   * Requests an email change. Never updates the email immediately — sends a
+   * verification link to the new address (and, for already-verified
+   * accounts, a confirmation link to the old one first). The email only
+   * changes once the user clicks through.
+   */
+  changeEmail(input: ChangeEmailInput): Promise<AuthResult>;
 }

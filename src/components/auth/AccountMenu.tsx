@@ -4,17 +4,20 @@ import Link from "next/link";
 import { LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { useAuth, type AuthContextUser } from "@/components/auth/AuthProvider";
 
+function rolesOf(user: AuthContextUser): string[] {
+  return "roles" in user && Array.isArray(user.roles)
+    ? user.roles
+    : "role" in user && user.role
+      ? [user.role]
+      : [];
+}
+
 /**
  * Resolves the appropriate dashboard URL based on server-verified roles.
  * Never parses email strings.
  */
 function getDashboardHref(user: AuthContextUser): string {
-  const roles =
-    "roles" in user && Array.isArray(user.roles)
-      ? user.roles
-      : "role" in user && user.role
-        ? [user.role]
-        : [];
+  const roles = rolesOf(user);
 
   if (roles.includes("ADMIN") || roles.includes("SUPER_ADMIN") || roles.includes("STAFF")) {
     return "/admin";
@@ -23,6 +26,24 @@ function getDashboardHref(user: AuthContextUser): string {
     return "/reseller";
   }
   return "/";
+}
+
+/**
+ * Routes each role to its own integrated Settings surface — admin-tier and
+ * reseller accounts now have Settings pages nested in their dashboards
+ * (`/admin/settings/profile`, `/reseller/settings`) rather than the bare
+ * `/profile` route, which remains the customer's canonical account page.
+ */
+function getAccountHref(user: AuthContextUser): string {
+  const roles = rolesOf(user);
+
+  if (roles.includes("ADMIN") || roles.includes("SUPER_ADMIN") || roles.includes("MANAGER") || roles.includes("STAFF")) {
+    return "/admin/settings/profile";
+  }
+  if (roles.includes("RESELLER")) {
+    return "/reseller/settings";
+  }
+  return "/profile";
 }
 
 export default function AccountMenu() {
@@ -43,6 +64,7 @@ export default function AccountMenu() {
   if (status === "authenticated" && user) {
     const firstName = user.name.split(" ")[0] || user.name;
     const dashboardHref = getDashboardHref(user);
+    const accountHref = getAccountHref(user);
 
     return (
       <div className="flex items-center justify-end gap-2">
@@ -54,7 +76,7 @@ export default function AccountMenu() {
           <span className="hidden lg:inline">Dashboard</span>
         </Link>
         <Link
-          href="/profile"
+          href={accountHref}
           aria-label="Account settings"
           className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 sm:inline-flex"
         >

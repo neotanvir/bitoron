@@ -10,7 +10,7 @@ import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate, humanizeOrderStatus } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag, Clock, TrendingUp } from "lucide-react";
+import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag, Clock, TrendingUp, Settings } from "lucide-react";
 import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
 import {
   getResellerProductsAction,
@@ -390,6 +390,10 @@ export default function ResellerDashboardClient({
             <Button onClick={() => setWithdrawModalOpen(true)} variant="secondary" size="lg" disabled={!isActive}>
               <Wallet className="size-4 text-primary-600" aria-hidden="true" />
               Request Payout
+            </Button>
+            <Button href="/reseller/settings" variant="secondary" size="lg">
+              <Settings className="size-4 text-primary-600" aria-hidden="true" />
+              Settings
             </Button>
           </div>
         </div>

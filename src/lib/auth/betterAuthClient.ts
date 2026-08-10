@@ -1,7 +1,7 @@
 import { createAuthClient } from "better-auth/react";
 import { inferAdditionalFields } from "better-auth/client/plugins";
 import type { AuthClient } from "./authClient";
-import type { AuthResult, ChangePasswordInput, LoginCredentials, RegisterInput } from "./types";
+import type { AuthResult, ChangeEmailInput, ChangePasswordInput, LoginCredentials, RegisterInput } from "./types";
 import type { SessionStorage } from "./storage";
 import {
   createPhoneEmail,
@@ -220,6 +220,29 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         return { ok: true };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Failed to change password.";
+        return { ok: false, error: message };
+      }
+    },
+
+    async changeEmail(input: ChangeEmailInput): Promise<AuthResult> {
+      try {
+        // `callbackURL` only affects where the browser lands after the
+        // final confirmation link is clicked (see /verify-email, which
+        // already handles both signup verification and change-email tokens
+        // via the token's own embedded requestType) — it never bypasses
+        // verification itself.
+        const res = await betterAuthReactClient.changeEmail({
+          newEmail: input.newEmail,
+          callbackURL: "/profile",
+        });
+
+        if (res.error) {
+          return { ok: false, error: res.error.message || "Failed to request email change." };
+        }
+
+        return { ok: true };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Failed to request email change.";
         return { ok: false, error: message };
       }
     },

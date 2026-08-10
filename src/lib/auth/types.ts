@@ -75,6 +75,15 @@ export interface ChangePasswordInput {
 }
 
 /**
+ * For a signed-in user requesting an email change. Submitting this never
+ * updates `User.email` directly — it only triggers Better Auth's
+ * verification-gated `changeEmail` flow (see `betterAuth.ts`).
+ */
+export interface ChangeEmailInput {
+  newEmail: string;
+}
+
+/**
  * Result of an auth operation. `session` is present on successful login /
  * register / verify. Shaped to mirror what Better Auth / NextAuth callbacks
  * return so the mock client can be swapped out without touching the UI.

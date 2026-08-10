@@ -16,6 +16,7 @@ import {
   type AuthClient,
   type AuthResult,
   type AuthStatus,
+  type ChangeEmailInput,
   type ChangePasswordInput,
   type ForgotPasswordInput,
   type LoginCredentials,
@@ -45,6 +46,7 @@ interface AuthContextValue {
   resetPassword: (input: ResetPasswordInput) => Promise<AuthResult>;
   verifyEmail: (token: string) => Promise<AuthResult>;
   changePassword: (input: ChangePasswordInput) => Promise<AuthResult>;
+  changeEmail: (input: ChangeEmailInput) => Promise<AuthResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -158,6 +160,11 @@ export function AuthProvider({
     [client],
   );
 
+  const changeEmail = useCallback(
+    (input: ChangeEmailInput) => client.changeEmail(input),
+    [client],
+  );
+
   const verifyEmail = useCallback(
     async (token: string) => {
       const result = await client.verifyEmail(token);
@@ -191,6 +198,7 @@ export function AuthProvider({
       resetPassword,
       verifyEmail,
       changePassword,
+      changeEmail,
     }),
     [
       activeUser,
@@ -204,6 +212,7 @@ export function AuthProvider({
       resetPassword,
       verifyEmail,
       changePassword,
+      changeEmail,
     ],
   );
 

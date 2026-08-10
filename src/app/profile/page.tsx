@@ -1,19 +1,25 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth/serverAuth";
+import PersonalInfoForm from "@/components/account/PersonalInfoForm";
+import ChangeEmailForm from "@/components/account/ChangeEmailForm";
 import ChangePasswordForm from "@/components/account/ChangePasswordForm";
+import { getOwnProfileAction } from "@/app/actions/account/profileActions";
 
 export const metadata: Metadata = {
   title: "My Account | Bitoron.bd",
   robots: { index: false, follow: false },
 };
 
+export const dynamic = "force-dynamic";
+
 /**
- * Role-agnostic account page — the one password-change surface for every
- * role (CUSTOMER, RESELLER, ADMIN, MANAGER, SUPER_ADMIN), rather than three
- * separate ones. Protected by `middleware.ts`'s existing `/profile/:path*`
- * matcher (previously unused — no page existed behind it) and re-checked
- * here server-side.
+ * Customer's canonical account/settings page. Admin-tier and reseller
+ * accounts now have their own integrated Settings surfaces
+ * (`/admin/settings/profile`, `/reseller/settings`) that render the same
+ * shared components — this route remains for customers, who have no
+ * dashboard shell to nest a Settings page into. Protected by
+ * `middleware.ts`'s existing `/profile/:path*` matcher.
  */
 export default async function ProfilePage() {
   let identity;
@@ -21,6 +27,11 @@ export default async function ProfilePage() {
     identity = await requireAuth();
   } catch {
     redirect("/login?redirectTo=/profile");
+  }
+
+  const result = await getOwnProfileAction();
+  if (!result.success || !result.profile) {
+    redirect("/");
   }
 
   return (
@@ -33,6 +44,8 @@ export default async function ProfilePage() {
         </p>
       </div>
 
+      <PersonalInfoForm initialProfile={result.profile} />
+      <ChangeEmailForm currentEmail={result.profile.email} />
       <ChangePasswordForm />
     </div>
   );
