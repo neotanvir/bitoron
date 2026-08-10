@@ -2,7 +2,7 @@
 
 import { OrderService, orderService } from "@/lib/services";
 import { AuditLogService } from "@/lib/services/AuditLogService";
-import { eventBus } from "@/lib/events/eventBus";
+import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 import { requireRole } from "@/lib/auth/serverAuth";
 import type { OrderStatus } from "@/lib/database";
 import type { AdminOrder, AdminOrderStatus } from "@/lib/admin/store";
@@ -181,11 +181,13 @@ export async function updateOrderStatusAction(input: {
     remarks: `Status changed to ${input.newStatus}`,
   });
 
-  if (input.newStatus === "DELIVERED") {
-    await eventBus.publish("ORDER_DELIVERED", { orderId: input.orderId }, admin.id);
-  } else if (input.newStatus === "CANCELLED") {
-    await eventBus.publish("ORDER_CANCELLED", { orderId: input.orderId }, admin.id);
-  }
+  // Notification dispatch (Phase 3B): OrderService.updateOrderStatus already
+  // triggers it, keyed to the real OrderTimeline row it just wrote — no
+  // longer duplicated here via eventBus.publish (that second, independent
+  // trigger for DELIVERED was the root cause of the double-notification bug
+  // identified in the Phase 3A audit; CANCELLED never had a subscriber at
+  // all, so removing it here has no behavioral effect beyond deleting dead
+  // code).
 
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
@@ -323,6 +325,18 @@ export async function createAdminOrderAction(
       targetId: result.order.id,
       remarks: `Order ${result.order.orderNumber} created by admin for ${input.customerName}`,
     });
+
+    // Notification dispatch (Phase 3B) — resellerId (if any) is already set
+    // at creation time for admin-created orders (unlike storefront checkout),
+    // so no post-processing race here; safe to dispatch immediately.
+    if (result.timelineEntryId) {
+      dispatchOrderTimelineNotification({
+        orderId: result.order.id,
+        timelineEntryId: result.timelineEntryId,
+      }).catch((error) => {
+        console.error("[createAdminOrderAction] Notification dispatch failed:", error);
+      });
+    }
 
     revalidatePath("/admin/orders");
     revalidatePath("/admin");

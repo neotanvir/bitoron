@@ -2,7 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { orderService, type PlaceOrderInput } from "@/lib/services";
-import { eventBus } from "@/lib/events/eventBus";
+import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 import type { PaymentMethod } from "@/lib/database";
 import { prisma } from "@/lib/prisma";
 import type { PlacedOrder } from "@/lib/checkout";
@@ -262,16 +262,18 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       result.order.resellerProfit = resellerProfit;
     }
 
-    await eventBus.publish(
-      "ORDER_PLACED",
-      {
+    // Notification dispatch (Phase 3B) — deferred until after the reseller
+    // attribution above (if any) has been applied, so the dispatcher never
+    // reads a stale `resellerId`. Fire-and-forget: a notification failure
+    // must never affect a successful checkout.
+    if (result.timelineEntryId) {
+      dispatchOrderTimelineNotification({
         orderId: result.order.id,
-        orderNumber: result.order.orderNumber,
-        grandTotal: Number(result.order.grandTotal),
-        paymentMethod: input.paymentMethod,
-      },
-      resolvedUserId
-    );
+        timelineEntryId: result.timelineEntryId,
+      }).catch((error) => {
+        console.error("[submitStorefrontOrderAction] Notification dispatch failed:", error);
+      });
+    }
 
     revalidatePath("/", "layout");
     revalidatePath("/admin/orders");

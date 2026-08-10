@@ -11,6 +11,7 @@ import { PrismaWalletRepository } from "@/lib/finance/PrismaWalletRepository";
 import { ResellerEarningsService, type ProfitReversalOutcome } from "@/lib/finance/ResellerEarningsService";
 import { NotificationService } from "./NotificationService";
 import { AuditLogService } from "./AuditLogService";
+import { dispatchOrderTimelineNotification } from "./OrderNotificationService";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { prisma } from "@/lib/prisma";
 import { VALID_ORDER_TRANSITIONS } from "@/lib/admin/orderLifecycle";
@@ -49,7 +50,7 @@ export class OrderService {
     shippingTotal: number;
     /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
     idempotencyKey?: string;
-  }): Promise<{ order: Order; timeline: OrderTimeline }> {
+  }): Promise<{ order: Order; timeline: OrderTimeline; timelineEntryId: string | null }> {
     const {
       userId,
       resellerId,
@@ -180,15 +181,21 @@ export class OrderService {
       createdAt: now,
     };
 
-    NotificationService.sendNotification({
-      userId,
-      type: "ORDER_APPROVED",
-      title: "Order Placed",
-      body: `Your order #${orderNumber} has been placed successfully. Security deposit BDT ${securityDeposit} held.`,
-      data: { orderId: created.id, orderNumber },
+    // The *real* OrderTimeline row `repository.createOrder` just wrote (via
+    // its nested `timeline: { create: {...} }`) — not the synthetic
+    // `mappedTimeline` above, which has no genuine database id. Returned to
+    // the caller rather than dispatched from here: some callers (storefront
+    // checkout) still need to attribute a reseller to the order *after*
+    // `placeOrder` returns, and dispatching before that would let the
+    // notification read a stale `resellerId`. Each caller is responsible
+    // for calling `dispatchOrderTimelineNotification()` once the order is
+    // in its final shape — see `checkoutActions.ts` and `createAdminOrderAction`.
+    const createdTimelineEntry = await prisma.orderTimeline.findFirst({
+      where: { orderId: created.id },
+      orderBy: { createdAt: "desc" },
     });
 
-    return { order: created, timeline: mappedTimeline };
+    return { order: created, timeline: mappedTimeline, timelineEntryId: createdTimelineEntry?.id ?? null };
   }
 
   /**
@@ -248,7 +255,7 @@ export class OrderService {
     const isPostDeliveryReversal =
       currentStatus === "DELIVERED" && (newStatus === "RETURNED" || newStatus === "REFUNDED");
 
-    const { profitReversalOutcome } = await prisma.$transaction(async (tx) => {
+    const { profitReversalOutcome, timelineEntryId } = await prisma.$transaction(async (tx) => {
       const order = await tx.order.update({
         where: { id: orderId },
         data: {
@@ -258,7 +265,7 @@ export class OrderService {
         },
       });
 
-      await tx.orderTimeline.create({
+      const createdTimelineEntry = await tx.orderTimeline.create({
         data: {
           orderId,
           status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
@@ -336,7 +343,7 @@ export class OrderService {
         );
       }
 
-      return { order, profitReversalOutcome };
+      return { order, profitReversalOutcome, timelineEntryId: createdTimelineEntry.id };
     });
 
     const updated = (await repository.findById(orderId))!;
@@ -399,23 +406,19 @@ export class OrderService {
       }
     }
 
-    if (newStatus === "SHIPPED") {
-      NotificationService.sendNotification({
-        userId: updated.userId,
-        type: "ORDER_SHIPPED",
-        title: "Order Shipped",
-        body: `Your order #${updated.orderNumber} has been shipped via courier.`,
-        data: { orderId: updated.id, orderNumber: updated.orderNumber },
-      });
-    } else if (newStatus === "DELIVERED") {
-      NotificationService.sendNotification({
-        userId: updated.userId,
-        type: "ORDER_DELIVERED",
-        title: "Order Delivered",
-        body: `Your order #${updated.orderNumber} has been delivered.`,
-        data: { orderId: updated.id, orderNumber: updated.orderNumber },
-      });
-    }
+    // Notification dispatch (Phase 3B) — the single call site for every
+    // status transition, keyed to the real `OrderTimeline` row created
+    // above. Replaces the previous separate SHIPPED/DELIVERED-only direct
+    // calls (which, combined with `admin/orderActions.ts`'s additional
+    // `eventBus.publish("ORDER_DELIVERED", ...)`, caused the DELIVERED
+    // double-notification bug identified in the Phase 3A audit) — there is
+    // now exactly one trigger per transition, covering every status, not
+    // just the two someone remembered to hand-code. Fire-and-forget: a
+    // notification failure must never affect the status transition itself,
+    // which has already committed by this point.
+    dispatchOrderTimelineNotification({ orderId, timelineEntryId }).catch((error) => {
+      console.error("[OrderService.updateOrderStatus] Notification dispatch failed:", error);
+    });
 
     return { order: updated, timeline };
   }

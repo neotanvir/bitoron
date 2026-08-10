@@ -13,36 +13,19 @@ export class NotificationService {
   /**
    * Initializes event listeners on eventBus for asynchronous domain event notifications.
    * Dispatches notifications outside primary database transaction scopes.
+   *
+   * Order-lifecycle notifications (placed/shipped/delivered/...) no longer
+   * go through `eventBus` (Phase 3B) — they're dispatched directly from
+   * `OrderNotificationService.dispatchOrderTimelineNotification()`, called
+   * once per `OrderTimeline` row, which is now the single source of truth
+   * for these events. The previous `ORDER_PLACED`/`ORDER_DELIVERED`
+   * subscribers here were an independent, duplicate trigger path (the root
+   * cause of the DELIVERED double-notification bug identified in the
+   * Phase 3A audit) and have been removed along with their publishers.
    */
   public static initEventListeners(): void {
     if (this.initialized) return;
     this.initialized = true;
-
-    eventBus.subscribe("ORDER_PLACED", async (event) => {
-      const payload = event.payload as { orderId: string; orderNumber: string; grandTotal: number };
-      if (event.actorId) {
-        await NotificationService.sendNotification({
-          userId: event.actorId,
-          type: "ORDER_APPROVED",
-          title: "Order Placed",
-          body: `Order #${payload.orderNumber} (BDT ${payload.grandTotal}) placed successfully.`,
-          data: payload,
-        });
-      }
-    });
-
-    eventBus.subscribe("ORDER_DELIVERED", async (event) => {
-      const payload = event.payload as { orderId: string; orderNumber?: string };
-      if (event.actorId) {
-        await NotificationService.sendNotification({
-          userId: event.actorId,
-          type: "ORDER_DELIVERED",
-          title: "Order Delivered",
-          body: `Order #${payload.orderNumber ?? payload.orderId} delivered successfully.`,
-          data: payload,
-        });
-      }
-    });
 
     eventBus.subscribe("WITHDRAWAL_COMPLETED", async (event) => {
       const payload = event.payload as { requestId: string; amount: number };

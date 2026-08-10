@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
+import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 
 export interface ResellerOrderItemInput {
   productId: string;
@@ -227,7 +228,7 @@ export async function createResellerOrderAction(
     const walletProjectionForDeposit = await walletProjectionService.getProjectedBalance(user.id);
     const depositAlreadyMet = walletProjectionForDeposit.totalBalance >= requiredDeposit;
 
-    const { orderId, orderNumber } = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 1. Create Customer Address
       const address = await tx.address.create({
         data: {
@@ -333,7 +334,7 @@ export async function createResellerOrderAction(
       });
 
       // Create OrderTimeline
-      await tx.orderTimeline.create({
+      const createdTimelineEntry = await tx.orderTimeline.create({
         data: {
           orderId: order.id,
           status: "PENDING",
@@ -360,14 +361,20 @@ export async function createResellerOrderAction(
         },
       });
 
-      return { orderId: order.id, orderNumber: order.orderNumber };
+      return { orderId: order.id, orderNumber: order.orderNumber, timelineEntryId: createdTimelineEntry.id };
     });
 
     revalidatePath("/reseller");
     revalidatePath("/admin/orders");
     revalidatePath("/admin/wallets");
 
-    return { success: true, orderId, orderNumber };
+    dispatchOrderTimelineNotification({ orderId: result.orderId, timelineEntryId: result.timelineEntryId }).catch(
+      (error) => {
+        console.error("[createResellerOrderAction] Notification dispatch failed:", error);
+      }
+    );
+
+    return { success: true, orderId: result.orderId, orderNumber: result.orderNumber };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to create reseller order.";
     return { success: false, error: message };
