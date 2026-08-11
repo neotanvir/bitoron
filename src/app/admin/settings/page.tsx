@@ -5,13 +5,16 @@ import SettingsManager from "@/components/admin/settings/SettingsManager";
 import { getDeliveryChargesWithMeta } from "@/lib/delivery/settings";
 import { getDefaultResellerSecurityDepositWithMeta } from "@/lib/reseller/depositSettings";
 import { getResellerProfitClearanceDaysWithMeta } from "@/lib/reseller/profitSettings";
+import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderReceiverSettings";
 
 export default async function AdminSettingsPage() {
-  const [{ charges, updatedAt }, resellerDeposit, profitClearance] = await Promise.all([
-    getDeliveryChargesWithMeta(),
-    getDefaultResellerSecurityDepositWithMeta(),
-    getResellerProfitClearanceDaysWithMeta(),
-  ]);
+  const [{ charges, updatedAt }, resellerDeposit, profitClearance, orderNotificationReceivers] =
+    await Promise.all([
+      getDeliveryChargesWithMeta(),
+      getDefaultResellerSecurityDepositWithMeta(),
+      getResellerProfitClearanceDaysWithMeta(),
+      getOrderNotificationReceiverEmails(),
+    ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -40,6 +43,7 @@ export default async function AdminSettingsPage() {
         initialResellerDepositUpdatedAt={resellerDeposit.updatedAt ? resellerDeposit.updatedAt.toISOString() : null}
         initialProfitClearanceDays={profitClearance.days}
         initialProfitClearanceUpdatedAt={profitClearance.updatedAt ? profitClearance.updatedAt.toISOString() : null}
+        initialOrderNotificationReceivers={orderNotificationReceivers}
       />
     </div>
   );

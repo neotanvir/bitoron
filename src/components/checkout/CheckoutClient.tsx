@@ -150,6 +150,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
           district: form.address.district,
           postcode: form.address.postcode,
         },
+        contactEmail: form.contact.email.trim() || null,
         couponCode: form.coupon?.code ?? null,
         paymentMethod: form.paymentMethodId === "sslcommerz" ? "SSLCOMMERZ" : "COD",
         resellerCode: resellerCode.trim() || null,

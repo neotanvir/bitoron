@@ -594,6 +594,8 @@ model Order {
   resellerProfit    Decimal              @default(0) @db.Decimal(12, 2)
   /** Bitoron's own true cost basis (variant.cost ?? product.cost), snapshotted at order-creation time regardless of reseller attribution — the reporting counterpart to resellerProfit, since unitCost/unitProfit on OrderItem store the reseller-price basis for attributed orders, not the platform's own cost. */
   platformCost      Decimal              @default(0) @db.Decimal(12, 2)
+  /** Per-order contact email, optional — captured at checkout (guest or logged-in) independently of `User.email`, since guest checkouts share one system account and never have a real per-account email. Null means the customer didn't provide one; order flow and notifications continue normally either way. */
+  contactEmail      String?
   handedToCourierAt DateTime?
   courierReturnFee  Decimal              @default(0) @db.Decimal(12, 2)
   settledAt         DateTime?

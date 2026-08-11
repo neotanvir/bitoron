@@ -641,8 +641,46 @@ export class WalletService {
   }
 
   /**
-   * Validates reseller status & balance during order placement.
-   * Blocks order placement if reseller has Outstanding Due > 0!
+   * Validates a reseller's outstanding-due status and resolves the security
+   * deposit amount for a new order — without writing any ledger entry.
+   * Split out from `processOrderPlacement` (Phase 4A) because that method
+   * required an `orderId` to write its hold entry, but at this point in
+   * `OrderService.placeOrder` no real `Order.id` exists yet — the caller
+   * writes the actual hold via `holdAmount()` once the order has been
+   * created, referencing its real id. Blocks placement if outstanding due
+   * is uncleared or available balance can't cover the deposit — same checks
+   * `processOrderPlacement` always performed.
+   */
+  public static validateOrderPlacement(userId: string): { securityDeposit: number } {
+    const wallet = this.getOrCreateWallet(userId);
+
+    if (wallet.outstandingDue > 0) {
+      throw new Error(
+        `Order placement blocked: You have an uncleared Outstanding Due of BDT ${wallet.outstandingDue}. Please clear it to place new orders.`,
+      );
+    }
+
+    const settings = getFinanceSettings();
+    const securityDeposit = settings.securityDepositPerOrder;
+
+    if (wallet.availableBalance < securityDeposit) {
+      throw new Error(
+        `Order rejected: Insufficient available balance (BDT ${wallet.availableBalance}) for security deposit of BDT ${securityDeposit}`,
+      );
+    }
+
+    return { securityDeposit };
+  }
+
+  /**
+   * @deprecated Superseded by `validateOrderPlacement()` + a caller-side
+   * `holdAmount()` call once a real `Order.id` exists (Phase 4A) — this
+   * method wrote its hold ledger entry under whatever `orderId` the caller
+   * passed in *before* the order existed, which in practice was always a
+   * throwaway placeholder, permanently disconnecting the ledger entry from
+   * the order it was meant to represent. No longer called from
+   * `OrderService.placeOrder`. Left in place only because it's covered by
+   * existing test files that call it indirectly; do not add new callers.
    */
   public static processOrderPlacement(
     userId: string,

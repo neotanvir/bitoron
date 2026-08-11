@@ -16,6 +16,10 @@ import {
 import { emailError } from "@/lib/auth/validation";
 import { sendEmail } from "@/lib/email/service";
 import { testEmailTemplate } from "@/lib/email/templates/testEmail";
+import {
+  getOrderNotificationReceiverEmails,
+  setOrderNotificationReceiverEmails,
+} from "@/lib/notifications/orderReceiverSettings";
 
 export async function getDeliveryChargesAction(): Promise<
   { success: true; charges: DeliveryCharges } | { success: false; error: string }
@@ -205,6 +209,57 @@ export async function sendTestEmailAction(
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to send test email.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Admin-configured receiver list for internal/business order notifications
+ * (Phase 4A) — read/write restricted to ADMIN/SUPER_ADMIN, matching every
+ * other settings action; MANAGER cannot change who receives order emails.
+ */
+export async function getOrderNotificationReceiversAction(): Promise<
+  { success: true; emails: string[] } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const emails = await getOrderNotificationReceiverEmails();
+    return { success: true, emails };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load order notification receivers.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateOrderNotificationReceiversAction(
+  emails: string[],
+): Promise<{ success: true; emails: string[] } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const trimmed = emails.map((email) => email.trim()).filter(Boolean);
+    for (const email of trimmed) {
+      const validationError = emailError(email);
+      if (validationError) {
+        return { success: false, error: `"${email}": ${validationError}` };
+      }
+    }
+
+    const saved = await setOrderNotificationReceiverEmails(trimmed);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "ORDER_NOTIFICATION_RECEIVERS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "order_notification_receiver_emails",
+      remarks: saved.length > 0 ? `Receivers set to: ${saved.join(", ")}` : "Receiver list cleared",
+    });
+
+    revalidatePath("/admin/settings");
+
+    return { success: true, emails: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update order notification receivers.";
     return { success: false, error: message };
   }
 }

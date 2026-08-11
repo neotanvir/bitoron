@@ -4,7 +4,10 @@ import { NotificationService } from "./NotificationService";
 import { sendEmail } from "@/lib/email/service";
 import { sendSms } from "@/lib/sms/service";
 import { orderStatusUpdateTemplate } from "@/lib/email/templates/orderStatusUpdate";
+import { internalOrderNotificationTemplate } from "@/lib/email/templates/internalOrderNotification";
+import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderReceiverSettings";
 import { isPhoneEmail } from "@/lib/auth/validation";
+import { formatTaka } from "@/lib/format";
 import type { NotificationType } from "@prisma/client";
 
 /**
@@ -102,6 +105,41 @@ async function alreadyDispatched(userId: string, timelineEntryId: string): Promi
   return Boolean(existing);
 }
 
+/**
+ * Sends the customer-facing status-update email, if `email` is a real,
+ * usable address (not empty, not a phone-derived sentinel, not the shared
+ * guest account). Shared by both the normal (logged-in) buyer path and the
+ * guest-with-contact-email path below, since both send the exact same
+ * template.
+ */
+async function sendOrderStatusEmail(params: {
+  email: string | null;
+  name: string;
+  orderId: string;
+  orderNumber: string;
+  copy: StatusCopy;
+}): Promise<void> {
+  const { email, name, orderId, orderNumber, copy } = params;
+  if (!email || isPhoneEmail(email) || email === GUEST_EMAIL) return;
+
+  const { subject, html, text } = orderStatusUpdateTemplate({
+    name,
+    orderNumber,
+    statusTitle: copy.title,
+    statusBody: copy.body(orderNumber),
+  });
+  await sendEmail({
+    to: email,
+    sender: "system",
+    template: "order-status-update",
+    subject,
+    html,
+    text,
+    relatedType: "Order",
+    relatedId: orderId,
+  });
+}
+
 async function dispatchToRecipient(params: {
   userId: string;
   name: string;
@@ -129,27 +167,8 @@ async function dispatchToRecipient(params: {
   if (channels !== "all") return;
 
   // Email — optional only. Resolved from the order's own customer record,
-  // never assumed present: skipped for phone-derived sentinel addresses and
-  // for the shared guest account (both would otherwise look like a "real"
-  // email to a naive isPhoneEmail()-only check — see GUEST_EMAIL above).
-  if (email && !isPhoneEmail(email) && email !== GUEST_EMAIL) {
-    const { subject, html, text } = orderStatusUpdateTemplate({
-      name,
-      orderNumber,
-      statusTitle: copy.title,
-      statusBody: copy.body(orderNumber),
-    });
-    await sendEmail({
-      to: email,
-      sender: "system",
-      template: "order-status-update",
-      subject,
-      html,
-      text,
-      relatedType: "Order",
-      relatedId: orderId,
-    });
-  }
+  // never assumed present.
+  await sendOrderStatusEmail({ email, name, orderId, orderNumber, copy });
 
   // SMS — phone is mandatory on every account (including guest checkouts,
   // via the shipping address), so this fires for every buyer once a
@@ -191,6 +210,51 @@ async function notifyAdminTier(params: {
 }
 
 /**
+ * Mandatory internal order-notification email (Phase 4A) — sent to the
+ * admin-configured receiver list (`order_notification_receiver_emails`),
+ * entirely independent of `notifyAdminTier`'s in-app fan-out above (which
+ * only reaches users holding an ADMIN/SUPER_ADMIN/MANAGER role) and of any
+ * customer email on the order. An empty receiver list is a no-op, not an
+ * error — nothing to send to until an admin configures one.
+ */
+async function notifyOrderReceiverEmails(params: {
+  orderId: string;
+  orderNumber: string;
+  copy: StatusCopy;
+  customerName: string;
+  customerPhone: string;
+  grandTotal: number;
+  itemsSummary: string;
+  resellerName: string | null;
+}): Promise<void> {
+  const receivers = await getOrderNotificationReceiverEmails();
+  if (receivers.length === 0) return;
+
+  const { subject, html, text } = internalOrderNotificationTemplate({
+    orderNumber: params.orderNumber,
+    statusTitle: params.copy.title,
+    customerName: params.customerName,
+    customerPhone: params.customerPhone,
+    grandTotal: formatTaka(params.grandTotal),
+    itemsSummary: params.itemsSummary,
+    resellerName: params.resellerName,
+  });
+
+  for (const to of receivers) {
+    await sendEmail({
+      to,
+      sender: "system",
+      template: "internal-order-notification",
+      subject,
+      html,
+      text,
+      relatedType: "Order",
+      relatedId: params.orderId,
+    });
+  }
+}
+
+/**
  * The single dispatch point for order-lifecycle notifications (Phase 3B):
  * called once, after a real `OrderTimeline` row has been committed —
  * `OrderTimeline` is the source of truth this reads from, not a second,
@@ -219,8 +283,12 @@ export async function dispatchOrderTimelineNotification(params: {
           orderNumber: true,
           userId: true,
           resellerId: true,
+          contactEmail: true,
+          grandTotal: true,
           user: { select: { id: true, name: true, email: true, phone: true } },
-          reseller: { select: { userId: true, user: { select: { id: true, name: true, email: true, phone: true } } } },
+          reseller: { select: { userId: true, storeName: true, user: { select: { id: true, name: true, email: true, phone: true } } } },
+          shippingAddress: { select: { fullName: true, phone: true } },
+          items: { select: { productName: true, quantity: true } },
         },
       }),
       prisma.orderTimeline.findUnique({ where: { id: params.timelineEntryId }, select: { status: true } }),
@@ -234,18 +302,33 @@ export async function dispatchOrderTimelineNotification(params: {
     // Buyer — always the primary recipient. For a reseller-panel order,
     // `Order.userId` *is* the reseller's own account (see the Phase 3A/3B
     // audits), so this one call already covers that case correctly without
-    // any special-casing.
+    // any special-casing. `contactEmail` (the per-order email captured at
+    // checkout, Phase 4A) takes precedence over the account's own email when
+    // both exist — it's the more current, order-specific value.
     if (order.user.email !== GUEST_EMAIL) {
       await dispatchToRecipient({
         userId: order.user.id,
         name: order.user.name,
-        email: order.user.email,
+        email: order.contactEmail || order.user.email,
         phone: order.user.phone,
         orderId: order.id,
         orderNumber: order.orderNumber,
         timelineEntryId: params.timelineEntryId,
         copy,
         channels: "all",
+      });
+    } else if (order.contactEmail) {
+      // Guest checkout with a real per-order contact email on file. The
+      // shared guest account isn't a real, reachable person, so no in-app
+      // Notification is written for it (that account has no login), but a
+      // real email was captured and belongs to a real customer — send it
+      // the same status email a logged-in customer would get.
+      await sendOrderStatusEmail({
+        email: order.contactEmail,
+        name: order.shippingAddress?.fullName || "Customer",
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        copy,
       });
     }
 
@@ -274,6 +357,19 @@ export async function dispatchOrderTimelineNotification(params: {
         orderNumber: order.orderNumber,
         timelineEntryId: params.timelineEntryId,
         copy,
+      });
+
+      // Mandatory internal order-notification email (Phase 4A) — independent
+      // of the in-app fan-out above and of any customer email on the order.
+      await notifyOrderReceiverEmails({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        copy,
+        customerName: order.shippingAddress?.fullName || order.user.name,
+        customerPhone: order.shippingAddress?.phone || order.user.phone,
+        grandTotal: Number(order.grandTotal),
+        itemsSummary: order.items.map((item) => `${item.quantity}x ${item.productName}`).join(", "),
+        resellerName: order.reseller?.storeName ?? order.reseller?.user.name ?? null,
       });
     }
   } catch (error) {

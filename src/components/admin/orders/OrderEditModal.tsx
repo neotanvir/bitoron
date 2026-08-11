@@ -166,11 +166,11 @@ export default function OrderEditModal({ order, onClose, onSaved }: OrderEditMod
         )}
 
         <TextareaField
-          label="Add a note (optional)"
+          label="Delivery note (optional)"
           value={newNote}
           rows={2}
           onChange={setNewNote}
-          placeholder="Internal note visible to admin staff only"
+          placeholder="e.g. Left with security guard, call before delivery, address landmark…"
         />
 
         <label className="flex items-center gap-2 text-xs font-medium text-ink-700">

@@ -38,6 +38,8 @@ export class OrderService {
     items: Array<{ productId: string; variantId?: string | null; productName: string; sku?: string | null; unitPrice: number; unitCost: number; quantity: number }>;
     shippingAddressId: string;
     billingAddressId?: string;
+    /** Optional per-order contact email — see schema comment on `Order.contactEmail`. Independent of `User.email`, since guest checkouts share one system account. */
+    contactEmail?: string | null;
     couponId?: string;
     discountTotal?: number;
     /**
@@ -57,20 +59,24 @@ export class OrderService {
       items,
       shippingAddressId,
       billingAddressId,
+      contactEmail,
       couponId,
       discountTotal = 0,
       shippingTotal,
       idempotencyKey,
     } = params;
 
-    // Security deposit & wallet check only applies to reseller-sourced orders.
-    // Direct storefront customers (COD) are not subject to the wallet requirement.
+    // Security deposit check only applies to reseller-sourced orders. Direct
+    // storefront customers (COD) are not subject to the wallet requirement.
+    // Resolution only (outstanding-due check + amount) — the actual ledger
+    // hold is written further down, *after* the real Order.id exists (Phase
+    // 4A fix: this used to write the hold under a throwaway placeholder id
+    // before the order was created, permanently disconnecting the ledger
+    // entry from the order it belonged to and breaking later CONSUMED/
+    // RELEASED transitions in updateOrderStatus).
     let securityDeposit = 0;
     if (resellerId) {
-      const result = WalletService.processOrderPlacement(
-        userId,
-        `ord_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      );
+      const result = WalletService.validateOrderPlacement(userId);
       securityDeposit = result.securityDeposit;
     }
 
@@ -149,6 +155,7 @@ export class OrderService {
       resellerId: resellerId ?? null,
       shippingAddressId,
       billingAddressId: billingAddressId ?? null,
+      contactEmail: contactEmail ?? null,
       subtotal,
       shippingTotal,
       discountTotal,
@@ -169,6 +176,18 @@ export class OrderService {
         quantity: i.quantity,
       })),
     });
+
+    // Now that the real Order.id exists, write the actual security-deposit
+    // hold ledger entry against it (Phase 4A fix — see the note above).
+    // Fire-and-forget-safe here since holdAmount is synchronous and its own
+    // internal ledger write already follows the same pattern every other
+    // WalletService method uses.
+    if (resellerId && securityDeposit > 0) {
+      WalletService.holdAmount(userId, securityDeposit, {
+        orderId: created.id,
+        remarks: `Security deposit hold for order ${created.orderNumber}`,
+      });
+    }
 
     const mappedTimeline: OrderTimeline = {
       id: `tml_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -568,6 +587,8 @@ export interface PlaceOrderInput {
   }>;
   shippingAddressId: string;
   billingAddressId?: string;
+  /** Optional per-order contact email — see schema comment on `Order.contactEmail`. */
+  contactEmail?: string | null;
   couponId?: string;
   discountTotal?: number;
   /** Resolved via `calculateDeliveryFee()` — see `@/lib/delivery/calculator`. */

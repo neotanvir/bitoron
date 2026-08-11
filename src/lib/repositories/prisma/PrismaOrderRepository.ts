@@ -22,6 +22,8 @@ export interface CreateOrderInput {
   resellerId?: string | null;
   shippingAddressId: string;
   billingAddressId?: string | null;
+  /** Optional per-order contact email — see schema comment on `Order.contactEmail`. */
+  contactEmail?: string | null;
   items: CreateOrderItemInput[];
   subtotal: number;
   discountTotal?: number;
@@ -89,6 +91,7 @@ export class PrismaOrderRepository implements OrderRepository {
       resellerId,
       shippingAddressId,
       billingAddressId,
+      contactEmail,
       items,
       subtotal,
       discountTotal = 0,
@@ -142,6 +145,7 @@ export class PrismaOrderRepository implements OrderRepository {
           resellerId: resellerId ?? null,
           shippingAddressId,
           billingAddressId: billingAddressId ?? null,
+          contactEmail: contactEmail ?? null,
           subtotal,
           discountTotal,
           shippingTotal,
@@ -287,6 +291,7 @@ export class PrismaOrderRepository implements OrderRepository {
       shippingAddressId: String(r.shippingAddressId),
       billingAddressId: r.billingAddressId ? String(r.billingAddressId) : null,
       placedAt: new Date(r.placedAt as string | number | Date),
+      contactEmail: r.contactEmail ? String(r.contactEmail) : null,
       securityDeposit: Number(r.securityDeposit || 0),
       deliveryCost: Number(r.deliveryCost || 0),
       depositRefund: Number(r.depositRefund || 0),

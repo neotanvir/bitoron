@@ -8,6 +8,7 @@ import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm
 import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
 import ProfitClearanceForm from "@/components/admin/settings/ProfitClearanceForm";
 import TestEmailForm from "@/components/admin/settings/TestEmailForm";
+import OrderNotificationReceiversForm from "@/components/admin/settings/OrderNotificationReceiversForm";
 import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
@@ -30,6 +31,7 @@ interface SettingsManagerProps {
   initialResellerDepositUpdatedAt: string | null;
   initialProfitClearanceDays: number;
   initialProfitClearanceUpdatedAt: string | null;
+  initialOrderNotificationReceivers: string[];
 }
 
 export default function SettingsManager({
@@ -39,6 +41,7 @@ export default function SettingsManager({
   initialResellerDepositUpdatedAt,
   initialProfitClearanceDays,
   initialProfitClearanceUpdatedAt,
+  initialOrderNotificationReceivers,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -276,6 +279,10 @@ export default function SettingsManager({
 
       <Card title="Email (SMTP)">
         <TestEmailForm />
+      </Card>
+
+      <Card title="Order notification receivers">
+        <OrderNotificationReceiversForm initialEmails={initialOrderNotificationReceivers} />
       </Card>
 
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">

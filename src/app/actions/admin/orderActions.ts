@@ -15,7 +15,7 @@ import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 import { sendEmail } from "@/lib/email/service";
 import { depositApprovedTemplate } from "@/lib/email/templates/depositApproved";
 import { depositRejectedTemplate } from "@/lib/email/templates/depositRejected";
-import { isPhoneEmail } from "@/lib/auth/validation";
+import { isPhoneEmail, emailError } from "@/lib/auth/validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">): AdminOrder {
@@ -296,9 +296,13 @@ export async function createAdminOrderAction(
     const costProductMap = new Map(costProducts.map((p) => [p.id, p]));
     const isResellerOrder = Boolean(input.resellerId);
 
+    const trimmedEmail = input.email?.trim();
+    const contactEmail = trimmedEmail && !emailError(trimmedEmail) ? trimmedEmail : null;
+
     const result = await orderService.placeOrder({
       userId: resolvedUserId,
       resellerId: input.resellerId ?? undefined,
+      contactEmail,
       items: input.items.map((i) => {
         const product = costProductMap.get(i.productId);
         const unitCost = !product

@@ -67,6 +67,8 @@ export interface Order extends Timestamps {
   shippingAddressId: ID;
   billingAddressId: ID | null;
   placedAt: Date;
+  /** Optional per-order contact email, captured at checkout independently of `User.email` — see schema comment on `Order.contactEmail`. */
+  contactEmail?: string | null;
   securityDeposit: Money;
   deliveryCost: Money;
   depositRefund: Money;

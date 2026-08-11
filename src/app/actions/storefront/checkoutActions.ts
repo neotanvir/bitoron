@@ -12,6 +12,7 @@ import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { getMediaUrl } from "@/lib/media";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { lookupResellerByCodeAction } from "@/app/actions/reseller/profileActions";
+import { optionalEmailError } from "@/lib/auth/validation";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -56,6 +57,13 @@ export interface StorefrontCheckoutInput {
     district: string;
     postcode: string;
   };
+  /**
+   * Optional customer-entered email — independent of `User.email`, since a
+   * guest checkout shares one system account with no real email of its own.
+   * Empty/invalid is fine; the order continues normally either way (see
+   * `Order.contactEmail`).
+   */
+  contactEmail?: string | null;
   couponCode?: string | null;
   paymentMethod: PaymentMethod;
   /**
@@ -225,11 +233,20 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       input.shippingAddress.city,
     );
 
+    // Optional — validated the same way registration validates an optional
+    // email (well-formed if present, otherwise ignored rather than blocking
+    // checkout). Never trusted blindly: an invalid value is simply dropped,
+    // not stored.
+    const rawContactEmail = input.contactEmail?.trim();
+    const contactEmail =
+      rawContactEmail && !optionalEmailError(rawContactEmail) ? rawContactEmail : null;
+
     const orderInput: PlaceOrderInput = {
       userId: resolvedUserId,
       idempotencyKey: input.idempotencyKey ?? undefined,
       items: resolvedItems,
       shippingAddressId: shippingAddressId,
+      contactEmail,
       couponId,
       discountTotal,
       shippingTotal,
