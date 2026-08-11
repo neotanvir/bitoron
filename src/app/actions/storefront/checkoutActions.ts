@@ -103,8 +103,29 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     const identity = await tryGetAuthenticatedUser();
     let resolvedUserId: string;
 
+    // Self-attribution: when the person checking out is themselves an ACTIVE
+    // reseller, this order is a reseller sale by them, not an anonymous or
+    // plain-customer purchase — the same as if they'd placed it from their
+    // own dashboard's "Place Customer Order" form (createResellerOrderAction
+    // derives reseller identity identically: session -> Reseller row ->
+    // ACTIVE check). Derived from the verified session only; a
+    // client-supplied resellerId is never accepted anywhere in this action.
+    // A PENDING/SUSPENDED/REJECTED reseller's own purchase is deliberately
+    // left unattributed (treated as an ordinary customer order) rather than
+    // blocked — this is a checkout action, not the dashboard's dedicated
+    // reseller order flow, so it should never refuse to sell to someone.
+    let selfResellerId: string | null = null;
+
     if (identity) {
       resolvedUserId = identity.id;
+
+      const ownReseller = await prisma.reseller.findUnique({
+        where: { userId: identity.id },
+        select: { id: true, status: true },
+      });
+      if (ownReseller && ownReseller.status === "ACTIVE") {
+        selfResellerId = ownReseller.id;
+      }
     } else {
       // Guest checkout: find or create a system guest user to satisfy the FK.
       const guestUser = await prisma.user.findFirst({ where: { email: "guest@bitoron.bd" } });
@@ -176,15 +197,21 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       });
     }
 
-    // Resolve the reseller code to a real Reseller.id server-side, reusing
-    // the existing ACTIVE-only lookup — never trust a client-supplied id.
-    // Deliberately NOT passed into orderService.placeOrder's resellerId
-    // parameter: that branch also holds a wallet security deposit against
-    // the buyer, which is wrong here (the buyer is the customer, not the
-    // reseller, and referral attribution shouldn't require deposit funds).
-    // Attribution is applied as a separate update once the order exists.
-    let resolvedResellerId: string | null = null;
-    if (input.resellerCode && input.resellerCode.trim()) {
+    // Self-attribution (resolved above from the session) always takes
+    // precedence over a typed referral code — a reseller's own purchase
+    // should never be attributable to a different reseller just because a
+    // code happened to be entered. The code lookup below only runs when the
+    // buyer isn't themselves an active reseller, and resolves the code to a
+    // real Reseller.id server-side (ACTIVE resellers only) — never trusting
+    // a client-supplied id either way. Deliberately NOT passed into
+    // orderService.placeOrder's resellerId parameter: that branch also holds
+    // a wallet security deposit against the buyer, which doesn't apply to
+    // either case here (referral attribution and reseller self-checkout both
+    // stay on the existing no-deposit checkout path — Phase 4B keeps that
+    // business rule unchanged). Attribution is applied as a separate update
+    // once the order exists.
+    let resolvedResellerId: string | null = selfResellerId;
+    if (!resolvedResellerId && input.resellerCode && input.resellerCode.trim()) {
       const lookup = await lookupResellerByCodeAction(input.resellerCode);
       resolvedResellerId = lookup.reseller?.id ?? null;
     }
@@ -254,8 +281,9 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     const result = await orderService.placeOrder(orderInput);
 
-    // Attribute the order to the referring reseller after the fact, instead
-    // of through placeOrder's own resellerId branch (see note above). The
+    // Attribute the order — to the reseller who's themselves checking out,
+    // or to whoever referred it via code — after the fact, instead of
+    // through placeOrder's own resellerId branch (see note above). The
     // profit basis is recalculated the same way that branch would: against
     // what the reseller pays (resellerPrice, falling back to platform cost),
     // not the platform's own cost — so reseller performance reports reflect
