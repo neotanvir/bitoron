@@ -79,4 +79,10 @@ export interface PlacedOrder {
   paymentMethod: PaymentMethod;
   coupon: AppliedCoupon | null;
   totals: OrderSummaryTotals;
+  /** Set when a new customer account was created during checkout. */
+  accountCreated?: boolean;
+  /** Set when checkout phone/email matched an existing user account. */
+  isExistingUser?: boolean;
+  /** Single-use token for setting password on newly created accounts. */
+  setupToken?: string;
 }

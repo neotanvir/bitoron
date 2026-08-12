@@ -8,7 +8,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import { formatTaka } from "@/lib/format";
 import { createSessionOrderStorage, type PlacedOrder } from "@/lib/checkout";
-import { getLatestCustomerOrderAction } from "@/app/actions/storefront/checkoutActions";
+import { getLatestCustomerOrderAction, setCheckoutAccountPasswordAction } from "@/app/actions/storefront/checkoutActions";
 import { getResellerCheckoutStatusAction, type ResellerCheckoutStatus } from "@/app/actions/reseller/profileActions";
 
 function formatOrderDate(iso: string): string {
@@ -19,6 +19,118 @@ function formatOrderDate(iso: string): string {
     month: "long",
     year: "numeric",
   });
+}
+
+function AccountCreatedBanner({ orderNumber, phone, setupToken }: { orderNumber: string; phone: string; setupToken?: string }) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [setPasswordSuccess, setSetPasswordSuccess] = useState(false);
+
+  async function handleSetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!setupToken) {
+      setErrorMsg("Password setup link is invalid or expired.");
+      return;
+    }
+    if (!password || password.length < 8) {
+      setErrorMsg("Password must be at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    const res = await setCheckoutAccountPasswordAction({
+      orderNumber,
+      phone,
+      password,
+      confirmPassword,
+      setupToken,
+    });
+    setLoading(false);
+
+    if (!res.success) {
+      setErrorMsg(res.error || "Failed to set password.");
+      return;
+    }
+
+    setSetPasswordSuccess(true);
+  }
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-primary-200 bg-primary-50/60 p-6 shadow-sm">
+      <div className="flex items-center gap-2 text-primary-900">
+        <CheckCircle2 className="size-5 shrink-0 text-primary-600" aria-hidden="true" />
+        <h2 className="text-base font-bold">Your Bitoron Account Has Been Created!</h2>
+      </div>
+
+      <p className="text-sm leading-relaxed text-ink-700">
+        Your account phone is <span className="font-bold text-ink-900">{phone}</span>. You can now log in anytime to track your orders and checkout faster.
+      </p>
+
+      {setPasswordSuccess ? (
+        <div className="rounded-xl border border-success-200 bg-success-50 p-4 text-sm text-success-800">
+          <p className="font-semibold">✓ Password set successfully!</p>
+          <p className="mt-1 text-xs text-success-700">
+            You can now log in with phone number <span className="font-semibold">{phone}</span> and your new password.
+          </p>
+          <div className="mt-3">
+            <Button href="/login">
+              Log In Now
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSetPassword} className="flex flex-col gap-3.5 rounded-xl border border-primary-100 bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+            Set Your Password
+          </p>
+
+          {errorMsg && (
+            <div className="rounded-lg bg-accent-50 p-2.5 text-xs font-medium text-accent-700">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink-700">New Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                required
+                className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ink-700">Confirm Password</label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                required
+                className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={loading}>
+              {loading ? "Saving Password..." : "Save Password"}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
 }
 
 export default function OrderSuccess() {
@@ -46,9 +158,6 @@ export default function OrderSuccess() {
         setChecked(true);
       });
 
-    // Independent of the order fetch above — a guest/customer session
-    // resolves to isReseller: false with no error, so this is safe to fire
-    // unconditionally rather than gating it on the order lookup succeeding.
     getResellerCheckoutStatusAction()
       .then((status) => {
         if (active) setResellerStatus(status);
@@ -102,6 +211,10 @@ export default function OrderSuccess() {
           {formatOrderDate(order.placedAt)}
         </p>
       </div>
+
+      {order.accountCreated && (
+        <AccountCreatedBanner orderNumber={order.orderNumber} phone={order.contact.phone} setupToken={order.setupToken} />
+      )}
 
       {resellerStatus?.isReseller && (
         <div className="flex flex-col gap-2 rounded-2xl border border-primary-100 bg-primary-50/50 p-5">

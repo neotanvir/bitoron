@@ -12,7 +12,9 @@ import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { getMediaUrl } from "@/lib/media";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { lookupResellerByCodeAction } from "@/app/actions/reseller/profileActions";
-import { optionalEmailError } from "@/lib/auth/validation";
+import { createHash, randomBytes } from "crypto";
+import { hashPassword } from "@better-auth/utils/password";
+import { createPhoneEmail, normalizePhone, optionalEmailError } from "@/lib/auth/validation";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -37,6 +39,8 @@ function isIdempotencyKeyConflict(error: unknown): boolean {
 
 export interface StorefrontCheckoutInput {
   idempotencyKey?: string | null;
+  /** When true, creates a new CUSTOMER account for guest checkouts if phone/email does not exist yet. */
+  createAccount?: boolean;
   /**
    * The client names only what it wants to buy. Identity is resolved from
    * the authenticated session and price/cost are resolved from the database
@@ -79,6 +83,8 @@ export interface StorefrontCheckoutInput {
 import { revalidatePath } from "next/cache";
 
 export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput) {
+  let createdNewUserId: string | null = null;
+
   try {
     // Idempotent replay: if this exact submission already created an order
     // (double-click, client retry after a dropped response, etc.), return
@@ -103,17 +109,14 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     const identity = await tryGetAuthenticatedUser();
     let resolvedUserId: string;
 
-    // Self-attribution: when the person checking out is themselves an ACTIVE
-    // reseller, this order is a reseller sale by them, not an anonymous or
-    // plain-customer purchase — the same as if they'd placed it from their
-    // own dashboard's "Place Customer Order" form (createResellerOrderAction
-    // derives reseller identity identically: session -> Reseller row ->
-    // ACTIVE check). Derived from the verified session only; a
-    // client-supplied resellerId is never accepted anywhere in this action.
-    // A PENDING/SUSPENDED/REJECTED reseller's own purchase is deliberately
-    // left unattributed (treated as an ordinary customer order) rather than
-    // blocked — this is a checkout action, not the dashboard's dedicated
-    // reseller order flow, so it should never refuse to sell to someone.
+    const rawContactEmail = input.contactEmail?.trim();
+    const contactEmail =
+      rawContactEmail && !optionalEmailError(rawContactEmail) ? rawContactEmail : null;
+    const normalizedPhone = normalizePhone(input.shippingAddress.phone);
+
+    let accountCreated = false;
+    let isExistingUser = false;
+
     let selfResellerId: string | null = null;
 
     if (identity) {
@@ -127,16 +130,75 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         selfResellerId = ownReseller.id;
       }
     } else {
-      // Guest checkout: find or create a system guest user to satisfy the FK.
-      const guestUser = await prisma.user.findFirst({ where: { email: "guest@bitoron.bd" } });
-      resolvedUserId = guestUser?.id ?? (await prisma.user.create({
-        data: {
-          name: "Guest",
-          email: "guest@bitoron.bd",
-          phone: "+8800000000000",
-          status: "ACTIVE",
-        },
-      })).id;
+      // Guest checkout: check if user already exists by phone or contactEmail
+      const existingUser = normalizedPhone
+        ? await prisma.user.findFirst({
+            where: {
+              OR: [
+                { phone: normalizedPhone },
+                ...(contactEmail ? [{ email: contactEmail }] : []),
+              ],
+            },
+            select: { id: true },
+          })
+        : null;
+
+      if (existingUser) {
+        // Link order to existing user without modifying their account/role
+        resolvedUserId = existingUser.id;
+        isExistingUser = true;
+      } else if (input.createAccount) {
+        // Create new customer account safely
+        const customerRole = await prisma.role.findUnique({ where: { name: "CUSTOMER" } });
+        const randomPassword = randomBytes(24).toString("hex");
+        const passwordHash = await hashPassword(randomPassword);
+
+        const newUser = await prisma.$transaction(async (tx) => {
+          const u = await tx.user.create({
+            data: {
+              name: input.shippingAddress.fullName.trim() || "Customer",
+              phone: normalizedPhone,
+              email: contactEmail || createPhoneEmail(normalizedPhone),
+              passwordHash,
+              status: "ACTIVE",
+            },
+          });
+
+          await tx.account.create({
+            data: {
+              id: `acc_${u.id}`,
+              accountId: u.id,
+              providerId: "credential",
+              userId: u.id,
+              password: passwordHash,
+            },
+          });
+
+          if (customerRole) {
+            await tx.userRole.create({
+              data: { userId: u.id, roleId: customerRole.id },
+            });
+          }
+
+          return u;
+        });
+
+        resolvedUserId = newUser.id;
+        createdNewUserId = newUser.id;
+        void createdNewUserId;
+        accountCreated = true;
+      } else {
+        // Default system guest checkout
+        const guestUser = await prisma.user.findFirst({ where: { email: "guest@bitoron.bd" } });
+        resolvedUserId = guestUser?.id ?? (await prisma.user.create({
+          data: {
+            name: "Guest",
+            email: "guest@bitoron.bd",
+            phone: "+8800000000000",
+            status: "ACTIVE",
+          },
+        })).id;
+      }
     }
 
     // Price and cost are always resolved from the database — the client only
@@ -161,15 +223,34 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
+    async function rollbackCreatedUser() {
+      if (createdNewUserId) {
+        try {
+          await prisma.verification.deleteMany({
+            where: { identifier: { startsWith: `checkout_setup:${createdNewUserId}:` } },
+          });
+          await prisma.order.deleteMany({ where: { userId: createdNewUserId } });
+          await prisma.address.deleteMany({ where: { userId: createdNewUserId } });
+          await prisma.account.deleteMany({ where: { userId: createdNewUserId } });
+          await prisma.userRole.deleteMany({ where: { userId: createdNewUserId } });
+          await prisma.user.delete({ where: { id: createdNewUserId } });
+        } catch (rollbackErr) {
+          console.error("[submitStorefrontOrderAction] Failed to rollback account creation:", rollbackErr);
+        }
+      }
+    }
+
     const resolvedItems: PlaceOrderInput["items"] = [];
     for (const item of input.items) {
       const quantity = Number(item.quantity);
       if (!Number.isInteger(quantity) || quantity <= 0) {
+        await rollbackCreatedUser();
         return { success: false as const, error: "Invalid item quantity." };
       }
 
       const product = productMap.get(item.productId);
       if (!product) {
+        await rollbackCreatedUser();
         return {
           success: false as const,
           error: "One or more items in your cart are no longer available.",
@@ -180,6 +261,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         ? product.variants.find((v) => v.id === item.variantId)
         : undefined;
       if (item.variantId && !variant) {
+        await rollbackCreatedUser();
         return {
           success: false as const,
           error: `The selected option for ${product.name} is no longer available.`,
@@ -230,6 +312,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       const subtotal = resolvedItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
       const resolution = await resolveCoupon(input.couponCode, subtotal);
       if (!resolution.ok) {
+        await rollbackCreatedUser();
         return { success: false as const, error: resolution.error };
       }
       couponId = resolution.coupon.couponId;
@@ -259,14 +342,6 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       input.shippingAddress.district,
       input.shippingAddress.city,
     );
-
-    // Optional — validated the same way registration validates an optional
-    // email (well-formed if present, otherwise ignored rather than blocking
-    // checkout). Never trusted blindly: an invalid value is simply dropped,
-    // not stored.
-    const rawContactEmail = input.contactEmail?.trim();
-    const contactEmail =
-      rawContactEmail && !optionalEmailError(rawContactEmail) ? rawContactEmail : null;
 
     const orderInput: PlaceOrderInput = {
       userId: resolvedUserId,
@@ -320,16 +395,54 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       });
     }
 
-    revalidatePath("/", "layout");
-    revalidatePath("/admin/orders");
-    revalidatePath("/admin");
-    revalidatePath("/reseller");
+    let rawSetupToken: string | undefined;
+    if (accountCreated && createdNewUserId) {
+      rawSetupToken = randomBytes(32).toString("hex");
+      const setupTokenHash = createHash("sha256").update(rawSetupToken).digest("hex");
+      await prisma.verification.create({
+        data: {
+          identifier: `checkout_setup:${createdNewUserId}:${result.order.id}`,
+          value: setupTokenHash,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes expiration
+        },
+      });
+    }
+
+    try {
+      revalidatePath("/", "layout");
+      revalidatePath("/admin/orders");
+      revalidatePath("/admin");
+      revalidatePath("/reseller");
+    } catch {
+      // Best effort revalidation — ignore errors outside Next.js request context
+    }
+
     return {
       success: true as const,
       order: result.order,
       orderNumber: result.order.orderNumber,
+      accountCreated,
+      isExistingUser,
+      userPhone: normalizedPhone,
+      setupToken: rawSetupToken,
     };
   } catch (error: unknown) {
+    // Rollback atomic account creation and setup tokens if order placement failed
+    if (createdNewUserId) {
+      try {
+        await prisma.verification.deleteMany({
+          where: { identifier: { startsWith: `checkout_setup:${createdNewUserId}:` } },
+        });
+        await prisma.order.deleteMany({ where: { userId: createdNewUserId } });
+        await prisma.address.deleteMany({ where: { userId: createdNewUserId } });
+        await prisma.account.deleteMany({ where: { userId: createdNewUserId } });
+        await prisma.userRole.deleteMany({ where: { userId: createdNewUserId } });
+        await prisma.user.delete({ where: { id: createdNewUserId } });
+      } catch (rollbackErr) {
+        console.error("[submitStorefrontOrderAction] Failed to rollback account creation:", rollbackErr);
+      }
+    }
+
     // A concurrent duplicate submission (e.g. a double-click that raced past
     // the pre-check above) hits the DB's unique constraint on idempotencyKey
     // instead of erroring twice — recover by returning the order the other
@@ -347,6 +460,88 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       success: false as const,
       error: errMessage,
     };
+  }
+}
+
+export interface SetCheckoutAccountPasswordInput {
+  orderNumber: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+  setupToken: string;
+}
+
+export async function setCheckoutAccountPasswordAction(
+  input: SetCheckoutAccountPasswordInput,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { orderNumber, phone, password, confirmPassword, setupToken } = input;
+
+    if (!setupToken || typeof setupToken !== "string" || !setupToken.trim()) {
+      return { success: false, error: "Valid setup token is required." };
+    }
+    if (!password || password.length < 8) {
+      return { success: false, error: "Password must be at least 8 characters long." };
+    }
+    if (password !== confirmPassword) {
+      return { success: false, error: "Passwords do not match." };
+    }
+
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      return { success: false, error: "Invalid phone number." };
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { orderNumber },
+      include: { user: true },
+    });
+
+    if (!order || !order.user || normalizePhone(order.user.phone) !== normalizedPhone) {
+      return { success: false, error: "Order or account matching this phone number was not found." };
+    }
+
+    // Compute token hash to match server-side sha256 storage
+    const setupTokenHash = createHash("sha256").update(setupToken.trim()).digest("hex");
+    const identifier = `checkout_setup:${order.user.id}:${order.id}`;
+
+    // Verify token exists, matches, and is unexpired
+    const verificationRecord = await prisma.verification.findFirst({
+      where: {
+        identifier,
+        value: setupTokenHash,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!verificationRecord) {
+      return {
+        success: false,
+        error: "Invalid or expired password setup token. Please try logging in or resetting your password.",
+      };
+    }
+
+    const passwordHash = await hashPassword(password);
+
+    // Atomically set password AND delete token (making token strictly single-use)
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: order.user.id },
+        data: { passwordHash },
+      }),
+      prisma.account.updateMany({
+        where: { userId: order.user.id, providerId: "credential" },
+        data: { password: passwordHash },
+      }),
+      prisma.verification.delete({
+        where: { id: verificationRecord.id },
+      }),
+    ]);
+
+    return { success: true };
+  } catch (error) {
+    console.error("[setCheckoutAccountPasswordAction] Error setting password:", error);
+    return { success: false, error: "Failed to set password. Please try again." };
   }
 }
 

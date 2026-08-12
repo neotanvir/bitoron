@@ -14,6 +14,7 @@ import DeliveryMethodSelector from "@/components/checkout/DeliveryMethodSelector
 import PaymentMethodSelector from "@/components/checkout/PaymentMethodSelector";
 import CouponInput from "@/components/checkout/CouponInput";
 import OrderSummary from "@/components/checkout/OrderSummary";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { formatTaka } from "@/lib/format";
 import { submitStorefrontOrderAction, validateCouponAction } from "@/app/actions/storefront/checkoutActions";
@@ -62,6 +63,7 @@ interface CheckoutClientProps {
 
 export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const { items, totals, isEmpty, hydrated, clear, removeItem } = useCart();
   const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
@@ -73,6 +75,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   const submittingRef = useRef(false);
 
   const [form, setForm] = useState<CheckoutFormState>(createInitialForm);
+  const [createAccount, setCreateAccount] = useState(false);
   const [contactErrors, setContactErrors] = useState<FieldErrors<ContactInfo>>({});
   const [addressErrors, setAddressErrors] = useState<FieldErrors<ShippingAddress>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -137,6 +140,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       // buying (from the session) and the actual price/cost (from the database).
       const serverResult = await submitStorefrontOrderAction({
         idempotencyKey: idempotencyKeyRef.current,
+        createAccount,
         items: items.map((item) => ({
           productId: item.product.id,
           quantity: item.quantity,
@@ -168,6 +172,13 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       // real, server-generated order number, not the client-side mock one
       // `createOrder()` built above just to have a snapshot shape ready.
       order.orderNumber = serverResult.orderNumber;
+      if (serverResult.accountCreated) {
+        order.accountCreated = true;
+        order.setupToken = serverResult.setupToken;
+      }
+      if (serverResult.isExistingUser) {
+        order.isExistingUser = true;
+      }
 
       success("Order placed successfully!");
       orderStorageRef.current.saveLast(order);
@@ -207,6 +218,29 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
         <div ref={informationSectionRef} className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6">
           <div className="flex flex-col gap-6">
             <ContactInfoForm value={form.contact} errors={contactErrors} onChange={updateContact} />
+            
+            {!user && (
+              <div className="rounded-xl border border-primary-100 bg-primary-50/50 p-4 transition-colors hover:bg-primary-50/70">
+                <label htmlFor="checkout-create-account" className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    id="checkout-create-account"
+                    type="checkbox"
+                    checked={createAccount}
+                    onChange={(e) => setCreateAccount(e.target.checked)}
+                    className="mt-0.5 size-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-sm font-bold text-ink-900">
+                      Create a Bitoron account for me
+                    </span>
+                    <span className="text-xs text-ink-600">
+                      Track your orders, save delivery addresses, and enjoy faster checkout next time.
+                    </span>
+                  </div>
+                </label>
+              </div>
+            )}
+
             <hr className="border-gray-100" />
             <ShippingAddressForm value={form.address} errors={addressErrors} onChange={updateAddress} />
             <hr className="border-gray-100" />
