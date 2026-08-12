@@ -101,12 +101,29 @@ export function hasNoErrors<T>(errors: FieldErrors<T>): boolean {
   return Object.keys(errors).length === 0;
 }
 
-// --- Form-level schemas ----------------------------------------------------
+/**
+ * Login identifier validation: accepts either a valid Email address or a valid Bangladeshi Phone number.
+ */
+export function loginIdentifierError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return "Email or Phone number is required.";
+
+  if (trimmed.includes("@")) {
+    if (!EMAIL_PATTERN.test(trimmed)) return "Enter a valid email address.";
+    return undefined;
+  }
+
+  const normalized = normalizePhone(trimmed);
+  if (!PHONE_PATTERN.test(normalized)) {
+    return "Enter a valid email address or phone number (e.g. 01712345678).";
+  }
+  return undefined;
+}
 
 export function validateLogin(values: LoginCredentials): FieldErrors<LoginCredentials> {
   const errors: FieldErrors<LoginCredentials> = {};
-  const email = emailError(values.email);
-  if (email) errors.email = email;
+  const identifierError = loginIdentifierError(values.email);
+  if (identifierError) errors.email = identifierError;
   // Login only requires a non-empty password (existing passwords may predate rules).
   if (!values.password) errors.password = "Password is required.";
   return errors;

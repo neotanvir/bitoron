@@ -87,13 +87,14 @@ export default function LoginForm({ redirectTo }: LoginFormProps) {
       }
     >
       <TextField
-        label="Email"
-        type="email"
-        inputMode="email"
+        label="Email or Phone Number"
+        type="text"
+        inputMode="text"
         value={values.email}
         onChange={(email) => update({ email })}
         error={errors.email}
-        autoComplete="email"
+        autoComplete="username"
+        placeholder="01712345678 or name@example.com"
         required
       />
       <PasswordField

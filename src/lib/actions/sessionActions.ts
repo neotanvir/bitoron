@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { requireAuth, tryGetAuthenticatedUser, type AuthenticatedUser } from "@/lib/auth/serverAuth";
 import { prisma } from "@/lib/prisma";
 
+import { createPhoneEmail, normalizePhone } from "@/lib/auth/validation";
+
 /**
  * Better Auth session cookie name (matches the middleware + betterAuth config).
  */
@@ -15,6 +17,50 @@ const SESSION_COOKIE = "better-auth.session_token";
  */
 export async function getSessionUserAction(): Promise<AuthenticatedUser | null> {
   return tryGetAuthenticatedUser();
+}
+
+/**
+ * Resolves a user-supplied login identifier (email address or phone number)
+ * to the stored `User.email` value in the database.
+ *
+ * If the input contains `@`, it is returned as an email address (lowercased).
+ * If the input is a phone number, it is normalized and looked up in the DB.
+ * If found, its `User.email` (which may be a real email or a phone sentinel) is returned.
+ * If not found, a synthetic sentinel email is returned so Better Auth's sign-in flow
+ * proceeds to verify credentials and returns standard "Invalid credentials" error,
+ * preventing account enumeration.
+ */
+export async function resolveLoginIdentifierAction(
+  identifier: string,
+): Promise<{ success: boolean; email: string }> {
+  const trimmed = identifier.trim();
+  if (!trimmed) return { success: false, email: "" };
+
+  if (trimmed.includes("@")) {
+    return { success: true, email: trimmed.toLowerCase() };
+  }
+
+  const normalizedPhone = normalizePhone(trimmed);
+  if (!normalizedPhone) {
+    return { success: true, email: trimmed };
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { phone: normalizedPhone },
+      select: { email: true },
+    });
+
+    if (user?.email) {
+      return { success: true, email: user.email };
+    }
+
+    // Fallback if phone is not registered: return synthetic sentinel address
+    return { success: true, email: createPhoneEmail(normalizedPhone) };
+  } catch (error) {
+    console.error("[resolveLoginIdentifierAction] Identifier resolution error:", error);
+    return { success: true, email: createPhoneEmail(normalizedPhone) };
+  }
 }
 
 /**

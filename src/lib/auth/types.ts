@@ -28,6 +28,7 @@ export interface Session {
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 export interface LoginCredentials {
+  /** Accepts either a valid Email address or a Bangladeshi Phone number. */
   email: string;
   password: string;
   rememberMe: boolean;

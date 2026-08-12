@@ -8,7 +8,10 @@ import {
   isPhoneEmail,
   normalizePhone,
 } from "./validation";
-import { completeResellerRegistrationAction } from "@/lib/actions/sessionActions";
+import {
+  completeResellerRegistrationAction,
+  resolveLoginIdentifierAction,
+} from "@/lib/actions/sessionActions";
 
 // When NEXT_PUBLIC_APP_URL is set, use it; otherwise let Better Auth resolve
 // the origin from `window.location` in the browser. This avoids baking
@@ -56,8 +59,11 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
 
     async login(credentials: LoginCredentials): Promise<AuthResult> {
       try {
+        const resolution = await resolveLoginIdentifierAction(credentials.email);
+        const resolvedEmail = resolution.email || credentials.email;
+
         const res = await betterAuthReactClient.signIn.email({
-          email: credentials.email,
+          email: resolvedEmail,
           password: credentials.password,
         });
 
