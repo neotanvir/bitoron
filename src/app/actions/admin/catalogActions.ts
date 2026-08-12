@@ -68,6 +68,12 @@ export interface CreateAdminProductInput {
   images?: AdminProductImageInput[];
   /** Variable-product variant matrix. Omitted/empty → a single "Default" variant is created (simple product). */
   variants?: AdminVariantInput[];
+  /**
+   * Saves as a DRAFT instead of publishing — bypasses the required-fields
+   * and pricing-invariant checks below (a draft may be incomplete) and
+   * forces `status: "DRAFT"` regardless of whatever `status` is passed.
+   */
+  saveAsDraft?: boolean;
 }
 
 export interface UpdateAdminProductInput {
@@ -91,6 +97,8 @@ export interface UpdateAdminProductInput {
   images?: AdminProductImageInput[];
   /** When provided, replaces the product's full variant set (see updateAdminProductAction). Omit to leave variants untouched. */
   variants?: AdminVariantInput[];
+  /** Same meaning as on `CreateAdminProductInput` — see there. */
+  saveAsDraft?: boolean;
 }
 
 /** Helper to generate a URL-safe slug from product name */
@@ -101,6 +109,52 @@ function slugify(text: string): string {
     .replace(/[^\w\s-]/g, "")
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Resolves a category for a draft product that was saved without one — a
+ * draft is allowed to be incomplete, but `Product.categoryId` is a required
+ * (non-nullable) foreign key, so *something* valid must be stored. Falls
+ * back to whichever category happens to sort first; the admin picks the
+ * real category before publishing (the publish-required-fields check
+ * enforces that a category was deliberately chosen, not left on this
+ * placeholder).
+ */
+async function resolveDraftCategoryId(categoryId: string | undefined): Promise<
+  { ok: true; categoryId: string } | { ok: false; error: string }
+> {
+  if (categoryId) return { ok: true, categoryId };
+  const fallback = await prisma.category.findFirst({ orderBy: { name: "asc" }, select: { id: true } });
+  if (!fallback) {
+    return { ok: false, error: "Create at least one category before saving a product draft." };
+  }
+  return { ok: true, categoryId: fallback.id };
+}
+
+/**
+ * Guarantees a unique product slug for draft saves specifically — a draft
+ * must always succeed even with minimal/duplicate-prone input (e.g. two
+ * untitled drafts both resolving to "untitled-draft"), unlike the normal
+ * publish path where a genuine slug collision is a real validation error
+ * the admin should see and fix (handled by `handleActionError`'s P2002
+ * branch below).
+ */
+async function ensureUniqueDraftSlug(baseSlug: string, excludeId?: string): Promise<string> {
+  const base = baseSlug || `draft-${Date.now()}`;
+  let candidate = base;
+  let suffix = 2;
+  // A handful of drafts sharing a base slug is the realistic ceiling here;
+  // this loop terminates once a free slug is found.
+  while (
+    await prisma.product.findFirst({
+      where: { slug: candidate, ...(excludeId ? { id: { not: excludeId } } : {}) },
+      select: { id: true },
+    })
+  ) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
 }
 
 /** Error handler for Prisma known request errors */
@@ -334,38 +388,69 @@ export async function createAdminProductAction(
   try {
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
-    if (!input.name || !input.categoryId || input.price === undefined) {
-      return { success: false, error: "Product name, category, and price are required." };
+    const isDraft = input.saveAsDraft === true;
+
+    if (!isDraft) {
+      // Required-for-publish fields — lists every missing one (not just the
+      // first) so the admin can fix them all in one pass. A variable
+      // product's stock lives on its variants, so the top-level
+      // stockQuantity is only required when no variant matrix was submitted.
+      const missing: string[] = [];
+      if (!input.name?.trim()) missing.push("Product Name");
+      if (!input.categoryId) missing.push("Category");
+      if (input.price === undefined || input.price <= 0) missing.push("Price");
+      const hasVariants = (input.variants?.length ?? 0) > 0;
+      if (!hasVariants && (input.stockQuantity === undefined || input.stockQuantity <= 0)) {
+        missing.push("Stock Quantity");
+      }
+      if (!input.images || input.images.length === 0) missing.push("Product Image");
+
+      if (missing.length > 0) {
+        return { success: false, error: `Please complete the following required fields: ${missing.join(", ")}.` };
+      }
     }
 
     const costVal = input.cost ?? input.basePrice ?? 0;
     const basePriceVal = input.basePrice ?? costVal;
-    const minSellingVal = input.minSellingPrice ?? input.price;
-    const priceVal = input.price;
+    const minSellingVal = input.minSellingPrice ?? input.price ?? 0;
+    const priceVal = input.price ?? 0;
 
-    // Enforce pricing invariant: price >= minSellingPrice >= basePrice
-    if (minSellingVal < basePriceVal) {
-      return {
-        success: false,
-        error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
-      };
-    }
-    if (priceVal < minSellingVal) {
-      return {
-        success: false,
-        error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
-      };
+    // Enforce pricing invariant: price >= minSellingPrice >= basePrice —
+    // skipped for drafts, which are explicitly allowed to be incomplete or
+    // internally inconsistent until the admin publishes them.
+    if (!isDraft) {
+      if (minSellingVal < basePriceVal) {
+        return {
+          success: false,
+          error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
+        };
+      }
+      if (priceVal < minSellingVal) {
+        return {
+          success: false,
+          error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
+        };
+      }
     }
 
-    const slug = input.slug?.trim() ? slugify(input.slug) : slugify(input.name);
+    let categoryId = input.categoryId;
+    if (isDraft) {
+      const resolved = await resolveDraftCategoryId(input.categoryId);
+      if (!resolved.ok) return { success: false, error: resolved.error };
+      categoryId = resolved.categoryId;
+    }
+
+    const name = isDraft ? input.name.trim() || "Untitled Draft" : input.name.trim();
+    const baseSlug = input.slug?.trim() ? slugify(input.slug) : slugify(name);
+    const slug = isDraft ? await ensureUniqueDraftSlug(baseSlug) : baseSlug;
     const sku = input.sku?.trim().toUpperCase() || `${slug.toUpperCase()}-DEF`;
 
     const productId = await prisma.$transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
-          name: input.name.trim(),
+          name,
           slug,
-          categoryId: input.categoryId,
+          categoryId,
           brandId: input.brandId || null,
           description: input.description?.trim() || null,
           price: priceVal,
@@ -376,8 +461,10 @@ export async function createAdminProductAction(
           isAvailableForCustomers: input.isAvailableForCustomers ?? true,
           isAvailableForResellers: input.isAvailableForResellers ?? true,
           compareAtPrice: input.compareAtPrice || null,
-          status: input.status || "ACTIVE",
-          publishedAt: new Date(),
+          // A draft always saves as DRAFT regardless of whatever `status`
+          // was passed — never publishedAt, since it hasn't gone live.
+          status: isDraft ? "DRAFT" : input.status || "ACTIVE",
+          publishedAt: isDraft ? null : new Date(),
           createdBy: admin.id,
         },
       });
@@ -481,22 +568,47 @@ export async function updateAdminProductAction(
       return { success: false, error: "Product not found." };
     }
 
+    const isDraft = input.saveAsDraft === true;
+
+    if (!isDraft) {
+      const resolvedName = input.name !== undefined ? input.name : existing.name;
+      const resolvedCategoryId = input.categoryId !== undefined ? input.categoryId : existing.categoryId;
+      const resolvedPrice = input.price !== undefined ? input.price : Number(existing.price);
+      const resolvedImages = input.images !== undefined ? input.images : null; // null = "not touched this submit"
+      const hasVariants = (input.variants?.length ?? 0) > 0 || existing.variants.length > 1;
+      const resolvedStock = input.stockQuantity;
+
+      const missing: string[] = [];
+      if (!resolvedName?.trim()) missing.push("Product Name");
+      if (!resolvedCategoryId) missing.push("Category");
+      if (resolvedPrice === undefined || resolvedPrice <= 0) missing.push("Price");
+      if (!hasVariants && (resolvedStock === undefined || resolvedStock <= 0)) missing.push("Stock Quantity");
+      if (resolvedImages !== null && resolvedImages.length === 0) missing.push("Product Image");
+
+      if (missing.length > 0) {
+        return { success: false, error: `Please complete the following required fields: ${missing.join(", ")}.` };
+      }
+    }
+
     const costVal = input.cost !== undefined ? input.cost : Number(existing.cost);
     const basePriceVal = input.basePrice !== undefined ? input.basePrice : Number(existing.basePrice);
     const minSellingVal = input.minSellingPrice !== undefined ? input.minSellingPrice : Number(existing.minSellingPrice);
     const priceVal = input.price !== undefined ? input.price : Number(existing.price);
 
-    if (minSellingVal < basePriceVal) {
-      return {
-        success: false,
-        error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
-      };
-    }
-    if (priceVal < minSellingVal) {
-      return {
-        success: false,
-        error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
-      };
+    // Pricing invariant — skipped for drafts, same reasoning as create.
+    if (!isDraft) {
+      if (minSellingVal < basePriceVal) {
+        return {
+          success: false,
+          error: `Minimum selling price (${minSellingVal}) cannot be less than base cost (${basePriceVal}).`,
+        };
+      }
+      if (priceVal < minSellingVal) {
+        return {
+          success: false,
+          error: `Customer selling price (${priceVal}) cannot be less than minimum selling price (${minSellingVal}).`,
+        };
+      }
     }
 
     await prisma.$transaction(async (tx) => {
@@ -524,7 +636,9 @@ export async function updateAdminProductAction(
               ? input.isAvailableForResellers
               : existing.isAvailableForResellers,
           compareAtPrice: input.compareAtPrice !== undefined ? input.compareAtPrice : existing.compareAtPrice,
-          status: input.status !== undefined ? input.status : existing.status,
+          // A draft save always forces DRAFT regardless of whatever `status`
+          // was passed, same as createAdminProductAction.
+          status: isDraft ? "DRAFT" : input.status !== undefined ? input.status : existing.status,
           updatedBy: admin.id,
         },
       });

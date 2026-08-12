@@ -19,9 +19,36 @@ interface ProductFormProps {
   submitLabel: string;
   cancelHref: string;
   onSubmit: (input: ProductInput) => void;
+  /** Saves the current form state as a DRAFT, bypassing the publish-required-field validation below — a draft may be incomplete. Omit to hide the Save Draft action. */
+  onSaveDraft?: (input: ProductInput) => void;
 }
 
-type FieldErrors = Partial<Record<"name" | "slug" | "categoryId", string>>;
+type RequiredFieldKey = "name" | "slug" | "categoryId" | "sellingPrice" | "stock" | "images";
+type FieldErrors = Partial<Record<RequiredFieldKey, string>>;
+
+// Stable ids so validation can scroll/focus a specific field — order here is
+// also the order missing fields are listed/focused in, matching the visual
+// top-to-bottom layout of the form.
+const FIELD_IDS: Record<RequiredFieldKey, string> = {
+  name: "product-field-name",
+  slug: "product-field-slug",
+  categoryId: "product-field-category",
+  sellingPrice: "product-field-price",
+  stock: "product-field-stock",
+  images: "product-field-images",
+};
+
+// Human-readable labels for the "missing required fields" summary message —
+// intentionally distinct from the field-level error text, matching the
+// requested message format (e.g. "Product Name" rather than "Name").
+const FIELD_LABELS: Record<RequiredFieldKey, string> = {
+  name: "Product Name",
+  slug: "Slug",
+  categoryId: "Category",
+  sellingPrice: "Price",
+  stock: "Stock Quantity",
+  images: "Product Image",
+};
 
 function generateVariantsFromAttributes(
   attributes: ProductAttribute[],
@@ -76,9 +103,11 @@ export default function ProductForm({
   submitLabel,
   cancelHref,
   onSubmit,
+  onSaveDraft,
 }: ProductFormProps) {
   const [values, setValues] = useState<ProductFormValues>(initialValues);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const slugTouched = useRef(initialValues.slug !== "");
 
   function patch(update: Partial<ProductFormValues>) {
@@ -154,19 +183,77 @@ export default function ProductForm({
     patch({ variants: updated });
   }
 
+  /**
+   * Required-for-publish fields — mirrors what `createAdminProductAction`/
+   * `updateAdminProductAction` enforce server-side (that check is
+   * authoritative; this is UX-only so the admin never round-trips to the
+   * server just to find out a field was empty). A variable product's stock
+   * lives on its variants, not the top-level Stock field, so that field is
+   * only required for a simple product with no generated variant matrix.
+   */
+  function findMissingRequiredFields(current: ProductFormValues): FieldErrors {
+    const nextErrors: FieldErrors = {};
+    if (!current.name.trim()) nextErrors.name = "Product name is required.";
+    if (!current.slug.trim()) nextErrors.slug = "Slug is required.";
+    if (!current.categoryId) nextErrors.categoryId = "Category is required.";
+    if (!current.sellingPrice.trim()) nextErrors.sellingPrice = "Price is required.";
+    const stockMissing =
+      current.productType === "VARIABLE" ? current.variants.length === 0 : !current.stock.trim();
+    if (stockMissing) {
+      nextErrors.stock =
+        current.productType === "VARIABLE"
+          ? "Generate at least one variant (with stock) before publishing."
+          : "Stock quantity is required.";
+    }
+    if (current.images.length === 0) nextErrors.images = "At least one product image is required.";
+    return nextErrors;
+  }
+
+  function focusFirstInvalidField(nextErrors: FieldErrors) {
+    const firstKey = (Object.keys(FIELD_IDS) as RequiredFieldKey[]).find((key) => nextErrors[key]);
+    if (!firstKey) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(FIELD_IDS[firstKey]);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus();
+    });
+  }
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const nextErrors: FieldErrors = {};
-    if (!values.name.trim()) nextErrors.name = "Name is required";
-    if (!values.slug.trim()) nextErrors.slug = "Slug is required";
-    if (!values.categoryId) nextErrors.categoryId = "Category is required";
+    const nextErrors = findMissingRequiredFields(values);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+
+    const missingKeys = (Object.keys(FIELD_IDS) as RequiredFieldKey[]).filter((key) => nextErrors[key]);
+    if (missingKeys.length > 0) {
+      setFormError(
+        `Please complete the following required fields: ${missingKeys.map((key) => FIELD_LABELS[key]).join(", ")}.`,
+      );
+      focusFirstInvalidField(nextErrors);
+      return;
+    }
+
+    setFormError(null);
     onSubmit(productFormToInput(values));
+  }
+
+  // Draft saves intentionally skip all of the above — incomplete
+  // information is expected and allowed; the server persists it with
+  // status DRAFT regardless of what's filled in.
+  function handleSaveDraft() {
+    setErrors({});
+    setFormError(null);
+    onSaveDraft?.(productFormToInput(values));
   }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-8">
+      {formError && (
+        <div role="alert" className="rounded-xl bg-danger-50 p-4 text-sm font-medium text-danger-700">
+          {formError}
+        </div>
+      )}
+
       {/* Product Type Selector */}
       <section className="rounded-2xl border border-gray-100 bg-white p-5">
         <h3 className="text-sm font-bold text-ink-900">Product Type</h3>
@@ -210,6 +297,7 @@ export default function ProductForm({
       {/* Basic Info */}
       <section className="grid gap-4 sm:grid-cols-2">
         <TextField
+          id={FIELD_IDS.name}
           label="Name"
           required
           value={values.name}
@@ -218,6 +306,7 @@ export default function ProductForm({
           autoFocus
         />
         <TextField
+          id={FIELD_IDS.slug}
           label="Slug"
           required
           mono
@@ -247,6 +336,7 @@ export default function ProductForm({
           options={brands.map((brand) => ({ value: brand.id, label: brand.name }))}
         />
         <SelectField
+          id={FIELD_IDS.categoryId}
           label="Category"
           required
           value={values.categoryId}
@@ -423,11 +513,14 @@ export default function ProductForm({
           hint="Reseller floor price."
         />
         <TextField
+          id={FIELD_IDS.sellingPrice}
           label="Customer Selling Price (৳)"
+          required
           type="number"
           min={0}
           value={values.sellingPrice}
           onChange={(sellingPrice) => patch({ sellingPrice })}
+          error={errors.sellingPrice}
           hint="Suggested retail price."
         />
         <TextField
@@ -454,11 +547,15 @@ export default function ProductForm({
           <p className="text-xs text-ink-400">Selling price − reseller purchase price.</p>
         </div>
         <TextField
+          id={FIELD_IDS.stock}
           label="Stock"
+          required={values.productType !== "VARIABLE"}
           type="number"
           min={0}
           value={values.stock}
           onChange={(stock) => patch({ stock })}
+          error={errors.stock}
+          hint={values.productType === "VARIABLE" ? "Set per-variant above for variable products." : undefined}
         />
         <TextField
           label="Reserved Stock"
@@ -535,7 +632,12 @@ export default function ProductForm({
       </section>
 
       <section>
-        <ProductImageUploader images={values.images} onChange={(images) => patch({ images })} />
+        <ProductImageUploader
+          id={FIELD_IDS.images}
+          images={values.images}
+          onChange={(images) => patch({ images })}
+          error={errors.images}
+        />
       </section>
 
       <section>
@@ -570,6 +672,11 @@ export default function ProductForm({
         >
           Cancel
         </Link>
+        {onSaveDraft && (
+          <Button type="button" variant="secondary" onClick={handleSaveDraft}>
+            Save Draft
+          </Button>
+        )}
         <Button type="submit">{submitLabel}</Button>
       </div>
     </form>

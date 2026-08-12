@@ -9,6 +9,10 @@ import type { ProductImageDraft } from "@/lib/admin/products";
 interface ProductImageUploaderProps {
   images: ProductImageDraft[];
   onChange: (images: ProductImageDraft[]) => void;
+  /** Validation error to display (e.g. "At least one product image is required"). */
+  error?: string;
+  /** Stable id on the outer container, for scrolling/focusing this section when it's the first invalid field. */
+  id?: string;
 }
 
 /**
@@ -17,7 +21,7 @@ interface ProductImageUploaderProps {
  * URL — not a `blob:` preview URL, which only ever worked until the next
  * page reload.
  */
-export default function ProductImageUploader({ images, onChange }: ProductImageUploaderProps) {
+export default function ProductImageUploader({ images, onChange, error: validationError, id }: ProductImageUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -53,7 +57,7 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div id={id} tabIndex={-1} className="flex flex-col gap-3 focus:outline-none">
       <div className="flex items-center justify-between">
         <label htmlFor={inputId} className="text-sm font-medium text-ink-800">
           Product Images
@@ -72,7 +76,7 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
         type="button"
         onClick={() => fileInputRef.current?.click()}
         disabled={uploading}
-        className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-200 px-6 py-8 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-wait disabled:opacity-70"
+        className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-wait disabled:opacity-70 ${validationError ? "border-accent-500" : "border-gray-200"}`}
       >
         {uploading ? (
           <Loader2 className="size-6 animate-spin text-primary-600" aria-hidden="true" />
@@ -99,6 +103,7 @@ export default function ProductImageUploader({ images, onChange }: ProductImageU
         }}
       />
       {error && <p className="text-xs font-medium text-accent-500">{error}</p>}
+      {validationError && <p className="text-xs font-medium text-accent-500">{validationError}</p>}
 
       {images.length > 0 && (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">

@@ -48,6 +48,8 @@ interface TextFieldProps {
   min?: number;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Overrides the auto-generated id — set this when a caller needs a stable, predictable id to scroll/focus this field (e.g. jumping to the first invalid field after validation). */
+  id?: string;
 }
 
 export function TextField({
@@ -63,8 +65,10 @@ export function TextField({
   min,
   autoFocus,
   disabled,
+  id: idProp,
 }: TextFieldProps) {
-  const id = useId();
+  const autoId = useId();
+  const id = idProp ?? autoId;
   return (
     <FieldShell id={id} label={label} required={required} error={error} hint={hint}>
       <input
@@ -134,6 +138,8 @@ interface SelectFieldProps {
   error?: string;
   hint?: string;
   disabled?: boolean;
+  /** See TextField's `id` prop. */
+  id?: string;
 }
 
 export function SelectField({
@@ -146,8 +152,10 @@ export function SelectField({
   error,
   hint,
   disabled,
+  id: idProp,
 }: SelectFieldProps) {
-  const id = useId();
+  const autoId = useId();
+  const id = idProp ?? autoId;
   return (
     <FieldShell id={id} label={label} required={required} error={error} hint={hint}>
       <select

@@ -84,6 +84,46 @@ export default function NewProductClient({ categories, brands }: NewProductClien
             }
             router.push("/admin/products");
           }}
+          onSaveDraft={async (input) => {
+            setError(null);
+            const res = await createAdminProductAction({
+              name: input.name,
+              slug: input.slug,
+              sku: input.sku,
+              categoryId: input.categoryId,
+              brandId: input.brandId,
+              description: input.description,
+              price: input.price,
+              minSellingPrice: input.minSellingPrice ?? input.price,
+              basePrice: input.cost,
+              cost: input.cost,
+              resellerPrice: input.resellerPrice ?? null,
+              isAvailableForCustomers: input.isAvailableForCustomers,
+              isAvailableForResellers: input.isAvailableForResellers,
+              compareAtPrice: input.compareAtPrice,
+              stockQuantity: input.stock,
+              images: input.images.map((image) => ({ url: image.url, mediaAssetId: image.mediaAssetId })),
+              variants:
+                input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
+                  ? input.variants!.map((v) => ({
+                      sku: v.sku,
+                      name: v.name,
+                      price: v.price,
+                      cost: v.cost,
+                      compareAtPrice: v.compareAtPrice,
+                      stock: v.stock,
+                      attributes: v.attributes,
+                    }))
+                  : undefined,
+              saveAsDraft: true,
+            });
+
+            if (!res.success) {
+              setError(res.error || "Failed to save draft.");
+              return;
+            }
+            router.push(`/admin/products/${res.productId}/edit`);
+          }}
         />
       </div>
     </div>
