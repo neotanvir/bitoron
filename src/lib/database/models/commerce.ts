@@ -49,7 +49,7 @@ export interface CartItem extends Timestamps {
  */
 export interface Order extends Timestamps {
   id: ID;
-  /** Human-facing unique reference, e.g. "ORD-20260720-4821". */
+  /** Human-facing unique reference, format YYMMDD-NNNNN, e.g. "260812-00042". Older orders may carry a legacy "ORD-"/"BTR-"/"BIT-" prefix format — never renamed. */
   orderNumber: string;
   userId: ID;
   /** The reseller who placed this order, if any. */

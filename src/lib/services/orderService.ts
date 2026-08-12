@@ -146,10 +146,11 @@ export class OrderService {
 
     const grandTotal = subtotal + shippingTotal - discountTotal;
     const now = new Date();
-    const orderNumber = `ORD-${Date.now()}`;
 
+    // orderNumber is intentionally omitted here — repository.createOrder()
+    // generates the real YYMMDD-NNNNN order number itself, atomically inside
+    // its own transaction (see generateOrderNumber()).
     const created = await repository.createOrder({
-      orderNumber,
       idempotencyKey,
       userId,
       resellerId: resellerId ?? null,
@@ -195,7 +196,7 @@ export class OrderService {
       status: "PENDING",
       financialStatus: "HELD",
       title: "Order Placed & Security Deposit Held",
-      description: `Order ${orderNumber} placed. Held BDT ${securityDeposit} as security deposit.`,
+      description: `Order ${created.orderNumber} placed. Held BDT ${securityDeposit} as security deposit.`,
       createdBy: userId,
       createdAt: now,
     };

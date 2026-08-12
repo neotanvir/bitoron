@@ -2,6 +2,7 @@ import type { Order, OrderItem, OrderStatus } from "@/lib/database";
 import type { OrderQuery, OrderRepository } from "../commerce";
 import type { PaginatedResult, Pagination } from "../base";
 import { prisma } from "@/lib/prisma";
+import { generateOrderNumber } from "@/lib/orders/orderNumber";
 
 export interface CreateOrderItemInput {
   productId: string;
@@ -16,7 +17,14 @@ export interface CreateOrderItemInput {
 }
 
 export interface CreateOrderInput {
-  orderNumber: string;
+  /**
+   * Almost always omit this — when absent, `createOrder` generates the real
+   * `YYMMDD-NNNNN` order number itself (see `generateOrderNumber`) atomically
+   * inside the same transaction the order row is created in. Only pass an
+   * explicit value for a verbatim insert of an already-fully-formed `Order`
+   * (see `create()` below).
+   */
+  orderNumber?: string;
   idempotencyKey?: string | null;
   userId: string;
   resellerId?: string | null;
@@ -85,7 +93,7 @@ export class PrismaOrderRepository implements OrderRepository {
 
   public async createOrder(input: CreateOrderInput): Promise<Order> {
     const {
-      orderNumber,
+      orderNumber: providedOrderNumber,
       idempotencyKey,
       userId,
       resellerId,
@@ -106,6 +114,12 @@ export class PrismaOrderRepository implements OrderRepository {
     } = input;
 
     const record = await prisma.$transaction(async (tx) => {
+      // Generated inside this transaction (not before it) so the sequence
+      // increment is atomic with — and rolls back together with — the order
+      // it belongs to. See generateOrderNumber() for the concurrency-safety
+      // reasoning.
+      const orderNumber = providedOrderNumber ?? (await generateOrderNumber(tx));
+
       if (couponId) {
         await tx.coupon.update({
           where: { id: couponId },

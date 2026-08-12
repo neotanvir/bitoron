@@ -7,6 +7,7 @@ import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
+import { generateOrderNumber } from "@/lib/orders/orderNumber";
 
 export interface ResellerOrderItemInput {
   productId: string;
@@ -292,14 +293,8 @@ export async function createResellerOrderAction(
         }
       }
 
-      // Generate order number via sequence
-      const year = new Date().getFullYear();
-      const seq = await tx.orderSequence.upsert({
-        where: { year },
-        create: { year, current: 1 },
-        update: { current: { increment: 1 } },
-      });
-      const generatedOrderNumber = `BTR-${year}-${String(seq.current).padStart(6, "0")}`;
+      // Generated inside this same transaction — see generateOrderNumber().
+      const generatedOrderNumber = await generateOrderNumber(tx);
 
       const grandTotal = subtotal + deliveryFee;
 

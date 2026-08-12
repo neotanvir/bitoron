@@ -162,6 +162,13 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
         return;
       }
 
+      // The success page prefers a real DB lookup (getLatestCustomerOrderAction)
+      // and only falls back to this session-stored snapshot for guests who
+      // have no queryable "current customer" order — so it must carry the
+      // real, server-generated order number, not the client-side mock one
+      // `createOrder()` built above just to have a snapshot shape ready.
+      order.orderNumber = serverResult.orderNumber;
+
       success("Order placed successfully!");
       orderStorageRef.current.saveLast(order);
       clear();
