@@ -53,7 +53,7 @@ export async function completeResellerRegistrationAction(): Promise<{ success: b
 
     const resellerRole = await prisma.role.findUnique({ where: { name: "RESELLER" } });
     if (!resellerRole) {
-      return { success: false, error: "RESELLER role is not configured." };
+      return { success: false, error: "RESELLER role is not configured in the system." };
     }
 
     await prisma.$transaction([
@@ -71,7 +71,7 @@ export async function completeResellerRegistrationAction(): Promise<{ success: b
 
     return { success: true };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to complete reseller registration.";
-    return { success: false, error: message };
+    console.error("[completeResellerRegistrationAction] Failed to complete reseller registration:", error);
+    return { success: false, error: "Failed to complete reseller profile activation. Please try again or contact support." };
   }
 }

@@ -113,12 +113,13 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         }
 
         if (input.role === "reseller") {
-          // Best-effort: the Better Auth account already exists at this point.
-          // A failure here shouldn't strand the user with no account at all —
-          // it's logged so it can be retried/fixed rather than silently lost.
           const result = await completeResellerRegistrationAction();
           if (!result.success) {
             console.error("[register] Failed to complete reseller registration:", result.error);
+            return {
+              ok: false,
+              error: result.error || "Account created, but reseller profile activation failed. Please try again or contact support.",
+            };
           }
         }
 

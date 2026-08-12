@@ -29,21 +29,21 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   const params = await searchParams;
   const redirectTo = sanitizeRedirect(params.callbackUrl || params.redirect);
   const role = readRole(params.role);
-  const requireEmail = role === "reseller";
+  const isReseller = role === "reseller";
 
   return (
     <GuestOnly redirectTo={redirectTo}>
       <AuthLayout>
         <AuthCard>
           <AuthHeader
-            title={requireEmail ? "Become a Reseller" : "Create your account"}
+            title={isReseller ? "Become a Reseller" : "Create your account"}
             subtitle={
-              requireEmail
+              isReseller
                 ? "Apply to start reselling with zero investment"
                 : "Join Bitoron and start shopping"
             }
           />
-          <RegisterForm redirectTo={redirectTo} requireEmail={requireEmail} role={role ?? undefined} />
+          <RegisterForm redirectTo={redirectTo} requireEmail={false} role={role ?? undefined} />
         </AuthCard>
       </AuthLayout>
     </GuestOnly>
