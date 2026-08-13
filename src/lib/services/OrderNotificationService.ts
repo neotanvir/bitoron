@@ -240,17 +240,31 @@ async function notifyOrderReceiverEmails(params: {
     resellerName: params.resellerName,
   });
 
-  for (const to of receivers) {
-    await sendEmail({
-      to,
-      sender: "system",
-      template: "internal-order-notification",
-      subject,
-      html,
-      text,
-      relatedType: "Order",
-      relatedId: params.orderId,
-    });
+  // Sent in parallel, not sequentially — one receiver's SMTP failure (a bad
+  // address, a slow/unreachable mailbox) must not delay or block delivery to
+  // the others. `allSettled` (not `all`) so a rejection never turns into an
+  // unhandled rejection or aborts the batch.
+  const results = await Promise.allSettled(
+    receivers.map((to) =>
+      sendEmail({
+        to,
+        sender: "system",
+        template: "internal-order-notification",
+        subject,
+        html,
+        text,
+        relatedType: "Order",
+        relatedId: params.orderId,
+      }),
+    ),
+  );
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") {
+      console.error(
+        `[OrderNotificationService] Failed to send internal order notification to ${receivers[index]}:`,
+        result.reason,
+      );
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition, useEffect } from "react";
+import { useCallback, useMemo, useState, useTransition, useEffect } from "react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
@@ -80,6 +80,15 @@ export default function ResellerDashboardClient({
   const [depositProofUrl, setDepositProofUrl] = useState("");
   const [depositProofNote, setDepositProofNote] = useState("");
   const [depositProofError, setDepositProofError] = useState<string | null>(null);
+
+  // Stable identity across re-renders (e.g. every keystroke while a modal's
+  // form is open) — passed as `onClose` to `Modal`, whose own focus-handling
+  // effect keys off `open` only and reads `onClose` via a ref, but keeping
+  // these stable too avoids relying on that alone.
+  const closeOrderModal = useCallback(() => setOrderModalOpen(false), []);
+  const closeDepositProofModal = useCallback(() => setDepositProofOrderId(null), []);
+  const closeThreadModal = useCallback(() => setThreadOrderId(null), []);
+  const closeWithdrawModal = useCallback(() => setWithdrawModalOpen(false), []);
 
   const hasReseller = initialData?.hasResellerProfile && initialData?.reseller;
   const reseller = initialData?.reseller;
@@ -582,12 +591,12 @@ export default function ResellerDashboardClient({
         {orderModalOpen && (
           <Modal
             open
-            onClose={() => setOrderModalOpen(false)}
+            onClose={closeOrderModal}
             title="Place Customer Order"
             description="Enter customer details and select product to place an order from your reseller panel."
             footer={
               <div className="flex justify-end gap-2">
-                <Button variant="secondary" onClick={() => setOrderModalOpen(false)}>
+                <Button variant="secondary" onClick={closeOrderModal}>
                   Cancel
                 </Button>
                 <Button onClick={handleCreateOrderSubmit} disabled={isPending}>
@@ -710,12 +719,12 @@ export default function ResellerDashboardClient({
         {depositProofOrderId && (
           <Modal
             open
-            onClose={() => setDepositProofOrderId(null)}
+            onClose={closeDepositProofModal}
             title="Submit Security Deposit Proof"
             description="Paste a link to your payment screenshot/receipt (e.g. from Cloudinary, Google Drive, or Imgur). An admin will verify it before this order can proceed."
             footer={
               <div className="flex justify-end gap-2">
-                <Button variant="secondary" onClick={() => setDepositProofOrderId(null)}>
+                <Button variant="secondary" onClick={closeDepositProofModal}>
                   Cancel
                 </Button>
                 <Button onClick={handleSubmitDepositProof} disabled={isPending}>
@@ -749,7 +758,7 @@ export default function ResellerDashboardClient({
         {threadOrderId && (
           <Modal
             open
-            onClose={() => setThreadOrderId(null)}
+            onClose={closeThreadModal}
             title={`Order ${threadOrderNumber}`}
             description="Status history and messages shared between you and the Bitoron admin team for this order."
             size="lg"
@@ -771,12 +780,12 @@ export default function ResellerDashboardClient({
         {withdrawModalOpen && (
           <Modal
             open
-            onClose={() => setWithdrawModalOpen(false)}
+            onClose={closeWithdrawModal}
             title="Request Payout / Withdrawal"
             description={`Available for payout: ${formatTaka(wallet?.availableBalance || 0)}`}
             footer={
               <div className="flex justify-end gap-2">
-                <Button variant="secondary" onClick={() => setWithdrawModalOpen(false)}>
+                <Button variant="secondary" onClick={closeWithdrawModal}>
                   Cancel
                 </Button>
                 <Button onClick={handleRequestWithdrawal} disabled={isPending}>

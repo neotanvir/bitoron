@@ -30,6 +30,19 @@ export default function Modal({
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // `onClose` is typically a fresh inline arrow function on every render of
+  // the caller (e.g. `onClose={() => setModalOpen(false)}`). Keeping it out
+  // of the effect below's dependency array — reading it via this ref instead
+  // — means the effect only re-runs when `open` actually changes, not on
+  // every parent re-render (every keystroke in a form inside the modal,
+  // for instance). Re-running it on every keystroke was re-focusing the
+  // panel via `queueMicrotask` below, which stole focus away from whatever
+  // input the user was typing into.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -37,7 +50,7 @@ export default function Modal({
 
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       // Focus trap: keep Tab focus within the dialog.
@@ -72,7 +85,7 @@ export default function Modal({
       // Restore focus to whatever opened the dialog.
       previousActive?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

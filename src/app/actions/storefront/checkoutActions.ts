@@ -1,6 +1,7 @@
 "use server";
 
 import { Prisma } from "@prisma/client";
+import { after } from "next/server";
 import { orderService, type PlaceOrderInput } from "@/lib/services";
 import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 import type { PaymentMethod } from "@/lib/database";
@@ -395,15 +396,22 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     // Notification dispatch (Phase 3B) — deferred until after the reseller
     // attribution above (if any) has been applied, so the dispatcher never
-    // reads a stale `resellerId`. Fire-and-forget: a notification failure
-    // must never affect a successful checkout.
+    // reads a stale `resellerId`. Scheduled via `after()` so it runs once the
+    // response has already been sent back to the customer (SMTP/SMS latency
+    // no longer sits in the checkout critical path), while still being
+    // guaranteed to run before the function instance is torn down — unlike a
+    // bare un-awaited call, which can be cut off mid-flight. Order creation,
+    // inventory deduction, and timeline creation above are all unaffected —
+    // this only defers the notification side effect. A notification failure
+    // must never affect a successful checkout, so it's still just logged.
     if (result.timelineEntryId) {
-      dispatchOrderTimelineNotification({
-        orderId: result.order.id,
-        timelineEntryId: result.timelineEntryId,
-      }).catch((error) => {
-        console.error("[submitStorefrontOrderAction] Notification dispatch failed:", error);
-      });
+      const orderId = result.order.id;
+      const timelineEntryId = result.timelineEntryId;
+      after(() =>
+        dispatchOrderTimelineNotification({ orderId, timelineEntryId }).catch((error) => {
+          console.error("[submitStorefrontOrderAction] Notification dispatch failed:", error);
+        }),
+      );
     }
 
     let rawSetupToken: string | undefined;
