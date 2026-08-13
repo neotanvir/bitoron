@@ -38,14 +38,18 @@ export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopba
           View store
         </Link>
 
-        <span className="relative flex size-9 items-center justify-center rounded-full text-ink-500">
+        <Link
+          href="/admin/notifications"
+          aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+          className="relative flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
           <Bell className="size-5" aria-hidden="true" />
           {unreadCount > 0 && (
             <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-accent-500 text-[10px] font-bold text-white">
               {unreadCount}
             </span>
           )}
-        </span>
+        </Link>
 
         <Link
           href="/admin/settings/profile"

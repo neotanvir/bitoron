@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShoppingCart, ShoppingBag, Heart } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { formatTaka } from "@/lib/format";
 import { MIN_QUANTITY } from "@/lib/productDetail";
+import { getSelectedQuantity, subscribeSelectedQuantity } from "@/components/product-details/PurchasePanel";
 import type { Product } from "@/lib/types";
 
 interface MobilePurchaseBarProps {
@@ -29,14 +30,22 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
   const wishlisted = isWishlisted(product.id);
   const [busy, setBusy] = useState(false);
 
+  // Mirrors the quantity selected in the desktop/shared PurchasePanel (see
+  // its module-level store) instead of always buying MIN_QUANTITY.
+  const [quantity, setQuantity] = useState(() => getSelectedQuantity(product.id, MIN_QUANTITY));
+  useEffect(() => {
+    setQuantity(getSelectedQuantity(product.id, MIN_QUANTITY));
+    return subscribeSelectedQuantity(product.id, setQuantity);
+  }, [product.id]);
+
   function handleAddToCart() {
-    addItem(product, MIN_QUANTITY);
+    addItem(product, quantity);
     openCart();
   }
 
   function handleBuyNow() {
     setBusy(true);
-    addItem(product, MIN_QUANTITY);
+    addItem(product, quantity);
     window.location.href = "/checkout";
   }
 

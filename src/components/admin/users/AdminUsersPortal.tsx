@@ -531,14 +531,14 @@ export default function AdminUsersPortal({ initialUsers = [], viewerId, viewerRo
           <p className="py-6 text-center text-sm text-ink-400">Loading…</p>
         ) : (
           <div className="flex flex-col gap-4 text-sm">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Email</p>
-                <p className="text-ink-800">{detail.email ?? "No email on file"}</p>
+                <p className="break-all text-ink-800">{detail.email ?? "No email on file"}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Phone</p>
-                <p className="text-ink-800">{detail.phone}</p>
+                <p className="break-all text-ink-800">{detail.phone}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Roles</p>

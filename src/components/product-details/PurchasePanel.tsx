@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Check } from "lucide-react";
 import ProductPricing from "@/components/product-details/ProductPricing";
@@ -20,6 +20,43 @@ interface PurchasePanelProps {
   product: ProductDetail;
   /** Absolute product URL for share actions (server-derived). */
   productUrl: string;
+}
+
+/**
+ * Shares the customer's selected quantity with `MobilePurchaseBar` — a
+ * sibling client component rendered independently by the server-rendered
+ * product page, not a child of this one, so there's no prop path between
+ * them. A tiny module-scoped pub/sub keyed by product id is the smallest
+ * fix that doesn't require lifting state into the page itself. Entries are
+ * cleared on unmount so this never grows unbounded across a long SPA
+ * session that visits many product pages.
+ */
+type QuantityListener = (quantity: number) => void;
+const quantityListeners = new Map<string, Set<QuantityListener>>();
+const quantityValues = new Map<string, number>();
+
+export function getSelectedQuantity(productId: string, fallback: number): number {
+  return quantityValues.get(productId) ?? fallback;
+}
+
+export function subscribeSelectedQuantity(productId: string, listener: QuantityListener): () => void {
+  let listeners = quantityListeners.get(productId);
+  if (!listeners) {
+    listeners = new Set();
+    quantityListeners.set(productId, listeners);
+  }
+  listeners.add(listener);
+  return () => listeners!.delete(listener);
+}
+
+function setSelectedQuantity(productId: string, quantity: number): void {
+  quantityValues.set(productId, quantity);
+  quantityListeners.get(productId)?.forEach((listener) => listener(quantity));
+}
+
+function clearSelectedQuantity(productId: string): void {
+  quantityValues.delete(productId);
+  quantityListeners.delete(productId);
 }
 
 /**
@@ -43,6 +80,13 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const [caption, setCaption] = useState(product.content.reseller.facebookCaption);
   const [captionCopied, setCaptionCopied] = useState(false);
   const { success: toastSuccess, error: toastError } = useToast();
+
+  // Publishes to MobilePurchaseBar (see the module-level store above) so its
+  // sticky Add to Cart / Buy Now buttons use the same quantity selected here.
+  useEffect(() => {
+    setSelectedQuantity(product.id, quantity);
+  }, [product.id, quantity]);
+  useEffect(() => () => clearSelectedQuantity(product.id), [product.id]);
 
   function handleAddToCart() {
     addItem(product, quantity);
