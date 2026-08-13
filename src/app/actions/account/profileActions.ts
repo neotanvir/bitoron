@@ -104,3 +104,131 @@ export async function updateOwnProfileAction(input: {
     return handleActionError(error, "Failed to update profile.");
   }
 }
+
+export interface CustomerOrderItemData {
+  id: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  imageUrl?: string | null;
+  slug?: string | null;
+}
+
+export interface CustomerOrderData {
+  id: string;
+  orderNumber: string;
+  status: string;
+  financialStatus: string;
+  grandTotal: number;
+  subtotal: number;
+  shippingTotal: number;
+  discountTotal: number;
+  placedAt: string;
+  shippingAddress: {
+    fullName: string;
+    phone: string;
+    line1: string;
+    line2?: string | null;
+    city: string;
+    district: string;
+    postcode?: string | null;
+  } | null;
+  items: CustomerOrderItemData[];
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  courierStatus?: string | null;
+}
+
+/**
+ * Loads order history for the currently authenticated user only.
+ * Hardcoded server-side to `where: { userId: identity.id }` — a customer can
+ * NEVER query or view another user's orders regardless of inputs.
+ */
+export async function getCustomerOrdersAction(): Promise<{
+  success: boolean;
+  orders: CustomerOrderData[];
+  error?: string;
+}> {
+  try {
+    const identity = await requireAuth();
+
+    const dbOrders = await prisma.order.findMany({
+      where: { userId: identity.id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        items: true,
+        shippingAddress: true,
+        courierTrackings: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+
+    const productIds = [...new Set(dbOrders.flatMap((o) => o.items.map((i) => i.productId)))];
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: {
+        id: true,
+        slug: true,
+        images: {
+          orderBy: { position: "asc" },
+          take: 1,
+          select: { url: true, mediaAsset: { select: { publicUrl: true } } },
+        },
+      },
+    });
+    const productMap = new Map(products.map((p) => [p.id, p]));
+
+    const orders: CustomerOrderData[] = dbOrders.map((o) => {
+      const latestTracking = o.courierTrackings[0];
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        financialStatus: o.financialStatus,
+        grandTotal: Number(o.grandTotal),
+        subtotal: Number(o.subtotal),
+        shippingTotal: Number(o.shippingTotal),
+        discountTotal: Number(o.discountTotal),
+        placedAt: (o.placedAt || o.createdAt).toISOString(),
+        shippingAddress: o.shippingAddress
+          ? {
+              fullName: o.shippingAddress.fullName,
+              phone: o.shippingAddress.phone,
+              line1: o.shippingAddress.line1,
+              line2: o.shippingAddress.line2,
+              city: o.shippingAddress.city,
+              district: o.shippingAddress.district,
+              postcode: o.shippingAddress.postcode,
+            }
+          : null,
+        items: o.items.map((i) => {
+          const product = productMap.get(i.productId);
+          const imgUrl = product?.images[0]?.mediaAsset?.publicUrl || product?.images[0]?.url || null;
+          return {
+            id: i.id,
+            productId: i.productId,
+            productName: i.productName,
+            quantity: i.quantity,
+            unitPrice: Number(i.unitPrice),
+            lineTotal: Number(i.lineTotal),
+            imageUrl: imgUrl,
+            slug: product?.slug || null,
+          };
+        }),
+        courierName: latestTracking?.courierName || null,
+        trackingNumber: latestTracking?.trackingNumber || null,
+        courierStatus: latestTracking?.status || null,
+      };
+    });
+
+    return { success: true, orders };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load customer orders.";
+    return { success: false, orders: [], error: message };
+  }
+}
+

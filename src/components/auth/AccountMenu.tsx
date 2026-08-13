@@ -25,7 +25,7 @@ function getDashboardHref(user: AuthContextUser): string {
   if (roles.includes("RESELLER")) {
     return "/reseller";
   }
-  return "/";
+  return "/profile";
 }
 
 /**
