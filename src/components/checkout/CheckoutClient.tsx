@@ -69,7 +69,7 @@ interface CheckoutClientProps {
 export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps) {
   const router = useRouter();
   const { user } = useAuth();
-  const { items, totals, isEmpty, hydrated, clear, removeItem } = useCart();
+  const { items, totals, isEmpty, hydrated, clear, removeItem, updateQuantity } = useCart();
   const { success, error } = useToast();
   const orderStorageRef = useRef(createSessionOrderStorage());
   const informationSectionRef = useRef<HTMLDivElement>(null);
@@ -357,6 +357,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
           totals={orderTotals}
           deliveryLabel={deliveryInfo.label}
           onRemove={removeItem}
+          onQuantityChange={updateQuantity}
         />
       </div>
 

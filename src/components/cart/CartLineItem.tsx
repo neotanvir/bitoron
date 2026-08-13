@@ -82,10 +82,10 @@ export default function CartLineItem({
           />
 
           <div className="text-right">
+            <p className="text-xs text-ink-400">
+              {formatTaka(product.price)} × {quantity}
+            </p>
             <p className="text-sm font-bold text-ink-900">{formatTaka(lineTotal)}</p>
-            {quantity > 1 && (
-              <p className="text-xs text-ink-400">{formatTaka(product.price)} each</p>
-            )}
           </div>
         </div>
       </div>
