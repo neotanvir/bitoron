@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, ShoppingCart } from "lucide-react";
+import { AlertTriangle, Loader2, ShoppingCart } from "lucide-react";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
 import EmptyState from "@/components/ui/EmptyState";
@@ -17,7 +17,12 @@ import OrderSummary from "@/components/checkout/OrderSummary";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { formatTaka } from "@/lib/format";
-import { submitStorefrontOrderAction, validateCouponAction } from "@/app/actions/storefront/checkoutActions";
+import {
+  submitStorefrontOrderAction,
+  validateCouponAction,
+  validateCartInventoryAction,
+  type CartInventoryIssue,
+} from "@/app/actions/storefront/checkoutActions";
 import { useToast } from "@/components/ui/ToastProvider";
 import {
   calculateDeliveryCharge,
@@ -80,6 +85,27 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   const [addressErrors, setAddressErrors] = useState<FieldErrors<ShippingAddress>>({});
   const [submitting, setSubmitting] = useState(false);
   const [resellerCode, setResellerCode] = useState("");
+  const [inventoryIssues, setInventoryIssues] = useState<CartInventoryIssue[]>([]);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setInventoryIssues([]);
+      return;
+    }
+    let isMounted = true;
+    validateCartInventoryAction(
+      items.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+    )
+      .then((res) => {
+        if (isMounted && res.success) {
+          setInventoryIssues(res.issues);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [items]);
 
   const subtotal = totals.subtotal;
   const totalProfit = totals.totalProfit;
@@ -122,6 +148,11 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     // a fast double-click could invoke this twice before the button disables.
     if (submittingRef.current) return;
 
+    if (inventoryIssues.length > 0) {
+      error("Stock availability changed. Please update your cart before placing your order.");
+      return;
+    }
+
     const validation = validateInformationStep(form.contact, form.address);
     setContactErrors(validation.contact);
     setAddressErrors(validation.address);
@@ -134,6 +165,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     setSubmitting(true);
     try {
       const order = createOrder({ form, items, subtotal, totalProfit });
+
 
       // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation.
       // Only product IDs and quantities are sent — the server resolves who's
@@ -215,6 +247,25 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
   return (
     <div className="grid gap-8 pb-20 lg:grid-cols-[1fr_360px] lg:pb-0">
       <div className="flex flex-col gap-6">
+        {inventoryIssues.length > 0 && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <div className="flex items-center gap-2 font-bold text-amber-950">
+              <AlertTriangle className="size-5 shrink-0 text-amber-600" aria-hidden="true" />
+              <span>Stock Availability Changed</span>
+            </div>
+            <ul className="mt-2 flex flex-col gap-1 text-amber-850">
+              {inventoryIssues.map((issue) => (
+                <li key={issue.productId || issue.productName}>
+                  • {issue.message}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs font-medium text-amber-800">
+              Please update your cart before placing your order.
+            </p>
+          </div>
+        )}
+
         <div ref={informationSectionRef} className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-6">
           <div className="flex flex-col gap-6">
             <ContactInfoForm value={form.contact} errors={contactErrors} onChange={updateContact} />

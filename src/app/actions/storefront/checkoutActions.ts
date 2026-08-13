@@ -655,3 +655,185 @@ export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null
     return null;
   }
 }
+
+export interface CartInventoryValidationItemInput {
+  productId: string;
+  variantId?: string | null;
+  quantity: number;
+}
+
+export interface CartInventoryIssue {
+  productId: string;
+  variantId?: string | null;
+  productName: string;
+  requestedQuantity: number;
+  availableQuantity: number;
+  isOutOfStock: boolean;
+  isInsufficient: boolean;
+  reason: "NOT_FOUND" | "INACTIVE" | "VARIANT_NOT_FOUND" | "OUT_OF_STOCK" | "INSUFFICIENT_STOCK";
+  message: string;
+}
+
+export interface CartInventoryValidationResult {
+  success: boolean;
+  valid: boolean;
+  issues: CartInventoryIssue[];
+}
+
+/**
+ * Lightweight, non-mutating server action to revalidate client cart items
+ * against live PostgreSQL database inventory before checkout.
+ * Detects: deleted/missing products, inactive products, missing variants,
+ * zero stock, and requested quantity exceeding available stock.
+ */
+export async function validateCartInventoryAction(
+  items: CartInventoryValidationItemInput[]
+): Promise<CartInventoryValidationResult> {
+  try {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { success: true, valid: true, issues: [] };
+    }
+
+    const productIds = [...new Set(items.map((i) => i.productId).filter(Boolean))];
+    if (productIds.length === 0) {
+      return { success: true, valid: true, issues: [] };
+    }
+
+    const dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        isAvailableForCustomers: true,
+        variants: {
+          orderBy: { position: "asc" },
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            inventory: {
+              select: {
+                quantity: true,
+                reserved: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+    const issues: CartInventoryIssue[] = [];
+
+    for (const item of items) {
+      const requestedQuantity = Math.max(1, Number(item.quantity) || 1);
+      const product = productMap.get(item.productId);
+
+      if (!product) {
+        issues.push({
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: "Selected Product",
+          requestedQuantity,
+          availableQuantity: 0,
+          isOutOfStock: true,
+          isInsufficient: false,
+          reason: "NOT_FOUND",
+          message: "This product is no longer available.",
+        });
+        continue;
+      }
+
+      if (product.status !== "ACTIVE" || !product.isAvailableForCustomers) {
+        issues.push({
+          productId: product.id,
+          variantId: item.variantId,
+          productName: product.name,
+          requestedQuantity,
+          availableQuantity: 0,
+          isOutOfStock: true,
+          isInsufficient: false,
+          reason: "INACTIVE",
+          message: `"${product.name}" is currently unavailable for purchase.`,
+        });
+        continue;
+      }
+
+      // Resolve variant
+      const variant = item.variantId
+        ? product.variants.find((v) => v.id === item.variantId)
+        : product.variants[0];
+
+      if (item.variantId && !variant) {
+        issues.push({
+          productId: product.id,
+          variantId: item.variantId,
+          productName: product.name,
+          requestedQuantity,
+          availableQuantity: 0,
+          isOutOfStock: true,
+          isInsufficient: false,
+          reason: "VARIANT_NOT_FOUND",
+          message: `The selected option for "${product.name}" is no longer available.`,
+        });
+        continue;
+      }
+
+      // Calculate available quantity
+      const inv = variant?.inventory;
+      const availableQuantity = inv ? Math.max(0, (inv.quantity || 0) - (inv.reserved || 0)) : 0;
+
+      if (availableQuantity === 0) {
+        issues.push({
+          productId: product.id,
+          variantId: variant?.id ?? null,
+          productName: product.name,
+          requestedQuantity,
+          availableQuantity: 0,
+          isOutOfStock: true,
+          isInsufficient: false,
+          reason: "OUT_OF_STOCK",
+          message: `"${product.name}" is currently out of stock.`,
+        });
+      } else if (requestedQuantity > availableQuantity) {
+        issues.push({
+          productId: product.id,
+          variantId: variant?.id ?? null,
+          productName: product.name,
+          requestedQuantity,
+          availableQuantity,
+          isOutOfStock: false,
+          isInsufficient: true,
+          reason: "INSUFFICIENT_STOCK",
+          message: `Only ${availableQuantity} ${availableQuantity === 1 ? "unit" : "units"} available for "${product.name}" (Requested: ${requestedQuantity}).`,
+        });
+      }
+    }
+
+    return {
+      success: true,
+      valid: issues.length === 0,
+      issues,
+    };
+  } catch (err) {
+    console.error("[validateCartInventoryAction] Error:", err);
+    return {
+      success: false,
+      valid: false,
+      issues: [
+        {
+          productId: "",
+          productName: "Cart Items",
+          requestedQuantity: 0,
+          availableQuantity: 0,
+          isOutOfStock: false,
+          isInsufficient: false,
+          reason: "NOT_FOUND",
+          message: "Failed to validate inventory. Please try again.",
+        },
+      ],
+    };
+  }
+}
+
