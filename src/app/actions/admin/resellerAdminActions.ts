@@ -7,6 +7,7 @@ import { Prisma, type ResellerStatus } from "@prisma/client";
 import { randomBytes } from "crypto";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { getDefaultResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
+import { normalizePhone } from "@/lib/auth/validation";
 
 /**
  * Creates a Wallet for a reseller inside an existing transaction, unless one
@@ -257,7 +258,10 @@ export async function createAdminResellerAction(
     }
 
     const emailLower = input.email.trim().toLowerCase();
-    const phoneTrimmed = input.phone.trim();
+    // Normalized to the same canonical local form every other write path
+    // uses, so the `phone` unique constraint catches the same real-world
+    // number regardless of +880/880/0 prefix (see checkoutActions.ts).
+    const phoneTrimmed = normalizePhone(input.phone.trim());
 
     const resellerId = await prisma.$transaction(async (tx) => {
       // 1. Check for existing User account
@@ -410,7 +414,7 @@ export async function updateAdminResellerAction(
           where: { id: reseller.userId },
           data: {
             name: input.fullName ? input.fullName.trim() : reseller.user.name,
-            phone: input.phone ? input.phone.trim() : reseller.user.phone,
+            phone: input.phone ? normalizePhone(input.phone.trim()) : reseller.user.phone,
           },
         });
       }

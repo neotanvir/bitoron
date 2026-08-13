@@ -6,7 +6,7 @@ import { canManageUser } from "@/lib/admin/rbac";
 import { AuthService } from "@/lib/auth/AuthService";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import { auth } from "@/lib/auth/betterAuth";
-import { isPhoneEmail } from "@/lib/auth/validation";
+import { isPhoneEmail, normalizePhone } from "@/lib/auth/validation";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "crypto";
@@ -150,7 +150,7 @@ export async function updateAdminUserAction(
       data: {
         name: input.name !== undefined ? input.name.trim() : existing.name,
         email: input.email !== undefined ? input.email?.trim() || null : existing.email,
-        phone: input.phone !== undefined ? input.phone.trim() : existing.phone,
+        phone: input.phone !== undefined ? normalizePhone(input.phone) : existing.phone,
       },
     });
 
@@ -335,7 +335,12 @@ export async function createAdminUserAction(
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
     const name = input.name.trim();
-    const phone = input.phone.trim();
+    // Normalized to the same canonical local form (`01XXXXXXXXX`) that every
+    // other write path (self-registration, checkout) uses, so the `phone`
+    // unique constraint actually catches the same real-world number entered
+    // as +8801…/8801…/01… — otherwise this admin-only path could create a
+    // second account for a phone that already exists under a different role.
+    const phone = normalizePhone(input.phone.trim());
     const email = input.email?.trim() || null;
     const role = input.role;
 

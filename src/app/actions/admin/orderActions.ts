@@ -15,7 +15,7 @@ import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 import { sendEmail } from "@/lib/email/service";
 import { depositApprovedTemplate } from "@/lib/email/templates/depositApproved";
 import { depositRejectedTemplate } from "@/lib/email/templates/depositRejected";
-import { isPhoneEmail, emailError } from "@/lib/auth/validation";
+import { isPhoneEmail, emailError, normalizePhone } from "@/lib/auth/validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">): AdminOrder {
@@ -246,7 +246,10 @@ export async function createAdminOrderAction(
       if (!existing) return { success: false, error: "Selected customer not found." };
       resolvedUserId = existing.id;
     } else {
-      const normalizedPhone = input.phone.trim();
+      // Normalized to the same canonical local form every other write path
+      // uses (checkout, self-registration), so this lookup/create catches
+      // the same real-world number regardless of +880/880/0 prefix.
+      const normalizedPhone = normalizePhone(input.phone.trim());
       const existingByPhone = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
       resolvedUserId = existingByPhone
         ? existingByPhone.id

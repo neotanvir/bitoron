@@ -83,6 +83,12 @@ export interface PlacedOrder {
   accountCreated?: boolean;
   /** Set when checkout phone/email matched an existing user account. */
   isExistingUser?: boolean;
+  /**
+   * Set when the customer checked "Create a Bitoron account for me" but the
+   * phone/email already belongs to an existing account (any role) — no new
+   * account was created; the customer should be told to log in instead.
+   */
+  accountExists?: boolean;
   /** Single-use token for setting password on newly created accounts. */
   setupToken?: string;
 }

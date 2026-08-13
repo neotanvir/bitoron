@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, ShieldAlert, UserRound } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Skeleton from "@/components/ui/Skeleton";
 import OrderSummary from "@/components/checkout/OrderSummary";
@@ -133,6 +133,24 @@ function AccountCreatedBanner({ orderNumber, phone, setupToken }: { orderNumber:
   );
 }
 
+function AccountExistsBanner() {
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
+      <div className="flex items-center gap-2 text-amber-900">
+        <UserRound className="size-5 shrink-0 text-amber-600" aria-hidden="true" />
+        <h2 className="text-base font-bold">Account Already Exists</h2>
+      </div>
+      <p className="text-sm leading-relaxed text-amber-900">
+        An account already exists with this phone number. Please log in to continue — we&apos;ve
+        placed this order on that existing account without creating a new one.
+      </p>
+      <div>
+        <Button href="/login">Log In</Button>
+      </div>
+    </div>
+  );
+}
+
 export default function OrderSuccess() {
   const [order, setOrder] = useState<PlacedOrder | null>(null);
   const [checked, setChecked] = useState(false);
@@ -215,6 +233,8 @@ export default function OrderSuccess() {
       {order.accountCreated && (
         <AccountCreatedBanner orderNumber={order.orderNumber} phone={order.contact.phone} setupToken={order.setupToken} />
       )}
+
+      {order.accountExists && <AccountExistsBanner />}
 
       {resellerStatus?.isReseller && (
         <div className="flex flex-col gap-2 rounded-2xl border border-primary-100 bg-primary-50/50 p-5">

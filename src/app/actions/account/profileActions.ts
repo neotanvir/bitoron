@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth/serverAuth";
-import { isPhoneEmail } from "@/lib/auth/validation";
+import { isPhoneEmail, normalizePhone, phoneError } from "@/lib/auth/validation";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 
@@ -76,9 +76,17 @@ export async function updateOwnProfileAction(input: {
     const identity = await requireAuth();
 
     const name = input.name.trim();
-    const phone = input.phone.trim();
     if (!name) return { success: false, error: "Name is required." };
-    if (!phone) return { success: false, error: "Phone number is required." };
+
+    // Same validation the registration/checkout forms already use — rejects
+    // empty/malformed input before it ever reaches the unique `phone`
+    // column, and normalizes to the canonical local form (`01XXXXXXXXX`) so
+    // this write path can't reintroduce a format mismatch against the
+    // account's canonical phone (see checkoutActions.ts's existing-user
+    // lookup, which depends on every write path agreeing on one format).
+    const phoneValidationError = phoneError(input.phone);
+    if (phoneValidationError) return { success: false, error: phoneValidationError };
+    const phone = normalizePhone(input.phone);
 
     const updated = await prisma.user.update({
       where: { id: identity.id },

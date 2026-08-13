@@ -116,6 +116,11 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     let accountCreated = false;
     let isExistingUser = false;
+    // True only when the customer explicitly asked to create an account
+    // *and* that phone/email already belongs to someone (any role) — the
+    // signal the client uses to show "an account already exists, please log
+    // in" instead of silently doing nothing.
+    let accountExists = false;
 
     let selfResellerId: string | null = null;
 
@@ -144,9 +149,15 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         : null;
 
       if (existingUser) {
-        // Link order to existing user without modifying their account/role
+        // Link order to existing user without modifying their account/role.
+        // Never create a second account for a phone/email that already
+        // exists under ANY role — CUSTOMER, RESELLER, ADMIN, MANAGER, or
+        // SUPER_ADMIN all share the same User table.
         resolvedUserId = existingUser.id;
         isExistingUser = true;
+        if (input.createAccount) {
+          accountExists = true;
+        }
       } else if (input.createAccount) {
         // Create new customer account safely
         const customerRole = await prisma.role.findUnique({ where: { name: "CUSTOMER" } });
@@ -423,6 +434,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       orderNumber: result.order.orderNumber,
       accountCreated,
       isExistingUser,
+      accountExists,
       userPhone: normalizedPhone,
       setupToken: rawSetupToken,
     };
@@ -451,6 +463,22 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       const existing = await findOrderByIdempotencyKey(input.idempotencyKey);
       if (existing) {
         return { success: true as const, order: existing, orderNumber: existing.orderNumber };
+      }
+    }
+
+    // A raw Prisma unique-constraint error (e.g. two near-simultaneous
+    // checkouts entering the same phone) would otherwise surface a technical
+    // message like "Unique constraint failed on the fields: (`phone`)"
+    // straight to the customer.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const target = (error.meta as { target?: unknown })?.target;
+      const targetStr = Array.isArray(target) ? target.join(",") : String(target || "");
+      if (targetStr.includes("phone") || targetStr.includes("email")) {
+        console.error("[submitStorefrontOrderAction] Error:", error.message);
+        return {
+          success: false as const,
+          error: "An account already exists with this phone number. Please log in to continue.",
+        };
       }
     }
 

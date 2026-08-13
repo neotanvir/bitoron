@@ -211,6 +211,9 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
       if (serverResult.isExistingUser) {
         order.isExistingUser = true;
       }
+      if (serverResult.accountExists) {
+        order.accountExists = true;
+      }
 
       success("Order placed successfully!");
       orderStorageRef.current.saveLast(order);
