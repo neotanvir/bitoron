@@ -123,7 +123,9 @@ export default function OrdersManager({
           >
             {order.orderNumber}
           </button>
-          <p className="text-xs text-ink-400">{humanizeStatus(order.source)}</p>
+          <p className="text-xs text-ink-400">
+            {order.source === "RESELLER" ? "Reseller Order" : "Website Order"}
+          </p>
         </div>
       ),
     },
@@ -139,12 +141,11 @@ export default function OrdersManager({
     },
     {
       header: "Reseller",
-      hideOnMobile: true,
       cell: (order) =>
-        order.resellerName ? (
+        order.source === "RESELLER" ? (
           <div>
-            <p className="text-ink-800">{order.resellerName}</p>
-            <p className="text-xs text-ink-400">{order.resellerCode ?? "—"}</p>
+            <p className="text-ink-800">{order.resellerName ?? "—"}</p>
+            <p className="text-xs text-ink-400">Code: {order.resellerCode ?? "—"}</p>
           </div>
         ) : (
           <span className="text-ink-400">—</span>

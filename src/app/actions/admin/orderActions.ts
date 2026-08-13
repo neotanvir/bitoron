@@ -47,7 +47,9 @@ function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<stri
     customerId: o.userId || null,
     customerName: o.shippingAddress?.fullName || o.user?.name || "Guest",
     phone: o.shippingAddress?.phone || o.user?.phone || "—",
-    email: o.user?.email || undefined,
+    email:
+      o.contactEmail ||
+      (o.user?.email && o.user.email !== "guest@bitoron.bd" ? o.user.email : undefined),
     address: addressStr,
     billingAddress: addressStr,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,7 +70,10 @@ function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<stri
     status: (o.status as AdminOrderStatus) || "PENDING",
     notes: noteLines.join("\n"),
     resellerId: o.resellerId || null,
-    resellerName: o.reseller?.user?.name || o.reseller?.storeName || null,
+    resellerName:
+      o.reseller?.user?.name ||
+      o.reseller?.storeName ||
+      (o.resellerId ? (o.reseller?.referralNumber || o.reseller?.referralCode || "Reseller") : null),
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
     depositStatus: o.resellerId ? (depositStatusByResellerId?.get(o.resellerId) ?? "PENDING") : null,
     depositProofStatus: o.depositProofStatus ?? null,

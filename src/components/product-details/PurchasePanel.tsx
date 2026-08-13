@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Check } from "lucide-react";
 import ProductPricing from "@/components/product-details/ProductPricing";
 import DeliveryInfo from "@/components/product-details/DeliveryInfo";
 import VariantSelector from "@/components/product-details/VariantSelector";
-import CouponPromo from "@/components/product-details/CouponPromo";
 import ResellerKitPanel from "@/components/product-details/ResellerKitPanel";
 import QuantitySelector from "@/components/ui/QuantitySelector";
 import ProductActions from "@/components/product-details/ProductActions";
@@ -44,12 +43,6 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const [caption, setCaption] = useState(product.content.reseller.facebookCaption);
   const [captionCopied, setCaptionCopied] = useState(false);
   const { success: toastSuccess, error: toastError } = useToast();
-
-  // Derive a deterministic coupon code per product (presentational only).
-  const couponCode = useMemo(
-    () => `BITORON${product.id.slice(0, 4).toUpperCase().replace(/-/g, "")}`,
-    [product.id],
-  );
 
   function handleAddToCart() {
     addItem(product, quantity);
@@ -105,11 +98,6 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         quantity={quantity}
         onChange={setQuantity}
         disabled={!product.inStock}
-      />
-
-      <CouponPromo
-        code={couponCode}
-        description="Use this code at checkout for a special discount"
       />
 
       {canSeeResellerInfo && (

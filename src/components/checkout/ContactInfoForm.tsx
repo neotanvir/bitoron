@@ -27,16 +27,6 @@ export default function ContactInfoForm({ value, errors, onChange }: ContactInfo
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
-          label="Email (optional)"
-          type="email"
-          inputMode="email"
-          value={value.email}
-          onChange={(email) => onChange({ email })}
-          error={errors.email}
-          autoComplete="email"
-          placeholder="you@example.com"
-        />
-        <TextField
           label="Phone"
           type="tel"
           inputMode="tel"
@@ -46,6 +36,16 @@ export default function ContactInfoForm({ value, errors, onChange }: ContactInfo
           autoComplete="tel"
           placeholder="01XXXXXXXXX"
           required
+        />
+        <TextField
+          label="Email (optional)"
+          type="email"
+          inputMode="email"
+          value={value.email}
+          onChange={(email) => onChange({ email })}
+          error={errors.email}
+          autoComplete="email"
+          placeholder="you@example.com"
         />
       </div>
     </section>

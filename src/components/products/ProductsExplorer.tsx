@@ -116,6 +116,7 @@ export default function ProductsExplorer({ products }: ProductsExplorerProps) {
       const queryString = params.toString();
       const url = queryString ? `${pathname}?${queryString}` : pathname;
       window.history.replaceState(null, "", url);
+      window.scrollTo(0, 0);
     },
     [filters, pathname],
   );

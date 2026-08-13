@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 
@@ -17,24 +18,67 @@ interface ActionMenuProps {
   label?: string;
 }
 
-/** Row-level "⋯" dropdown. Items may link or invoke a callback. */
+const MENU_WIDTH = 160;
+const MENU_MARGIN = 4;
+
+/**
+ * Row-level "⋯" dropdown. Items may link or invoke a callback.
+ *
+ * The panel is rendered into a portal and positioned with `fixed` coordinates
+ * derived from the trigger button, instead of being an absolutely-positioned
+ * descendant of it. Table rows live inside `DataTable`'s `overflow-x-auto`
+ * wrapper — per the CSS overflow spec, setting `overflow-x` to a non-visible
+ * value forces the paired `overflow-y` to compute to `auto` as well, so an
+ * in-flow absolute dropdown gets clipped/scrolled by that wrapper. Portaling
+ * out to `document.body` sidesteps that container entirely.
+ */
 export default function ActionMenu({ items, label = "Row actions" }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  function toggleOpen() {
+    if (!open && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      setCoords({
+        top: rect.bottom + MENU_MARGIN,
+        left: Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - MENU_MARGIN),
+      });
+    }
+    setOpen((value) => !value);
+  }
 
   useEffect(() => {
     if (!open) return;
     function handlePointer(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (
+        buttonRef.current &&
+        !buttonRef.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
     }
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape") setOpen(false);
     }
+    function handleReposition() {
+      setOpen(false);
+    }
     document.addEventListener("mousedown", handlePointer);
     document.addEventListener("keydown", handleKey);
+    // Any scroll or resize invalidates the captured coordinates — closing is
+    // simpler and safer than tracking every scrollable ancestor.
+    window.addEventListener("scroll", handleReposition, true);
+    window.addEventListener("resize", handleReposition);
     return () => {
       document.removeEventListener("mousedown", handlePointer);
       document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("scroll", handleReposition, true);
+      window.removeEventListener("resize", handleReposition);
     };
   }, [open]);
 
@@ -48,10 +92,11 @@ export default function ActionMenu({ items, label = "Row actions" }: ActionMenuP
     }`;
 
   return (
-    <div ref={ref} className="relative inline-block text-left">
+    <div className="relative inline-block text-left">
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggleOpen}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={label}
@@ -60,40 +105,45 @@ export default function ActionMenu({ items, label = "Row actions" }: ActionMenuP
         <MoreHorizontal className="size-4" aria-hidden="true" />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg"
-        >
-          {items.map((item) =>
-            item.href && !item.disabled ? (
-              <Link
-                key={item.label}
-                href={item.href}
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className={itemClass(item.danger, item.disabled)}
-              >
-                {item.label}
-              </Link>
-            ) : (
-              <button
-                key={item.label}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  item.onSelect?.();
-                  setOpen(false);
-                }}
-                className={itemClass(item.danger, item.disabled)}
-              >
-                {item.label}
-              </button>
-            ),
-          )}
-        </div>
-      )}
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: "fixed", top: coords.top, left: coords.left, width: MENU_WIDTH }}
+            className="z-50 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg"
+          >
+            {items.map((item) =>
+              item.href && !item.disabled ? (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className={itemClass(item.danger, item.disabled)}
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    item.onSelect?.();
+                    setOpen(false);
+                  }}
+                  className={itemClass(item.danger, item.disabled)}
+                >
+                  {item.label}
+                </button>
+              ),
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
