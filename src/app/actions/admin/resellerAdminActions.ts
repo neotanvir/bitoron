@@ -4,10 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ResellerStatus } from "@prisma/client";
-import { randomBytes } from "crypto";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { getDefaultResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 import { normalizePhone } from "@/lib/auth/validation";
+import { generateDeterministicResellerCode } from "@/lib/auth/AuthService";
 
 /**
  * Creates a Wallet for a reseller inside an existing transaction, unless one
@@ -102,14 +102,6 @@ export interface UpdateAdminResellerInput {
 
   /** Null = "Use Default"; a number sets a custom required deposit for this reseller. */
   securityDepositOverride?: number | null;
-}
-
-/**
- * Generate collision-resistant reseller referral code (e.g. BTR-A1B2C3).
- */
-function generateResellerCode(): string {
-  const suffix = randomBytes(3).toString("hex").toUpperCase();
-  return `BTR-${suffix}`;
 }
 
 /**
@@ -263,6 +255,15 @@ export async function createAdminResellerAction(
     // number regardless of +880/880/0 prefix (see checkoutActions.ts).
     const phoneTrimmed = normalizePhone(input.phone.trim());
 
+    // Resolved before the transaction starts, not inside it: this involves
+    // its own (potentially multi-attempt) round-trips against `Reseller`,
+    // and running it on `tx`'s connection was previously blowing past
+    // Prisma's 5s interactive-transaction timeout on top of the
+    // transaction's own work.
+    const referralCode = input.resellerCode?.trim()
+      ? input.resellerCode.trim().toUpperCase()
+      : await generateDeterministicResellerCode({ fullName: input.fullName, email: input.email });
+
     const resellerId = await prisma.$transaction(async (tx) => {
       // 1. Check for existing User account
       const existingUser = await tx.user.findFirst({
@@ -336,10 +337,7 @@ export async function createAdminResellerAction(
         }
       }
 
-      // 2. Generate collision-resistant code
-      const referralCode = input.resellerCode?.trim().toUpperCase() || generateResellerCode();
-
-      // 3. Create Reseller Profile
+      // 2. Create Reseller Profile (referralCode already resolved above)
       const reseller = await tx.reseller.create({
         data: {
           userId,
@@ -353,7 +351,7 @@ export async function createAdminResellerAction(
         },
       });
 
-      // 4. Create Wallet
+      // 3. Create Wallet
       await tx.wallet.create({
         data: {
           userId,
@@ -366,7 +364,7 @@ export async function createAdminResellerAction(
         },
       });
 
-      // 5. Write Audit Log entry
+      // 4. Write Audit Log entry
       await tx.auditLog.create({
         data: {
           userId: admin.id,
@@ -407,6 +405,27 @@ export async function updateAdminResellerAction(
       return { success: false, error: "Reseller not found." };
     }
 
+    // Normalized the same way an auto-generated code would be, so an
+    // admin-typed code can't create a case-only duplicate of an existing
+    // one (the DB's unique constraint on `referralCode` is case-sensitive).
+    // `null` explicitly clears the code; `undefined` leaves it unchanged.
+    const normalizedResellerCode =
+      input.resellerCode === undefined
+        ? undefined
+        : input.resellerCode === null
+          ? null
+          : input.resellerCode.trim().toUpperCase() || null;
+
+    if (normalizedResellerCode && normalizedResellerCode !== reseller.referralCode) {
+      const duplicate = await prisma.reseller.findFirst({
+        where: { referralCode: normalizedResellerCode, id: { not: input.resellerId } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return { success: false, error: "Referral code already in use." };
+      }
+    }
+
     await prisma.$transaction(async (tx) => {
       // Update linked user details if name/phone changed
       if (input.fullName || input.phone) {
@@ -423,7 +442,7 @@ export async function updateAdminResellerAction(
         where: { id: input.resellerId },
         data: {
           storeName: input.storeName !== undefined ? input.storeName : reseller.storeName,
-          referralCode: input.resellerCode !== undefined ? input.resellerCode : reseller.referralCode,
+          referralCode: normalizedResellerCode !== undefined ? normalizedResellerCode : reseller.referralCode,
           status: input.status !== undefined ? input.status : reseller.status,
           verificationStatus: input.verificationStatus !== undefined ? input.verificationStatus : reseller.verificationStatus,
           bkashNumber: input.bkashNumber !== undefined ? input.bkashNumber : reseller.bkashNumber,

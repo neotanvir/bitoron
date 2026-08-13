@@ -6,6 +6,51 @@ import { hashPassword } from "./passwords";
 import { WalletService } from "@/lib/finance/WalletService";
 import { prisma } from "@/lib/prisma";
 import { AuditLogService } from "@/lib/services/AuditLogService";
+import { randomBytes } from "crypto";
+
+/**
+ * Derives the human-readable base of a reseller code from a name or email —
+ * the first name token if a real name is available, otherwise the email's
+ * local-part. Alphabetic characters only, uppercased, capped at 6 so codes
+ * stay short and "professional" (e.g. "Conrad M. Barfield" -> "CONRAD",
+ * "qivoxo@mailinator.com" -> "QIVOXO"). Falls back to "RESELLER" when
+ * neither input yields any letters at all.
+ */
+function deriveResellerCodeBase(input: { fullName?: string | null; email?: string | null }): string {
+  const namePart = input.fullName?.trim().split(/\s+/)[0] ?? "";
+  const emailLocalPart = input.email?.split("@")[0] ?? "";
+  const seed = namePart || emailLocalPart;
+  const alphaOnly = seed.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6);
+  return alphaOnly.length >= 2 ? alphaOnly : "RESELLER";
+}
+
+/**
+ * Generates a deterministic, unique, database-safe reseller referral code —
+ * e.g. "CONRAD01" — with no manual admin step required. Deterministic: the
+ * same name/email always derives the same base (`deriveResellerCodeBase`);
+ * unique: the lowest unused two-digit suffix (01-99) is found by checking
+ * `Reseller.referralCode` directly, so two resellers with the same base
+ * name never collide. The 99-suffix space is only ever exhausted by an
+ * implausible pile-up of same-named resellers, but the random fallback
+ * below means this can still never throw or loop forever if it happens.
+ */
+export async function generateDeterministicResellerCode(input: {
+  fullName?: string | null;
+  email?: string | null;
+}): Promise<string> {
+  const base = deriveResellerCodeBase(input);
+
+  for (let suffix = 1; suffix <= 99; suffix++) {
+    const candidate = `${base}${String(suffix).padStart(2, "0")}`;
+    const existing = await prisma.reseller.findUnique({
+      where: { referralCode: candidate },
+      select: { id: true },
+    });
+    if (!existing) return candidate;
+  }
+
+  return `${base}${randomBytes(2).toString("hex").toUpperCase()}`;
+}
 
 export interface RegisterUserInput {
   name: string;

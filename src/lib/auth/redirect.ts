@@ -31,5 +31,5 @@ export function getRoleDashboard(roles?: string[] | string | null): string {
   const roleList = Array.isArray(roles) ? roles : roles ? [roles] : [];
   if (roleList.includes("ADMIN") || roleList.includes("SUPER_ADMIN")) return "/admin";
   if (roleList.includes("RESELLER")) return "/reseller";
-  return "/";
+  return "/profile";
 }

@@ -30,9 +30,11 @@ export default function PaymentMethodSelector({
         {methods.map((method) => {
           const isSelected = method.id === selectedId;
           const disabled = !method.enabled;
+          const inputId = `payment-method-${method.id}`;
           return (
             <label
               key={method.id}
+              htmlFor={inputId}
               className={`flex items-center gap-3 rounded-2xl border p-4 transition-all duration-150 ease-out ${
                 disabled
                   ? "cursor-not-allowed border-gray-100 bg-gray-50 opacity-70"
@@ -42,6 +44,7 @@ export default function PaymentMethodSelector({
               }`}
             >
               <input
+                id={inputId}
                 type="radio"
                 name="payment-method"
                 checked={isSelected}
