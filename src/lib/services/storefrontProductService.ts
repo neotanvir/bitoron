@@ -112,12 +112,8 @@ export class StorefrontProductService {
       for (const v of p.variants) {
         if (v.inventory) {
           stock += Math.max(0, (v.inventory.quantity || 0) - (v.inventory.reserved || 0));
-        } else {
-          stock += 50;
         }
       }
-    } else {
-      stock = 50;
     }
 
     const inStock = p.status === "ACTIVE" && stock > 0;
@@ -287,7 +283,7 @@ export class StorefrontProductService {
     const options = variants.map((v) => ({
       id: v.id,
       label: v.name,
-      stock: v.inventory ? Math.max(0, v.inventory.quantity - v.inventory.reserved) : 50,
+      stock: v.inventory ? Math.max(0, v.inventory.quantity - v.inventory.reserved) : 0,
     }));
 
     return [
