@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth/serverAuth";
 import { isPhoneEmail, normalizePhone, phoneError } from "@/lib/auth/validation";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { Prisma } from "@prisma/client";
 
 export interface OwnProfileData {
@@ -93,6 +94,16 @@ export async function updateOwnProfileAction(input: {
       data: { name, phone },
       select: { id: true, name: true, phone: true, email: true, emailVerified: true },
     });
+
+    // A raw Prisma write bypasses Better Auth, so its 5-minute session
+    // cookie cache (`better-auth.session_data`, see betterAuth.ts) would
+    // keep serving the OLD name from `auth.api.getSession()` — the header
+    // account dropdown would stay stale after saving. Deleting the cookie
+    // makes getSession fall back to the DB, so the client-side
+    // `refreshSession()` PersonalInfoForm already calls picks up the new
+    // name immediately (same pattern as clearSessionCookieAction).
+    const cookieStore = await cookies();
+    cookieStore.delete("better-auth.session_data");
 
     revalidatePath("/profile");
     revalidatePath("/admin/settings/profile");

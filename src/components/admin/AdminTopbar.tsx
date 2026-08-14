@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ExternalLink, Menu, Settings, User } from "lucide-react";
+import { Bell, ExternalLink, Menu } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { AccountMenuDropdown, type AccountMenuLink } from "@/components/auth/AccountMenu";
+import { AccountMenuDropdown, ADMIN_ACCOUNT_LINKS } from "@/components/auth/AccountMenu";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { ROLE_LABELS } from "@/lib/admin";
 
@@ -11,11 +11,6 @@ interface AdminTopbarProps {
   onMenuClick: () => void;
   unreadCount?: number;
 }
-
-const ADMIN_ACCOUNT_LINKS: AccountMenuLink[] = [
-  { label: "Profile", href: "/admin/settings/profile", icon: User },
-  { label: "Settings", href: "/admin/settings", icon: Settings },
-];
 
 export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopbarProps) {
   const { user, logout } = useAuth();

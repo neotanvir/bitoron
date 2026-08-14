@@ -6,11 +6,11 @@ import Link from "next/link";
 import {
   ArrowUpFromLine,
   ChevronDown,
+  Heart,
   LayoutDashboard,
   LogOut,
   Package,
   Settings,
-  ShieldCheck,
   User,
   Wallet,
 } from "lucide-react";
@@ -50,10 +50,10 @@ export interface AccountMenuLink {
 }
 
 const CUSTOMER_LINKS: AccountMenuLink[] = [
-  { label: "My Dashboard", href: "/profile", icon: LayoutDashboard },
+  { label: "Dashboard", href: "/profile", icon: LayoutDashboard },
   { label: "My Orders", href: "/profile?tab=orders", icon: Package },
-  { label: "My Profile", href: "/profile?tab=profile", icon: User },
-  { label: "Security", href: "/profile?tab=security", icon: ShieldCheck },
+  { label: "Wishlist", href: "/wishlist", icon: Heart },
+  { label: "Profile & Settings", href: "/profile?tab=profile", icon: Settings },
 ];
 
 const RESELLER_LINKS: AccountMenuLink[] = [
@@ -62,6 +62,17 @@ const RESELLER_LINKS: AccountMenuLink[] = [
   { label: "Wallet / Balance", href: "/reseller#wallet", icon: Wallet },
   { label: "Withdrawals", href: "/reseller#withdrawals", icon: ArrowUpFromLine },
   { label: "Profile & Settings", href: "/reseller/settings", icon: Settings },
+];
+
+/**
+ * Admin-tier account links — shared by the storefront `AccountMenu` branch
+ * below and the admin dashboard's `AdminTopbar` so the two menus can never
+ * drift apart.
+ */
+export const ADMIN_ACCOUNT_LINKS: AccountMenuLink[] = [
+  { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { label: "Profile", href: "/admin/settings/profile", icon: User },
+  { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
 interface AccountMenuDropdownProps {
@@ -272,36 +283,17 @@ export default function AccountMenu() {
       );
     }
 
-    // Admin-tier accounts spend their time in /admin (own topbar with its
-    // own AccountMenuDropdown); on the storefront they keep the flat row.
+    // Admin-tier accounts get the same consolidated dropdown on the
+    // storefront as in their dashboard (Profile / Settings / Logout) — the
+    // dashboard's own topbar renders its instance via AdminTopbar.
     return (
-      <div className="flex items-center justify-end gap-2">
-        <Link
-          href={dashboardHref}
-          className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 transition-colors hover:bg-primary-100"
-        >
-          <LayoutDashboard className="size-3.5" aria-hidden="true" />
-          <span className="hidden lg:inline">Dashboard</span>
-        </Link>
-        <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 text-left">
-          <span className="flex size-8 items-center justify-center rounded-full bg-gray-100 text-ink-600">
-            <User className="size-4" aria-hidden="true" />
-          </span>
-          <span className="hidden leading-tight lg:block">
-            <span className="block text-[11px] text-ink-400">Signed in</span>
-            <span className="block text-xs font-semibold text-ink-800">Hi, {firstName}</span>
-          </span>
-        </span>
-        <button
-          type="button"
-          onClick={() => logout()}
-          aria-label="Log out"
-          className="flex items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-accent-300 hover:bg-accent-50 hover:text-accent-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-        >
-          <LogOut className="size-3.5" aria-hidden="true" />
-          <span>Logout</span>
-        </button>
-      </div>
+      <AccountMenuDropdown
+        topText="Account"
+        nameLine={`Hi, ${firstName}`}
+        links={ADMIN_ACCOUNT_LINKS}
+        logout={logout}
+        menuAriaLabel="Admin account menu"
+      />
     );
   }
 
