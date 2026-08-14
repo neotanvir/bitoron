@@ -9,6 +9,7 @@ import {
   normalizePhone,
 } from "./validation";
 import {
+  checkRegistrationConflictsAction,
   completeResellerRegistrationAction,
   resolveLoginIdentifierAction,
 } from "@/lib/actions/sessionActions";
@@ -107,6 +108,35 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         const identifier = trimmedEmail
           ? trimmedEmail
           : createPhoneEmail(normalizedPhone);
+
+        // Pre-check duplicates: Better Auth collapses Prisma unique-constraint
+        // errors into a generic "Failed to create user", so check the unique
+        // columns ourselves for an actionable message. Fails open if the
+        // check itself cannot run.
+        let conflicts: { phoneExists: boolean; emailExists: boolean } = {
+          phoneExists: false,
+          emailExists: false,
+        };
+        try {
+          conflicts = await checkRegistrationConflictsAction(
+            normalizedPhone,
+            trimmedEmail || null,
+          );
+        } catch {
+          // Network hiccup — proceed; signUp below surfaces its own error.
+        }
+        if (conflicts.phoneExists) {
+          return {
+            ok: false,
+            error: "This phone number is already registered. Please login or use another number.",
+          };
+        }
+        if (conflicts.emailExists) {
+          return {
+            ok: false,
+            error: "This email is already registered. Please login or use another email.",
+          };
+        }
 
         const res = await betterAuthReactClient.signUp.email({
           email: identifier,

@@ -64,6 +64,42 @@ export async function resolveLoginIdentifierAction(
 }
 
 /**
+ * Pre-registration duplicate check. Better Auth swallows Prisma P2002
+ * unique-constraint errors from createUser behind a generic
+ * "Failed to create user" message, so the client cannot distinguish a
+ * duplicate phone from a real failure. This action checks the unique
+ * identity columns directly before signUp is attempted.
+ *
+ * `email` is only checked when explicitly provided (phone-only signups use
+ * a derived sentinel that is a pure function of the already-checked phone).
+ *
+ * Fails open: on error both flags are false so registration proceeds and
+ * Better Auth's own flow reports any remaining problem.
+ */
+export async function checkRegistrationConflictsAction(
+  phone: string,
+  email?: string | null,
+): Promise<{ phoneExists: boolean; emailExists: boolean }> {
+  const normalizedPhone = normalizePhone(phone ?? "");
+  const normalizedEmail = email?.trim().toLowerCase() || null;
+
+  try {
+    const phoneExists = normalizedPhone
+      ? !!(await prisma.user.findUnique({ where: { phone: normalizedPhone }, select: { id: true } }))
+      : false;
+
+    const emailExists = normalizedEmail
+      ? !!(await prisma.user.findUnique({ where: { email: normalizedEmail }, select: { id: true } }))
+      : false;
+
+    return { phoneExists, emailExists };
+  } catch (error) {
+    console.error("[checkRegistrationConflictsAction] Conflict check error:", error);
+    return { phoneExists: false, emailExists: false };
+  }
+}
+
+/**
  * Sets the session cookie so Next.js Middleware can verify authentication
  * across requests.
  */
