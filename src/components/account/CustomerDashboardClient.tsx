@@ -17,7 +17,7 @@ import {
 import Button from "@/components/ui/Button";
 import Badge from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
-import { formatDate } from "@/lib/admin";
+import { formatDateTime } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
 import PersonalInfoForm from "@/components/account/PersonalInfoForm";
 import ChangeEmailForm from "@/components/account/ChangeEmailForm";
@@ -27,6 +27,8 @@ import type { OwnProfileData, CustomerOrderData } from "@/app/actions/account/pr
 interface CustomerDashboardClientProps {
   profile: OwnProfileData;
   initialOrders: CustomerOrderData[];
+  /** Tab opened on load — sourced from the `/profile?tab=` search param. */
+  initialTab?: TabKey;
 }
 
 type TabKey = "overview" | "orders" | "profile" | "security";
@@ -34,9 +36,10 @@ type TabKey = "overview" | "orders" | "profile" | "security";
 export default function CustomerDashboardClient({
   profile,
   initialOrders,
+  initialTab = "overview",
 }: CustomerDashboardClientProps) {
   const { logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [selectedOrder, setSelectedOrder] = useState<CustomerOrderData | null>(null);
   const [orderFilter, setOrderFilter] = useState<string>("ALL");
 
@@ -229,7 +232,7 @@ export default function CustomerDashboardClient({
                       #{initialOrders[0].orderNumber}
                     </span>
                     <span className="ml-2 text-xs text-ink-500">
-                      {formatDate(new Date(initialOrders[0].placedAt))}
+                      {formatDateTime(new Date(initialOrders[0].placedAt), true)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -343,7 +346,7 @@ export default function CustomerDashboardClient({
                         #{order.orderNumber}
                       </span>
                       <span className="ml-2 text-xs text-ink-500">
-                        Placed on {formatDate(new Date(order.placedAt))}
+                        Placed on {formatDateTime(new Date(order.placedAt), true)}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -425,7 +428,9 @@ export default function CustomerDashboardClient({
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="text-lg font-bold text-ink-900">Order #{selectedOrder.orderNumber}</h3>
-                <p className="text-xs text-ink-500">{formatDate(new Date(selectedOrder.placedAt))}</p>
+                <p className="text-xs text-ink-500">
+                  {formatDateTime(new Date(selectedOrder.placedAt), true)}
+                </p>
               </div>
               <button
                 type="button"

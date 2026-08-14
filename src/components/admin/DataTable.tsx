@@ -18,6 +18,13 @@ interface DataTableProps<T> {
   emptyTitle?: string;
   emptyDescription?: string;
   onRowClick?: (row: T) => void;
+  /**
+   * Min-width class for the `<table>`. Defaults to the 640px floor that
+   * enables horizontal scrolling on small screens; pass e.g. "min-w-0" to
+   * let the table shrink to the viewport (only sensible when the
+   * non-`hideOnMobile` columns fit narrow screens, e.g. Brands).
+   */
+  tableMinWidthClass?: string;
 }
 
 /**
@@ -32,6 +39,7 @@ export default function DataTable<T>({
   emptyTitle = "Nothing here yet",
   emptyDescription,
   onRowClick,
+  tableMinWidthClass = "min-w-[640px]",
 }: DataTableProps<T>) {
   if (rows.length === 0) {
     return <EmptyState icon={Inbox} title={emptyTitle} description={emptyDescription} />;
@@ -51,7 +59,7 @@ export default function DataTable<T>({
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className={`w-full ${tableMinWidthClass} text-sm`}>
         <thead>
           <tr className="border-b border-gray-100 text-left text-xs font-semibold uppercase tracking-wide text-ink-400">
             {columns.map((column, index) => (

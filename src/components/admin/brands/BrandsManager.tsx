@@ -193,6 +193,9 @@ export default function BrandsManager({ initialBrands = [] }: BrandsManagerProps
         rows={visible}
         getRowId={(brand) => brand.id}
         onRowClick={(brand) => openEdit(brand)}
+        // Mobile: only Name + the ⋯ action column stay visible, so let the
+        // table fit the viewport instead of forcing the default 640px floor.
+        tableMinWidthClass="min-w-0"
         emptyTitle="No brands found"
         emptyDescription="Add the brands you stock to tag products with them."
       />
