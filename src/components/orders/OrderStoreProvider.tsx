@@ -13,7 +13,7 @@ import {
 import {
   createLocalStorageOrderRepository,
   type OrderRepository,
-} from "@/lib/orders/repository";
+} from "../../lib/orders/repository";
 import type { AdminOrder, AdminOrderStatus } from "@/lib/admin/store/types";
 
 interface OrderStoreContextValue {
