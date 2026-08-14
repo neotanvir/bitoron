@@ -6,43 +6,101 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import Button from "@/components/ui/Button";
-import { TextField, ToggleField } from "@/components/admin/form";
+import { SelectField, TextField, ToggleField } from "@/components/admin/form";
 import SectionContentEditor from "@/components/admin/homepage/SectionContentEditor";
 import {
   HOMEPAGE_SECTION_META,
   useAdminHydrated,
   useAdminService,
   useBrands,
-  useCategories,
   useHomepageSection,
   useProducts,
 } from "@/lib/admin/store";
 import type { HomepageSection } from "@/lib/admin/store";
+import { updateFeaturedCategoriesConfigAction } from "@/app/actions/admin/homepageActions";
+import {
+  normalizeCategoryCount,
+  type FeaturedCategoriesConfig,
+} from "@/lib/homepage/featuredCategoriesSettings";
+import { useToast } from "@/components/ui/ToastProvider";
 
-export default function SectionEditorClient({ id }: { id: string }) {
+interface RealCategoryOption {
+  id: string;
+  name: string;
+}
+
+interface SectionEditorClientProps {
+  id: string;
+  realCategories?: RealCategoryOption[];
+  initialFeaturedConfig?: FeaturedCategoriesConfig | null;
+}
+
+const COUNT_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => ({
+  value: String(num),
+  label: `${num} Categories`,
+}));
+
+export default function SectionEditorClient({
+  id,
+  realCategories = [],
+  initialFeaturedConfig,
+}: SectionEditorClientProps) {
   const router = useRouter();
   const section = useHomepageSection(id);
   const hydrated = useAdminHydrated();
   const service = useAdminService();
   const products = useProducts();
-  const categories = useCategories();
   const brands = useBrands();
+  const { success, error: toastError } = useToast();
 
   const [draft, setDraft] = useState<HomepageSection | null>(null);
+  const [itemCount, setItemCount] = useState<number>(
+    initialFeaturedConfig?.itemCount ? normalizeCategoryCount(initialFeaturedConfig.itemCount) : 8,
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Initialize the editable copy from the current (hydrated) section.
   useEffect(() => {
-    if (hydrated && section && !draft) setDraft(section);
-  }, [hydrated, section, draft]);
+    if (hydrated && section && !draft) {
+      let initialSection = section;
+      if (
+        id === "sec_featured_categories" &&
+        initialFeaturedConfig &&
+        section.content.type === "FEATURED_CATEGORIES"
+      ) {
+        const count = normalizeCategoryCount(initialFeaturedConfig.itemCount);
+        setItemCount(count);
+        initialSection = {
+          ...section,
+          title: initialFeaturedConfig.title || section.title,
+          subtitle: initialFeaturedConfig.subtitle || section.subtitle,
+          enabled: initialFeaturedConfig.enabled ?? section.enabled,
+          content: {
+            type: "FEATURED_CATEGORIES",
+            categoryIds:
+              initialFeaturedConfig.categoryIds.length > 0
+                ? initialFeaturedConfig.categoryIds
+                : section.content.categoryIds,
+          },
+        };
+      }
+      setDraft(initialSection);
+    }
+  }, [hydrated, section, draft, id, initialFeaturedConfig]);
 
   const productOptions = useMemo(
     () => products.map((p) => ({ id: p.id, label: p.name, sublabel: p.sku })),
     [products],
   );
-  const categoryOptions = useMemo(
-    () => categories.map((c) => ({ id: c.id, label: c.name })),
-    [categories],
-  );
+
+  const categoryOptions = useMemo(() => {
+    if (realCategories.length > 0) {
+      return realCategories.map((c) => ({ id: c.id, label: c.name }));
+    }
+    return [];
+  }, [realCategories]);
+
   const brandOptions = useMemo(() => brands.map((b) => ({ id: b.id, label: b.name })), [brands]);
 
   if (!hydrated || !draft) {
@@ -67,11 +125,56 @@ export default function SectionEditorClient({ id }: { id: string }) {
   const meta = HOMEPAGE_SECTION_META[draft.content.type];
 
   function patch(update: Partial<HomepageSection>) {
+    setErrorMessage(null);
     setDraft((current) => (current ? { ...current, ...update } : current));
   }
 
-  function save() {
+  async function save() {
     if (!draft) return;
+    setErrorMessage(null);
+
+    if (draft.content.type === "FEATURED_CATEGORIES") {
+      const categoryIds = draft.content.categoryIds;
+      if (!Array.isArray(categoryIds) || categoryIds.length !== itemCount) {
+        const msg = `Please select exactly ${itemCount} categories for the homepage (currently selected: ${categoryIds.length}).`;
+        setErrorMessage(msg);
+        toastError(msg);
+        return;
+      }
+
+      setSaving(true);
+      const res = await updateFeaturedCategoriesConfigAction({
+        title: draft.title,
+        subtitle: draft.subtitle,
+        enabled: draft.enabled,
+        itemCount,
+        categoryIds,
+      });
+      setSaving(false);
+
+      if (!res.success) {
+        setErrorMessage(res.error);
+        toastError(res.error);
+        return;
+      }
+
+      // Sync mock store as well for admin UI consistency
+      service.homepage.save(
+        draft.id,
+        {
+          title: draft.title,
+          subtitle: draft.subtitle,
+          enabled: draft.enabled,
+          schedule: draft.schedule,
+        },
+        draft.content,
+      );
+
+      success("Featured categories updated successfully.");
+      router.push("/admin/homepage");
+      return;
+    }
+
     service.homepage.save(
       draft.id,
       {
@@ -82,6 +185,7 @@ export default function SectionEditorClient({ id }: { id: string }) {
       },
       draft.content,
     );
+    success("Section updated successfully.");
     router.push("/admin/homepage");
   }
 
@@ -96,6 +200,12 @@ export default function SectionEditorClient({ id }: { id: string }) {
       </Link>
 
       <AdminPageHeader title={`Edit: ${meta.label}`} description={meta.description} />
+
+      {errorMessage && (
+        <div role="alert" className="rounded-xl bg-accent-500/10 p-4 text-sm font-medium text-accent-500">
+          {errorMessage}
+        </div>
+      )}
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Section settings</h2>
@@ -112,6 +222,22 @@ export default function SectionEditorClient({ id }: { id: string }) {
             onChange={(subtitle) => patch({ subtitle })}
           />
         </div>
+
+        {draft.content.type === "FEATURED_CATEGORIES" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label="Number of categories to show"
+              value={String(itemCount)}
+              onChange={(val) => {
+                setErrorMessage(null);
+                setItemCount(normalizeCategoryCount(val));
+              }}
+              options={COUNT_OPTIONS}
+              hint="Admin controls quantity (4–12). Default is 8."
+            />
+          </div>
+        )}
+
         <ToggleField
           label="Visible on homepage"
           hint="Hidden sections stay configured but aren't rendered."
@@ -140,6 +266,11 @@ export default function SectionEditorClient({ id }: { id: string }) {
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Content</h2>
+        {draft.content.type === "FEATURED_CATEGORIES" && (
+          <p className="text-xs font-semibold text-primary-600">
+            Note: Exactly {itemCount} categories must be selected for your configured count. (Currently selected: {draft.content.categoryIds.length})
+          </p>
+        )}
         <SectionContentEditor
           content={draft.content}
           onChange={(content) => patch({ content })}
@@ -156,7 +287,9 @@ export default function SectionEditorClient({ id }: { id: string }) {
         >
           Cancel
         </Link>
-        <Button onClick={save}>Save Section</Button>
+        <Button onClick={save} disabled={saving}>
+          {saving ? "Saving…" : "Save Section"}
+        </Button>
       </div>
     </div>
   );

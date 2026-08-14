@@ -13,6 +13,7 @@ import {
 } from "@/data/homeRails";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
+import { getFeaturedCategoriesForHomepage } from "@/lib/homepage/featuredCategoriesSettings";
 
 export const revalidate = 0;
 
@@ -22,11 +23,12 @@ export default async function Home() {
   const identity = await tryGetAuthenticatedUser();
   const viewerIsReseller = isResellerVisibleRole(identity?.roles ?? []);
 
-  const [trending, newArrivals, featured, bestSelling] = await Promise.all([
+  const [trending, newArrivals, featured, bestSelling, featuredCategoriesData] = await Promise.all([
     trendingRailProducts(viewerIsReseller),
     newArrivalRailProducts(viewerIsReseller),
     featuredRailProducts(viewerIsReseller),
     bestSellingRailProducts(viewerIsReseller),
+    getFeaturedCategoriesForHomepage(),
   ]);
 
   return (
@@ -34,7 +36,12 @@ export default async function Home() {
       <Hero />
 
       {/* Top Categories — directly under the hero. */}
-      <TopCategories />
+      {featuredCategoriesData.enabled && (
+        <TopCategories
+          title={featuredCategoriesData.title}
+          categories={featuredCategoriesData.categories}
+        />
+      )}
 
       {/* Product rails + promotional banners. */}
       <Container className="flex flex-col gap-12 py-12">

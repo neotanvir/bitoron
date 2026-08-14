@@ -356,9 +356,9 @@ export default function ResellerDashboardClient({
           <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={() => setOrderModalOpen(true)}
+              variant="dark"
               size="lg"
               disabled={!isActive}
-              className="bg-white text-primary-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus className="size-4" aria-hidden="true" />
               New Customer Order
