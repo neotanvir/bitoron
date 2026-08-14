@@ -1,5 +1,6 @@
 import { PrismaSystemSettingRepository } from "@/lib/repositories/prisma";
 import { prisma } from "@/lib/prisma";
+import { normalizeCategoryCount } from "./categoryCount";
 
 const SETTING_KEY = "homepage_sec_featured_categories";
 const repository = new PrismaSystemSettingRepository();
@@ -26,17 +27,6 @@ export const DEFAULT_FEATURED_CATEGORIES_CONFIG: FeaturedCategoriesConfig = {
   itemCount: 8,
   categoryIds: [],
 };
-
-/**
- * Normalizes item count within valid range [4, 12].
- */
-export function normalizeCategoryCount(count: unknown): number {
-  const num = typeof count === "number" ? Math.round(count) : Number(count);
-  if (Number.isFinite(num) && num >= 4 && num <= 12) {
-    return num;
-  }
-  return 8;
-}
 
 /**
  * Reads the admin-configured Featured Categories setting from SystemSetting.

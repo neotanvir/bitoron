@@ -5,10 +5,10 @@ import { requireRole } from "@/lib/auth/serverAuth";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import {
   getFeaturedCategoriesConfig,
-  normalizeCategoryCount,
   setFeaturedCategoriesConfig,
   type FeaturedCategoriesConfig,
 } from "@/lib/homepage/featuredCategoriesSettings";
+import { normalizeCategoryCount } from "@/lib/homepage/categoryCount";
 import { prisma } from "@/lib/prisma";
 
 export async function getAdminFeaturedCategoriesConfigAction(): Promise<

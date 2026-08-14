@@ -18,10 +18,8 @@ import {
 } from "@/lib/admin/store";
 import type { HomepageSection } from "@/lib/admin/store";
 import { updateFeaturedCategoriesConfigAction } from "@/app/actions/admin/homepageActions";
-import {
-  normalizeCategoryCount,
-  type FeaturedCategoriesConfig,
-} from "@/lib/homepage/featuredCategoriesSettings";
+import { normalizeCategoryCount } from "@/lib/homepage/categoryCount";
+import type { FeaturedCategoriesConfig } from "@/lib/homepage/featuredCategoriesSettings";
 import { useToast } from "@/components/ui/ToastProvider";
 
 interface RealCategoryOption {
