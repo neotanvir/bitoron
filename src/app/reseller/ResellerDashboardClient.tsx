@@ -392,8 +392,8 @@ export default function ResellerDashboardClient({
             withdrawable right now — Pending Profit is real money you've
             earned but is still inside its clearance window, deliberately
             kept visually and semantically separate so it's never mistaken
-            for spendable balance. */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            for spendable balance. Anchored as the account menu's Wallet target. */}
+        <div id="wallet" className="grid gap-4 scroll-mt-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Available Balance</span>
@@ -480,8 +480,8 @@ export default function ResellerDashboardClient({
 
         {/* Tables: Real Attributed Orders & Withdrawal History */}
         <div className="grid gap-8 lg:grid-cols-2">
-          {/* Reseller Orders */}
-          <div className="flex flex-col gap-4">
+          {/* Reseller Orders — anchored as the account menu's My Orders target */}
+          <div id="orders" className="flex flex-col gap-4 scroll-mt-4">
             <h2 className="text-lg font-bold text-ink-900">My Customer Orders</h2>
             <DataTable
               columns={[
@@ -548,8 +548,8 @@ export default function ResellerDashboardClient({
             />
           </div>
 
-          {/* Withdrawal History */}
-          <div className="flex flex-col gap-4">
+          {/* Withdrawal History — anchored as the account menu's Withdrawals target */}
+          <div id="withdrawals" className="flex flex-col gap-4 scroll-mt-4">
             <h2 className="text-lg font-bold text-ink-900">Withdrawal History</h2>
             <DataTable
               columns={[

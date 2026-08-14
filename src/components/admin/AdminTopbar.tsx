@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ExternalLink, LogOut, Menu, Shield, User } from "lucide-react";
+import { Bell, ExternalLink, Menu, Settings, User } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { AccountMenuDropdown, type AccountMenuLink } from "@/components/auth/AccountMenu";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { ROLE_LABELS } from "@/lib/admin";
 
@@ -10,6 +11,11 @@ interface AdminTopbarProps {
   onMenuClick: () => void;
   unreadCount?: number;
 }
+
+const ADMIN_ACCOUNT_LINKS: AccountMenuLink[] = [
+  { label: "Profile", href: "/admin/settings/profile", icon: User },
+  { label: "Settings", href: "/admin/settings", icon: Settings },
+];
 
 export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopbarProps) {
   const { user, logout } = useAuth();
@@ -51,35 +57,17 @@ export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopba
           )}
         </Link>
 
-        <Link
-          href="/admin/settings/profile"
-          className="flex items-center gap-2 rounded-full px-1 py-1 transition-colors hover:bg-gray-50"
-        >
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary-50 text-primary-600">
-            <User className="size-4" aria-hidden="true" />
-          </span>
-          <span className="hidden flex-col leading-tight sm:flex">
-            <span className="text-sm font-semibold text-ink-800">{user?.name ?? "Admin"}</span>
-            {role && <span className="text-[11px] text-ink-400">{ROLE_LABELS[role]}</span>}
-          </span>
-        </Link>
-
-        <Link
-          href="/admin/settings/profile"
-          aria-label="Account security"
-          className="flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-        >
-          <Shield className="size-4" aria-hidden="true" />
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => logout()}
-          aria-label="Log out"
-          className="flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-gray-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-        >
-          <LogOut className="size-4" aria-hidden="true" />
-        </button>
+        {/* Consolidated account dropdown — replaces the former separate
+            avatar link, "Account security" link (same href), and logout
+            icon button. Profile / Settings / Logout in one menu. */}
+        <AccountMenuDropdown
+          nameLine={user?.name ?? "Admin"}
+          bottomText={role ? ROLE_LABELS[role] : undefined}
+          avatarClassName="bg-primary-50 text-primary-600"
+          links={ADMIN_ACCOUNT_LINKS}
+          logout={logout}
+          menuAriaLabel="Admin account menu"
+        />
       </div>
     </header>
   );

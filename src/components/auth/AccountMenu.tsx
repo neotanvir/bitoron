@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
+  ArrowUpFromLine,
   ChevronDown,
   LayoutDashboard,
   LogOut,
   Package,
+  Settings,
   ShieldCheck,
   User,
+  Wallet,
 } from "lucide-react";
 import { useAuth, type AuthContextUser } from "@/components/auth/AuthProvider";
 
@@ -37,24 +40,63 @@ function getDashboardHref(user: AuthContextUser): string {
   return "/profile";
 }
 
-const CUSTOMER_MENU_WIDTH = 224;
-const CUSTOMER_MENU_MARGIN = 4;
+const MENU_WIDTH = 224;
+const MENU_MARGIN = 4;
 
-const CUSTOMER_LINKS = [
+export interface AccountMenuLink {
+  label: string;
+  href: string;
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
+}
+
+const CUSTOMER_LINKS: AccountMenuLink[] = [
   { label: "My Dashboard", href: "/profile", icon: LayoutDashboard },
   { label: "My Orders", href: "/profile?tab=orders", icon: Package },
   { label: "My Profile", href: "/profile?tab=profile", icon: User },
   { label: "Security", href: "/profile?tab=security", icon: ShieldCheck },
-] as const;
+];
+
+const RESELLER_LINKS: AccountMenuLink[] = [
+  { label: "Dashboard", href: "/reseller", icon: LayoutDashboard },
+  { label: "My Orders", href: "/reseller#orders", icon: Package },
+  { label: "Wallet / Balance", href: "/reseller#wallet", icon: Wallet },
+  { label: "Withdrawals", href: "/reseller#withdrawals", icon: ArrowUpFromLine },
+  { label: "Profile & Settings", href: "/reseller/settings", icon: Settings },
+];
+
+interface AccountMenuDropdownProps {
+  /** Small caption above the name (e.g. "Account"). */
+  topText?: string;
+  /** Primary trigger line — the account name. */
+  nameLine: string;
+  /** Small caption below the name (e.g. admin role label). */
+  bottomText?: string;
+  links: AccountMenuLink[];
+  logout: () => void;
+  /** Avatar circle styling — customers/resellers use the neutral gray chip. */
+  avatarClassName?: string;
+  menuAriaLabel?: string;
+}
 
 /**
- * Customer header account control — a single "Account / Hi, Name" trigger
- * that opens a dropdown consolidating the former Dashboard/Account/Logout
- * button row. The panel is portaled to `document.body` with `fixed`
- * coordinates clamped to the viewport (same pattern as the admin
- * `ActionMenu`), so it never overflows or gets clipped on mobile.
+ * Shared header account control — a single "Account / Name ▼" trigger that
+ * opens a dropdown consolidating the former separate profile/logout buttons.
+ * Used by customers and resellers (storefront `AccountMenu`) and by the admin
+ * topbar, each passing role-appropriate links.
+ *
+ * The panel is portaled to `document.body` with `fixed` coordinates clamped
+ * to the viewport (same pattern as the admin `ActionMenu`), so it never
+ * overflows or gets clipped on mobile.
  */
-function CustomerAccountMenu({ firstName, logout }: { firstName: string; logout: () => void }) {
+export function AccountMenuDropdown({
+  topText,
+  nameLine,
+  bottomText,
+  links,
+  logout,
+  avatarClassName = "bg-gray-100 text-ink-600",
+  menuAriaLabel = "Account menu",
+}: AccountMenuDropdownProps) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -64,10 +106,10 @@ function CustomerAccountMenu({ firstName, logout }: { firstName: string; logout:
     if (!open && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
       setCoords({
-        top: rect.bottom + CUSTOMER_MENU_MARGIN,
+        top: rect.bottom + MENU_MARGIN,
         left: Math.max(
-          CUSTOMER_MENU_MARGIN,
-          Math.min(rect.left, window.innerWidth - CUSTOMER_MENU_WIDTH - CUSTOMER_MENU_MARGIN),
+          MENU_MARGIN,
+          Math.min(rect.left, window.innerWidth - MENU_WIDTH - MENU_MARGIN),
         ),
       });
     }
@@ -117,12 +159,19 @@ function CustomerAccountMenu({ firstName, logout }: { firstName: string; logout:
         aria-expanded={open}
         className="flex items-center gap-2 rounded-full border border-gray-200 py-1 pl-1 pr-2 text-left transition-colors hover:border-primary-300 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-600">
+        <span
+          className={`flex size-8 shrink-0 items-center justify-center rounded-full ${avatarClassName}`}
+        >
           <User className="size-4" aria-hidden="true" />
         </span>
         <span className="hidden leading-tight sm:block">
-          <span className="block text-[11px] text-ink-400">Account</span>
-          <span className="block text-xs font-semibold text-ink-800">Hi, {firstName}</span>
+          {topText ? <span className="block text-[11px] text-ink-400">{topText}</span> : null}
+          <span className="block max-w-32 truncate text-xs font-semibold text-ink-800">
+            {nameLine}
+          </span>
+          {bottomText ? (
+            <span className="block text-[11px] text-ink-400">{bottomText}</span>
+          ) : null}
         </span>
         <ChevronDown
           className={`size-3.5 shrink-0 text-ink-400 transition-transform ${open ? "rotate-180" : ""}`}
@@ -136,16 +185,16 @@ function CustomerAccountMenu({ firstName, logout }: { firstName: string; logout:
           <div
             ref={menuRef}
             role="menu"
-            aria-label="Account menu"
+            aria-label={menuAriaLabel}
             style={{
               position: "fixed",
               top: coords.top,
               left: coords.left,
-              width: CUSTOMER_MENU_WIDTH,
+              width: MENU_WIDTH,
             }}
             className="z-50 overflow-hidden rounded-2xl border border-gray-100 bg-white py-1.5 shadow-lg"
           >
-            {CUSTOMER_LINKS.map(({ label, href, icon: Icon }) => (
+            {links.map(({ label, href, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
@@ -196,12 +245,35 @@ export default function AccountMenu() {
     const dashboardHref = getDashboardHref(user);
 
     // Customers get a single consolidated account dropdown instead of the
-    // flat Dashboard/Logout button row shown to admin-tier and reseller
-    // accounts — `/profile` is their combined dashboard and settings page.
+    // flat Dashboard/Logout button row shown to admin-tier accounts —
+    // `/profile` is their combined dashboard and settings page.
     if (dashboardHref === "/profile") {
-      return <CustomerAccountMenu firstName={firstName} logout={logout} />;
+      return (
+        <AccountMenuDropdown
+          topText="Account"
+          nameLine={`Hi, ${firstName}`}
+          links={CUSTOMER_LINKS}
+          logout={logout}
+        />
+      );
     }
 
+    // Resellers live inside the storefront chrome; their dropdown targets
+    // the sections of the single-page `/reseller` dashboard via anchors.
+    if (dashboardHref === "/reseller") {
+      return (
+        <AccountMenuDropdown
+          topText="Account"
+          nameLine={firstName}
+          links={RESELLER_LINKS}
+          logout={logout}
+          menuAriaLabel="Reseller account menu"
+        />
+      );
+    }
+
+    // Admin-tier accounts spend their time in /admin (own topbar with its
+    // own AccountMenuDropdown); on the storefront they keep the flat row.
     return (
       <div className="flex items-center justify-end gap-2">
         <Link
