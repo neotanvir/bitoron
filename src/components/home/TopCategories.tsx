@@ -29,9 +29,9 @@ export default function TopCategories({ title = "Top Categories", categories }: 
           }
         />
 
-        <ul className="mt-8 grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-9 xl:grid-cols-13">
+        <ul className="mt-8 flex flex-wrap items-start justify-center gap-x-4 gap-y-8 sm:gap-x-6 lg:gap-x-8">
           {categories.map((category) => (
-            <li key={category.id}>
+            <li key={category.id} className="flex w-20 shrink-0 flex-col items-center sm:w-24">
               <Link
                 href={`/products?category=${category.slug}`}
                 className="group flex flex-col items-center gap-3 text-center"
@@ -56,7 +56,7 @@ export default function TopCategories({ title = "Top Categories", categories }: 
           ))}
 
           {/* Show More is ALWAYS rendered as the final tile */}
-          <li>
+          <li className="flex w-20 shrink-0 flex-col items-center sm:w-24">
             <Link
               href="/categories"
               className="group flex flex-col items-center gap-3 text-center"

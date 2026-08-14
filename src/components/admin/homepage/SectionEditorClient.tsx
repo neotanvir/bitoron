@@ -58,7 +58,7 @@ export default function SectionEditorClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Initialize the editable copy from the current (hydrated) section.
+  // Initialize the editable copy from real active categories ONLY
   useEffect(() => {
     if (hydrated && section && !draft) {
       let initialSection = section;
@@ -69,6 +69,23 @@ export default function SectionEditorClient({
       ) {
         const count = normalizeCategoryCount(initialFeaturedConfig.itemCount);
         setItemCount(count);
+
+        // Filter initial categoryIds against active real categories ONLY
+        const activeSet = new Set(realCategories.map((c) => c.id));
+        const validConfigIds = initialFeaturedConfig.categoryIds.filter((catId) =>
+          activeSet.has(catId),
+        );
+
+        // Auto-pad missing active categories up to count if any were invalid/deleted
+        if (validConfigIds.length < count) {
+          for (const cat of realCategories) {
+            if (validConfigIds.length >= count) break;
+            if (!validConfigIds.includes(cat.id)) {
+              validConfigIds.push(cat.id);
+            }
+          }
+        }
+
         initialSection = {
           ...section,
           title: initialFeaturedConfig.title || section.title,
@@ -76,16 +93,13 @@ export default function SectionEditorClient({
           enabled: initialFeaturedConfig.enabled ?? section.enabled,
           content: {
             type: "FEATURED_CATEGORIES",
-            categoryIds:
-              initialFeaturedConfig.categoryIds.length > 0
-                ? initialFeaturedConfig.categoryIds
-                : section.content.categoryIds,
+            categoryIds: validConfigIds.slice(0, count),
           },
         };
       }
       setDraft(initialSection);
     }
-  }, [hydrated, section, draft, id, initialFeaturedConfig]);
+  }, [hydrated, section, draft, id, initialFeaturedConfig, realCategories]);
 
   const productOptions = useMemo(
     () => products.map((p) => ({ id: p.id, label: p.name, sublabel: p.sku })),
