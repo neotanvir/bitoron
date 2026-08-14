@@ -96,14 +96,19 @@ export async function updateOwnProfileAction(input: {
     });
 
     // A raw Prisma write bypasses Better Auth, so its 5-minute session
-    // cookie cache (`better-auth.session_data`, see betterAuth.ts) would
-    // keep serving the OLD name from `auth.api.getSession()` — the header
-    // account dropdown would stay stale after saving. Deleting the cookie
-    // makes getSession fall back to the DB, so the client-side
-    // `refreshSession()` PersonalInfoForm already calls picks up the new
-    // name immediately (same pattern as clearSessionCookieAction).
+    // cookie cache would keep serving the OLD name from
+    // `auth.api.getSession()` — the header account dropdown would stay
+    // stale after saving. Deleting the cookie makes getSession fall back
+    // to the DB, so the client-side `refreshSession()`
+    // PersonalInfoForm already calls picks up the new name immediately.
+    // Both names are required: Better Auth prefixes its cookies with
+    // `__Secure-` when the baseURL is https (production), but not for
+    // local http — deleting only the unprefixed name was a silent no-op
+    // in production. Better Auth READS prefix-tolerantly, so clearing
+    // both covers every environment (same pattern as middleware.ts).
     const cookieStore = await cookies();
     cookieStore.delete("better-auth.session_data");
+    cookieStore.delete("__Secure-better-auth.session_data");
 
     revalidatePath("/profile");
     revalidatePath("/admin/settings/profile");
