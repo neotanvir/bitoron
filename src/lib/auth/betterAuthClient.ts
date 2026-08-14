@@ -95,14 +95,15 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
     },
 
     async register(input: RegisterInput): Promise<AuthResult> {
+      const trimmedEmail = input.email ? input.email.trim() : "";
+      const normalizedPhone = normalizePhone(input.phone);
+
       try {
         // Bitoron is phone-first. `phone` is the real identifier and is required by
         // the schema (NOT NULL, @unique). `email` is optional for customers: when
         // blank we derive a unique, internal sentinel id so Better Auth's
         // email/password flow has an identifier. The sentinel is never shown to the
         // user (see `logicalEmail` / `isPhoneEmail`).
-        const normalizedPhone = normalizePhone(input.phone);
-        const trimmedEmail = input.email.trim();
         const identifier = trimmedEmail
           ? trimmedEmail
           : createPhoneEmail(normalizedPhone);
@@ -115,7 +116,22 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         });
 
         if (res.error) {
-          return { ok: false, error: res.error.message || "Registration failed." };
+          const rawMsg = (res.error.message || "").toLowerCase();
+          let userMessage = "Failed to create account. Please try again.";
+
+          if (rawMsg.includes("phone") || rawMsg.includes("user_phone_key")) {
+            userMessage = "This phone number is already registered. Please login or use another number.";
+          } else if (rawMsg.includes("email") || rawMsg.includes("user_email_key")) {
+            userMessage = "This email is already registered. Please login or use another email.";
+          } else if (rawMsg.includes("user already exists") || rawMsg.includes("already registered")) {
+            userMessage = trimmedEmail
+              ? "This email is already registered. Please login or use another email."
+              : "This phone number is already registered. Please login or use another number.";
+          } else if (res.error.message) {
+            userMessage = res.error.message;
+          }
+
+          return { ok: false, error: userMessage };
         }
 
         if (input.role === "reseller") {
@@ -147,8 +163,20 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         storage.save(session);
         return { ok: true, session };
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Registration failed.";
-        return { ok: false, error: message };
+        const rawMsg = err instanceof Error ? err.message.toLowerCase() : "";
+        let userMessage = "Failed to create account. Please try again.";
+
+        if (rawMsg.includes("phone") || rawMsg.includes("user_phone_key")) {
+          userMessage = "This phone number is already registered. Please login or use another number.";
+        } else if (rawMsg.includes("email") || rawMsg.includes("user_email_key")) {
+          userMessage = "This email is already registered. Please login or use another email.";
+        } else if (rawMsg.includes("user already exists") || rawMsg.includes("already registered")) {
+          userMessage = trimmedEmail
+            ? "This email is already registered. Please login or use another email."
+            : "This phone number is already registered. Please login or use another number.";
+        }
+
+        return { ok: false, error: userMessage };
       }
     },
 
