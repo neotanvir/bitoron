@@ -30,7 +30,7 @@ interface CartContextValue {
   isOpen: boolean;
   /** True once the persisted cart has been loaded on the client. Lets pages avoid an empty-state flash during hydration. */
   hydrated: boolean;
-  addItem: (product: Product, quantity?: number) => void;
+  addItem: (product: Product, quantity?: number, resellerSellingPrice?: number) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clear: () => void;
@@ -65,8 +65,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     storageRef.current.save(items);
   }, [items, hydrated]);
 
-  const addItem = useCallback((product: Product, quantity: number = 1) => {
-    setItems((prev) => addItemOp(prev, toCartProduct(product), quantity));
+  const addItem = useCallback((product: Product, quantity: number = 1, resellerSellingPrice?: number) => {
+    setItems((prev) => addItemOp(prev, toCartProduct(product, resellerSellingPrice), quantity));
   }, []);
 
   const removeItem = useCallback((productId: string) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Wallet,
   TrendingUp,
@@ -24,6 +24,8 @@ interface ResellerKitPanelProps {
   /** Live caption text — owned by the parent purchase panel, which renders the editable Facebook Caption section. */
   caption: string;
   marketingAssets: MarketingAsset[];
+  /** Notifies parent component when the reseller modifies their custom selling price. */
+  onSellingPriceChange?: (price: number) => void;
 }
 
 const ASSET_ICON = {
@@ -46,12 +48,17 @@ export default function ResellerKitPanel({
   suggestedPrice: initialSuggested,
   caption,
   marketingAssets,
+  onSellingPriceChange,
 }: ResellerKitPanelProps) {
   const cost = product.resellerCost;
   const minSellingPrice = product.minSellingPrice;
   const [sellingPrice, setSellingPrice] = useState(
     initialSuggested > 0 ? initialSuggested : product.price + Math.round(product.profit * 1.2),
   );
+
+  useEffect(() => {
+    onSellingPriceChange?.(sellingPrice);
+  }, [sellingPrice, onSellingPriceChange]);
 
   const profit = useMemo(() => suggestedProfit(cost, sellingPrice), [cost, sellingPrice]);
   const margin = useMemo(() => profitMargin(profit, sellingPrice), [profit, sellingPrice]);

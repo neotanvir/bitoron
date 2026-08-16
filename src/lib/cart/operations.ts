@@ -18,18 +18,31 @@ export function clampCartQuantity(
  * Adapts a catalog `Product` into the denormalized `CartProduct` snapshot the
  * cart stores. Keeps the cart decoupled from the catalog's full shape.
  */
-export function toCartProduct(product: Product): CartProduct {
+export function toCartProduct(product: Product, resellerSellingPrice?: number): CartProduct {
+  const mspFloor = product.minSellingPrice || product.price;
+  const isCustomResellerPrice =
+    typeof resellerSellingPrice === "number" &&
+    !Number.isNaN(resellerSellingPrice) &&
+    resellerSellingPrice >= mspFloor;
+
+  const effectivePrice = isCustomResellerPrice ? resellerSellingPrice : product.price;
+  const resellerCost = product.resellerCost ?? Math.max(0, product.price - product.profit);
+  const effectiveProfit = isCustomResellerPrice
+    ? Math.max(0, resellerSellingPrice - resellerCost)
+    : product.profit;
+
   return {
     id: product.id,
     slug: product.slug,
     name: product.name,
     brand: product.brand,
-    price: product.price,
+    price: effectivePrice,
     originalPrice: product.originalPrice,
-    profit: product.profit,
+    profit: effectiveProfit,
     image: product.images[0],
     tone: product.tone,
     inStock: product.inStock,
+    resellerSellingPrice: isCustomResellerPrice ? resellerSellingPrice : undefined,
   };
 }
 

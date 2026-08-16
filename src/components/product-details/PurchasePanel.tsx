@@ -34,9 +34,14 @@ interface PurchasePanelProps {
 type QuantityListener = (quantity: number) => void;
 const quantityListeners = new Map<string, Set<QuantityListener>>();
 const quantityValues = new Map<string, number>();
+const sellingPriceValues = new Map<string, number>();
 
 export function getSelectedQuantity(productId: string, fallback: number): number {
   return quantityValues.get(productId) ?? fallback;
+}
+
+export function getSelectedSellingPrice(productId: string): number | undefined {
+  return sellingPriceValues.get(productId);
 }
 
 export function subscribeSelectedQuantity(productId: string, listener: QuantityListener): () => void {
@@ -57,6 +62,7 @@ function setSelectedQuantity(productId: string, quantity: number): void {
 function clearSelectedQuantity(productId: string): void {
   quantityValues.delete(productId);
   quantityListeners.delete(productId);
+  sellingPriceValues.delete(productId);
 }
 
 /**
@@ -77,6 +83,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   const { isWishlisted, toggle: toggleWishlist } = useWishlist();
   const wishlisted = isWishlisted(product.id);
   const canSeeResellerInfo = useCanSeeResellerInfo();
+  const [resellerSellingPrice, setResellerSellingPrice] = useState<number | undefined>(undefined);
   const [caption, setCaption] = useState(product.content.reseller.facebookCaption);
   const [captionCopied, setCaptionCopied] = useState(false);
   const { success: toastSuccess, error: toastError } = useToast();
@@ -86,15 +93,22 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
   useEffect(() => {
     setSelectedQuantity(product.id, quantity);
   }, [product.id, quantity]);
+  useEffect(() => {
+    if (resellerSellingPrice && resellerSellingPrice > 0) {
+      sellingPriceValues.set(product.id, resellerSellingPrice);
+    }
+  }, [product.id, resellerSellingPrice]);
   useEffect(() => () => clearSelectedQuantity(product.id), [product.id]);
 
   function handleAddToCart() {
-    addItem(product, quantity);
+    const customPrice = canSeeResellerInfo ? resellerSellingPrice : undefined;
+    addItem(product, quantity, customPrice);
     openCart();
   }
 
   function handleBuyNow() {
-    addItem(product, quantity);
+    const customPrice = canSeeResellerInfo ? resellerSellingPrice : undefined;
+    addItem(product, quantity, customPrice);
     // Client-side navigation keeps the CartProvider mounted, so the item just
     // added is guaranteed to be in the cart when checkout renders. A full
     // `window.location` reload would race the provider's persist effect and
@@ -151,6 +165,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
           suggestedPrice={product.content.reseller.suggestedPrice}
           caption={caption}
           marketingAssets={product.content.reseller.marketingAssets}
+          onSellingPriceChange={setResellerSellingPrice}
         />
       )}
 

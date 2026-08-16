@@ -6,7 +6,8 @@ import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { formatTaka } from "@/lib/format";
 import { MIN_QUANTITY } from "@/lib/productDetail";
-import { getSelectedQuantity, subscribeSelectedQuantity } from "@/components/product-details/PurchasePanel";
+import { getSelectedQuantity, getSelectedSellingPrice, subscribeSelectedQuantity } from "@/components/product-details/PurchasePanel";
+import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
 import type { Product } from "@/lib/types";
 
 interface MobilePurchaseBarProps {
@@ -28,6 +29,7 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
   const { addItem, openCart } = useCart();
   const { isWishlisted, toggle } = useWishlist();
   const wishlisted = isWishlisted(product.id);
+  const canSeeResellerInfo = useCanSeeResellerInfo();
   const [busy, setBusy] = useState(false);
 
   // Mirrors the quantity selected in the desktop/shared PurchasePanel (see
@@ -39,13 +41,15 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
   }, [product.id]);
 
   function handleAddToCart() {
-    addItem(product, quantity);
+    const customPrice = canSeeResellerInfo ? getSelectedSellingPrice(product.id) : undefined;
+    addItem(product, quantity, customPrice);
     openCart();
   }
 
   function handleBuyNow() {
     setBusy(true);
-    addItem(product, quantity);
+    const customPrice = canSeeResellerInfo ? getSelectedSellingPrice(product.id) : undefined;
+    addItem(product, quantity, customPrice);
     window.location.href = "/checkout";
   }
 

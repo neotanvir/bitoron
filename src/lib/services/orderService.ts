@@ -112,11 +112,9 @@ export class OrderService {
       // yet configured with one); direct orders cost against the platform's
       // own basePrice/cost, exactly as before.
       const variant = product?.variants[0];
-      const baseCost = !product
-        ? i.unitCost
-        : resellerId
-          ? Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost)
-          : Number(product.basePrice || product.cost || i.unitCost);
+      const baseCost = resellerId && product
+        ? Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost)
+        : (i.unitCost || Number(product?.basePrice || product?.cost || 0));
       const unitProfit = Math.max(0, i.unitPrice - baseCost);
       const lineProfit = unitProfit * i.quantity;
       // Bitoron's own true cost, independent of who's buying — unlike

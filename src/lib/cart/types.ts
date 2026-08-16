@@ -18,6 +18,8 @@ export interface CartProduct {
   image: string;
   tone: Product["tone"];
   inStock: boolean;
+  /** Custom selling price set by an authorized reseller on the product page. */
+  resellerSellingPrice?: number;
 }
 
 export interface CartItem {

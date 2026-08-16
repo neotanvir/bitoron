@@ -168,14 +168,17 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
 
 
       // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation.
-      // Only product IDs and quantities are sent — the server resolves who's
-      // buying (from the session) and the actual price/cost (from the database).
+      // Product IDs, quantities, and an optional reseller selling price are
+      // sent — the server resolves who's buying (from the session), the real
+      // price/cost floors (from the database), and rejects below-MSP reseller
+      // prices. Cost/profit are never accepted from the client.
       const serverResult = await submitStorefrontOrderAction({
         idempotencyKey: idempotencyKeyRef.current,
         createAccount,
         items: items.map((item) => ({
           productId: item.product.id,
           quantity: item.quantity,
+          resellerSellingPrice: item.product.resellerSellingPrice || item.product.price,
         })),
         shippingAddress: {
           fullName: form.contact.fullName,

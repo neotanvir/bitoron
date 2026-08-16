@@ -52,6 +52,7 @@ export interface StorefrontCheckoutInput {
     productId: string;
     variantId?: string | null;
     quantity: number;
+    resellerSellingPrice?: number;
   }>;
   shippingAddress: {
     fullName: string;
@@ -227,6 +228,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         cost: true,
         basePrice: true,
         resellerPrice: true,
+        minSellingPrice: true,
         variants: {
           orderBy: { position: "asc" },
           select: { id: true, sku: true, price: true, cost: true, resellerPrice: true },
@@ -251,6 +253,8 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         }
       }
     }
+
+    const isResellerOrder = Boolean(selfResellerId);
 
     const resolvedItems: PlaceOrderInput["items"] = [];
     for (const item of input.items) {
@@ -280,13 +284,33 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         };
       }
 
+      let finalUnitPrice = Number(variant?.price ?? product.price);
+      let finalUnitCost = Number(variant?.cost ?? product.basePrice ?? product.cost);
+
+      if (isResellerOrder && item.resellerSellingPrice) {
+        const mspFloor = Number(product.minSellingPrice || product.price || 0);
+        const requestedPrice = Number(item.resellerSellingPrice);
+
+        if (!Number.isNaN(requestedPrice)) {
+          if (requestedPrice < mspFloor) {
+            await rollbackCreatedUser();
+            return {
+              success: false as const,
+              error: `Reseller selling price (৳${requestedPrice}) for '${product.name}' cannot be less than the minimum selling price floor (৳${mspFloor}).`,
+            };
+          }
+          finalUnitPrice = requestedPrice;
+          finalUnitCost = Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost);
+        }
+      }
+
       resolvedItems.push({
         productId: product.id,
         variantId: variant?.id ?? null,
         productName: product.name,
         sku: variant?.sku ?? product.slug,
-        unitPrice: Number(variant?.price ?? product.price),
-        unitCost: Number(variant?.cost ?? product.basePrice ?? product.cost),
+        unitPrice: finalUnitPrice,
+        unitCost: finalUnitCost,
         quantity,
       });
     }
