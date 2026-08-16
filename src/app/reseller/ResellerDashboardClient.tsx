@@ -542,6 +542,7 @@ export default function ResellerDashboardClient({
             ]}
             rows={orders}
             getRowId={(o) => o.id}
+            onRowClick={(o) => openThread(o.id, o.orderNumber)}
             emptyTitle="No orders placed yet"
             emptyDescription="Use the 'New Customer Order' button to place your first customer order."
           />
