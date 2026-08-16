@@ -478,113 +478,111 @@ export default function ResellerDashboardClient({
           </div>
         </div>
 
-        {/* Tables: Real Attributed Orders & Withdrawal History */}
-        <div className="grid gap-8 lg:grid-cols-2">
-          {/* Reseller Orders — anchored as the account menu's My Orders target */}
-          <div id="orders" className="flex flex-col gap-4 scroll-mt-4">
-            <h2 className="text-lg font-bold text-ink-900">My Customer Orders</h2>
-            <DataTable
-              columns={[
-                { header: "Order", cell: (o) => <span className="font-mono text-xs text-ink-900">{o.orderNumber}</span> },
-                { header: "Customer", cell: (o) => o.customerName },
-                { header: "Product", cell: (o) => <span className="text-xs text-ink-700">{o.productSummary}</span> },
-                { header: "Amount", align: "right", cell: (o) => formatTaka(o.grandTotal) },
-                { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeOrderStatus(o.status)}</Badge> },
-                {
-                  header: "Deposit",
-                  cell: () =>
-                    depositStatus === "VERIFIED" ? (
-                      <Badge tone="green">Verified</Badge>
-                    ) : (
-                      <Badge tone="amber">Pending</Badge>
-                    ),
-                },
-                { header: "Profit", align: "right", cell: (o) => <span className="font-bold text-success-600">{formatTaka(o.resellerProfit)}</span> },
-                { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
-                {
-                  header: "Deposit Proof",
-                  cell: (o) => {
-                    if (o.depositProofStatus === "NOT_REQUIRED") return <span className="text-xs text-ink-400">—</span>;
-                    if (o.depositProofStatus === "PENDING_SUBMISSION" || o.depositProofStatus === "REJECTED") {
-                      return (
-                        <div className="flex flex-col gap-1">
-                          <Badge tone={o.depositProofStatus === "REJECTED" ? "red" : "amber"}>
-                            {o.depositProofStatus === "REJECTED" ? "Rejected" : "Proof needed"}
-                          </Badge>
-                          <Button
-                            variant="secondary"
-                            onClick={() => {
-                              setDepositProofOrderId(o.id);
-                              setDepositProofUrl("");
-                              setDepositProofNote("");
-                              setDepositProofError(null);
-                            }}
-                          >
-                            Submit proof
-                          </Button>
-                        </div>
-                      );
-                    }
-                    return (
-                      <Badge tone={o.depositProofStatus === "VERIFIED" ? "green" : "amber"}>
-                        {o.depositProofStatus === "VERIFIED" ? "Verified" : "Under review"}
-                      </Badge>
-                    );
-                  },
-                },
-                {
-                  header: "Thread",
-                  cell: (o) => (
-                    <Button variant="secondary" onClick={() => openThread(o.id, o.orderNumber)}>
-                      View
-                    </Button>
+        {/* Tables: Real Attributed Orders & Withdrawal History (Full-width stacked rows) */}
+        {/* Reseller Orders — full-width row, anchored as the account menu's My Orders target */}
+        <div id="orders" className="flex flex-col gap-4 scroll-mt-4">
+          <h2 className="text-lg font-bold text-ink-900">My Customer Orders</h2>
+          <DataTable
+            columns={[
+              { header: "Order", cell: (o) => <span className="font-mono text-xs text-ink-900">{o.orderNumber}</span> },
+              { header: "Customer", cell: (o) => o.customerName },
+              { header: "Product", cell: (o) => <span className="text-xs text-ink-700">{o.productSummary}</span> },
+              { header: "Amount", align: "right", cell: (o) => formatTaka(o.grandTotal) },
+              { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeOrderStatus(o.status)}</Badge> },
+              {
+                header: "Deposit",
+                cell: () =>
+                  depositStatus === "VERIFIED" ? (
+                    <Badge tone="green">Verified</Badge>
+                  ) : (
+                    <Badge tone="amber">Pending</Badge>
                   ),
+              },
+              { header: "Profit", align: "right", cell: (o) => <span className="font-bold text-success-600">{formatTaka(o.resellerProfit)}</span> },
+              { header: "Date", align: "right", cell: (o) => formatDate(new Date(o.createdAt)) },
+              {
+                header: "Deposit Proof",
+                cell: (o) => {
+                  if (o.depositProofStatus === "NOT_REQUIRED") return <span className="text-xs text-ink-400">—</span>;
+                  if (o.depositProofStatus === "PENDING_SUBMISSION" || o.depositProofStatus === "REJECTED") {
+                    return (
+                      <div className="flex flex-col gap-1">
+                        <Badge tone={o.depositProofStatus === "REJECTED" ? "red" : "amber"}>
+                          {o.depositProofStatus === "REJECTED" ? "Rejected" : "Proof needed"}
+                        </Badge>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setDepositProofOrderId(o.id);
+                            setDepositProofUrl("");
+                            setDepositProofNote("");
+                            setDepositProofError(null);
+                          }}
+                        >
+                          Submit proof
+                        </Button>
+                      </div>
+                    );
+                  }
+                  return (
+                    <Badge tone={o.depositProofStatus === "VERIFIED" ? "green" : "amber"}>
+                      {o.depositProofStatus === "VERIFIED" ? "Verified" : "Under review"}
+                    </Badge>
+                  );
                 },
-              ]}
-              rows={orders}
-              getRowId={(o) => o.id}
-              emptyTitle="No orders placed yet"
-              emptyDescription="Use the 'New Customer Order' button to place your first customer order."
-            />
-          </div>
+              },
+              {
+                header: "Thread",
+                cell: (o) => (
+                  <Button variant="secondary" onClick={() => openThread(o.id, o.orderNumber)}>
+                    View
+                  </Button>
+                ),
+              },
+            ]}
+            rows={orders}
+            getRowId={(o) => o.id}
+            emptyTitle="No orders placed yet"
+            emptyDescription="Use the 'New Customer Order' button to place your first customer order."
+          />
+        </div>
 
-          {/* Withdrawal History — anchored as the account menu's Withdrawals target */}
-          <div id="withdrawals" className="flex flex-col gap-4 scroll-mt-4">
-            <h2 className="text-lg font-bold text-ink-900">Withdrawal History</h2>
-            <DataTable
-              columns={[
-                { header: "Amount", cell: (w) => <span className="font-bold text-ink-900">{formatTaka(w.amount)}</span> },
-                { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountNumber})` },
-                { header: "Status", cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge> },
-                { header: "Requested", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
-                {
-                  header: "Processed",
-                  align: "right",
-                  hideOnMobile: true,
-                  cell: (w) => (w.processedAt ? formatDate(new Date(w.processedAt)) : "—"),
-                },
-                {
-                  header: "",
-                  align: "right",
-                  cell: (w) =>
-                    w.status === "Pending" ? (
-                      <button
-                        type="button"
-                        className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
-                        disabled={isPending}
-                        onClick={() => handleCancelWithdrawal(w.id)}
-                      >
-                        Cancel
-                      </button>
-                    ) : null,
-                },
-              ]}
-              rows={withdrawals}
-              getRowId={(w) => w.id}
-              emptyTitle="No withdrawal requests submitted yet"
-              emptyDescription="Your requested payouts will be tracked here."
-            />
-          </div>
+        {/* Withdrawal History — separate full-width row below My Customer Orders */}
+        <div id="withdrawals" className="flex flex-col gap-4 scroll-mt-4">
+          <h2 className="text-lg font-bold text-ink-900">Withdrawal History</h2>
+          <DataTable
+            columns={[
+              { header: "Amount", cell: (w) => <span className="font-bold text-ink-900">{formatTaka(w.amount)}</span> },
+              { header: "Method", cell: (w) => `${w.paymentMethod} (${w.accountNumber})` },
+              { header: "Status", cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge> },
+              { header: "Requested", align: "right", cell: (w) => formatDate(new Date(w.createdAt)) },
+              {
+                header: "Processed",
+                align: "right",
+                hideOnMobile: true,
+                cell: (w) => (w.processedAt ? formatDate(new Date(w.processedAt)) : "—"),
+              },
+              {
+                header: "",
+                align: "right",
+                cell: (w) =>
+                  w.status === "Pending" ? (
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                      disabled={isPending}
+                      onClick={() => handleCancelWithdrawal(w.id)}
+                    >
+                      Cancel
+                    </button>
+                  ) : null,
+              },
+            ]}
+            rows={withdrawals}
+            getRowId={(w) => w.id}
+            emptyTitle="No withdrawal requests yet"
+            emptyDescription="Use the 'Request Payout' button to request a payout from your available balance."
+          />
         </div>
 
         {/* New Customer Order Modal */}
