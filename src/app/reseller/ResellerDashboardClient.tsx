@@ -19,8 +19,7 @@ import {
   cancelWithdrawalRequestAction,
   submitOrderDepositProofAction,
 } from "@/app/actions/reseller/orderActions";
-import OrderTimelineView from "@/components/orders/OrderTimelineView";
-import OrderNoteThread from "@/components/orders/OrderNoteThread";
+import ResellerOrderDetailModal from "@/components/reseller/ResellerOrderDetailModal";
 import { useRouter } from "next/navigation";
 
 interface CatalogProduct {
@@ -70,10 +69,8 @@ export default function ResellerDashboardClient({
   const [sellingPrice, setSellingPrice] = useState(0);
   const [orderError, setOrderError] = useState<string | null>(null);
 
-  // Order conversation/timeline thread state — OrderNoteThread/OrderTimelineView
-  // fetch and manage their own data; this only tracks which order is open.
+  // Selected customer order detail modal state — tracks which order is open.
   const [threadOrderId, setThreadOrderId] = useState<string | null>(null);
-  const [threadOrderNumber, setThreadOrderNumber] = useState("");
 
   // Deposit proof submission state
   const [depositProofOrderId, setDepositProofOrderId] = useState<string | null>(null);
@@ -181,9 +178,8 @@ export default function ResellerDashboardClient({
     }
   }
 
-  function openThread(orderId: string, orderNumber: string) {
+  function openThread(orderId: string) {
     setThreadOrderId(orderId);
-    setThreadOrderNumber(orderNumber);
   }
 
   function handleSubmitDepositProof() {
@@ -534,7 +530,7 @@ export default function ResellerDashboardClient({
               {
                 header: "Thread",
                 cell: (o) => (
-                  <Button variant="secondary" onClick={() => openThread(o.id, o.orderNumber)}>
+                  <Button variant="secondary" onClick={() => openThread(o.id)}>
                     View
                   </Button>
                 ),
@@ -542,7 +538,7 @@ export default function ResellerDashboardClient({
             ]}
             rows={orders}
             getRowId={(o) => o.id}
-            onRowClick={(o) => openThread(o.id, o.orderNumber)}
+            onRowClick={(o) => openThread(o.id)}
             emptyTitle="No orders placed yet"
             emptyDescription="Use the 'New Customer Order' button to place your first customer order."
           />
@@ -753,26 +749,12 @@ export default function ResellerDashboardClient({
           </Modal>
         )}
 
-        {/* Order Timeline & Conversation Modal */}
+        {/* Reseller Customer Order Detail Modal */}
         {threadOrderId && (
-          <Modal
-            open
+          <ResellerOrderDetailModal
+            orderId={threadOrderId}
             onClose={closeThreadModal}
-            title={`Order ${threadOrderNumber}`}
-            description="Status history and messages shared between you and the Bitoron admin team for this order."
-            size="lg"
-          >
-            <div className="flex flex-col gap-6">
-              <section className="flex flex-col gap-3">
-                <h3 className="text-sm font-bold text-ink-900">Order timeline</h3>
-                <OrderTimelineView orderId={threadOrderId} />
-              </section>
-              <section className="flex flex-col gap-3">
-                <h3 className="text-sm font-bold text-ink-900">Conversation</h3>
-                <OrderNoteThread orderId={threadOrderId} />
-              </section>
-            </div>
-          </Modal>
+          />
         )}
 
         {/* Withdrawal Modal */}

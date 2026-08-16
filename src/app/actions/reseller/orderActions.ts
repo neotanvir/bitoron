@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
+import { resolveOrderAccess } from "@/lib/orders/orderAccess";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
@@ -602,6 +603,157 @@ export async function submitOrderDepositProofAction(input: {
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to submit deposit proof.";
+    return { success: false, error: message };
+  }
+}
+
+export interface ResellerOrderDetailData {
+  id: string;
+  orderNumber: string;
+  status: string;
+  financialStatus: string;
+  paymentMethod: string;
+  placedAt: string;
+  createdAt: string;
+  shippingAddress: {
+    fullName: string;
+    phone: string;
+    line1: string;
+    line2: string | null;
+    city: string;
+    district: string;
+    postcode: string | null;
+  } | null;
+  items: Array<{
+    id: string;
+    productId: string;
+    productName: string;
+    sku: string | null;
+    quantity: number;
+    sellingPrice: number;
+    lineTotal: number;
+    resellerProfit: number;
+    imageUrl: string | null;
+  }>;
+  subtotal: number;
+  shippingTotal: number;
+  discountTotal: number;
+  grandTotal: number;
+  resellerProfit: number;
+  courierTracking: {
+    courierName: string | null;
+    trackingNumber: string | null;
+    status: string | null;
+  } | null;
+  depositProof: {
+    status: string;
+    remarks: string | null;
+    submittedAt: string | null;
+  };
+}
+
+/**
+ * Loads full customer order details for the reseller partner panel.
+ * Reuses `resolveOrderAccess(orderId)` to strictly enforce order authorization
+ * and ownership (`order.resellerId === reseller.id`).
+ */
+export async function getResellerOrderDetailAction(
+  orderId: string,
+): Promise<{ success: boolean; order?: ResellerOrderDetailData; error?: string }> {
+  try {
+    // Shared RBAC guard: ADMIN/SUPER_ADMIN/MANAGER allowed, RESELLER strictly scoped to order.resellerId === reseller.id
+    await resolveOrderAccess(orderId);
+
+    const dbOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        shippingAddress: true,
+        items: true,
+        payments: { orderBy: { createdAt: "desc" }, take: 1 },
+        courierTrackings: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+
+    if (!dbOrder) {
+      return { success: false, error: "Order not found or not accessible." };
+    }
+
+    const productIds = [...new Set(dbOrder.items.map((i) => i.productId))];
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: {
+        id: true,
+        images: {
+          orderBy: { position: "asc" },
+          take: 1,
+          select: { url: true, mediaAsset: { select: { publicUrl: true } } },
+        },
+      },
+    });
+    const productMap = new Map(products.map((p) => [p.id, p]));
+
+    const latestTracking = dbOrder.courierTrackings[0];
+    const latestPayment = dbOrder.payments[0];
+
+    const orderData: ResellerOrderDetailData = {
+      id: dbOrder.id,
+      orderNumber: dbOrder.orderNumber,
+      status: dbOrder.status,
+      financialStatus: dbOrder.financialStatus,
+      paymentMethod: latestPayment?.method || "CASH_ON_DELIVERY",
+      placedAt: (dbOrder.placedAt || dbOrder.createdAt).toISOString(),
+      createdAt: dbOrder.createdAt.toISOString(),
+      shippingAddress: dbOrder.shippingAddress
+        ? {
+            fullName: dbOrder.shippingAddress.fullName,
+            phone: dbOrder.shippingAddress.phone,
+            line1: dbOrder.shippingAddress.line1,
+            line2: dbOrder.shippingAddress.line2 || null,
+            city: dbOrder.shippingAddress.city,
+            district: dbOrder.shippingAddress.district,
+            postcode: dbOrder.shippingAddress.postcode || null,
+          }
+        : null,
+      items: dbOrder.items.map((i) => {
+        const product = productMap.get(i.productId);
+        const imgUrl = product?.images[0]?.mediaAsset?.publicUrl || product?.images[0]?.url || null;
+        return {
+          id: i.id,
+          productId: i.productId,
+          productName: i.productName,
+          sku: i.sku || null,
+          quantity: i.quantity,
+          sellingPrice: Number(i.unitPrice),
+          lineTotal: Number(i.lineTotal),
+          resellerProfit: Number(i.lineProfit),
+          imageUrl: imgUrl,
+        };
+      }),
+      subtotal: Number(dbOrder.subtotal),
+      shippingTotal: Number(dbOrder.shippingTotal),
+      discountTotal: Number(dbOrder.discountTotal),
+      grandTotal: Number(dbOrder.grandTotal),
+      resellerProfit: Number(dbOrder.resellerProfit),
+      courierTracking: latestTracking
+        ? {
+            courierName: latestTracking.courierName || null,
+            trackingNumber: latestTracking.trackingNumber || null,
+            status: latestTracking.status || null,
+          }
+        : null,
+      depositProof: {
+        status: dbOrder.depositProofStatus,
+        remarks: dbOrder.depositProofRemarks,
+        submittedAt: dbOrder.depositProofSubmittedAt ? dbOrder.depositProofSubmittedAt.toISOString() : null,
+      },
+    };
+
+    return { success: true, order: orderData };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load order details.";
     return { success: false, error: message };
   }
 }
