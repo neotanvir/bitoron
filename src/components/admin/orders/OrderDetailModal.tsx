@@ -103,16 +103,24 @@ function OrderItemRow({ item }: { item: AdminOrder["items"][number] }) {
 export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: OrderDetailModalProps) {
   const { success, error: toastError } = useToast();
   const [verifying, setVerifying] = useState(false);
+  const [depositRemarks, setDepositRemarks] = useState("");
 
   async function handleVerifyDeposit(approve: boolean) {
+    const remarks = depositRemarks.trim();
+    // Mirrors the server-side rule: a rejection must always carry a reason.
+    if (!approve && !remarks) {
+      toastError("A remark/reason is required to reject a deposit proof.");
+      return;
+    }
     setVerifying(true);
-    const result = await verifyOrderDepositProofAction({ orderId: order.id, approve });
+    const result = await verifyOrderDepositProofAction({ orderId: order.id, approve, remarks });
     setVerifying(false);
     if (!result.success) {
       toastError(result.error ?? "Failed to update deposit proof.");
       return;
     }
     success(approve ? "Deposit proof verified" : "Deposit proof rejected");
+    setDepositRemarks("");
     onSaved?.();
   }
 
@@ -163,62 +171,17 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
           <Field label="Reseller">{order.resellerName || "—"}</Field>
           <Field label="Reseller code">{order.resellerCode || "—"}</Field>
           {order.resellerId && (
-            <Field label="Security deposit">
-              {order.depositStatus === "VERIFIED" ? (
-                <Badge tone="green">Verified</Badge>
-              ) : (
-                <Badge tone="amber">Pending</Badge>
-              )}
-            </Field>
-          )}
-          {order.depositProofStatus && order.depositProofStatus !== "NOT_REQUIRED" && (
-            <Field label="Deposit proof">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  tone={
-                    order.depositProofStatus === "VERIFIED"
-                      ? "green"
-                      : order.depositProofStatus === "REJECTED"
-                        ? "red"
-                        : "amber"
-                  }
-                >
-                  {humanizeStatus(order.depositProofStatus)}
-                </Badge>
-                {order.depositProofUrl && (
-                  <a
-                    href={order.depositProofUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-semibold text-primary-600 underline"
-                  >
-                    View proof
-                  </a>
+            <>
+              <Field label="Reseller phone">{order.resellerPhone || "—"}</Field>
+              <Field label="Reseller email">{order.resellerEmail || "—"}</Field>
+              <Field label="Security deposit (funded)">
+                {order.depositStatus === "VERIFIED" ? (
+                  <Badge tone="green">Verified</Badge>
+                ) : (
+                  <Badge tone="amber">Pending</Badge>
                 )}
-                {order.depositProofStatus === "SUBMITTED" && (
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => handleVerifyDeposit(true)}
-                      disabled={verifying}
-                      className="!h-8 !px-3 !text-xs"
-                    >
-                      Verify
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleVerifyDeposit(false)}
-                      disabled={verifying}
-                      className="!h-8 !px-3 !text-xs"
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                )}
-              </div>
-              {order.depositProofRemarks && (
-                <p className="mt-1 text-xs text-ink-500">Remarks: {order.depositProofRemarks}</p>
-              )}
-            </Field>
+              </Field>
+            </>
           )}
           <Field label="Shipping address">{order.address || "—"}</Field>
           <Field label="Billing address">
@@ -232,6 +195,128 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
           </Field>
           <Field label="Tracking number">{order.trackingNumber || "—"}</Field>
         </dl>
+
+        {/* Security Deposit Review — the admin control surface for a
+            reseller order's deposit proof (Phase 2B-5.2). Verification and
+            rejection only update proof state + the recorded deposit amount;
+            money movement is deliberately left to later phases. */}
+        {order.depositProofStatus && order.depositProofStatus !== "NOT_REQUIRED" && (
+          <section className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-ink-900">Security Deposit Review</h3>
+              <Badge
+                tone={
+                  order.depositProofStatus === "VERIFIED"
+                    ? "green"
+                    : order.depositProofStatus === "REJECTED"
+                      ? "red"
+                      : "amber"
+                }
+              >
+                {humanizeStatus(order.depositProofStatus)}
+              </Badge>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2">
+              <span className="text-xs font-semibold text-ink-500">Required Security Deposit</span>
+              <span className="text-sm font-extrabold text-ink-900">
+                {order.requiredSecurityDeposit != null
+                  ? formatTaka(order.requiredSecurityDeposit)
+                  : "—"}
+              </span>
+            </div>
+
+            {/* Payment proof image — uploaded via the reseller's proof flow.
+                An image is recommended but NOT required; render the absence
+                explicitly so the reviewer never wonders. */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium uppercase tracking-wide text-ink-400">
+                Payment Proof Image
+              </span>
+              {order.depositProofUrl ? (
+                <div className="flex items-center gap-3 rounded-lg bg-white p-2">
+                  <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-gray-100 bg-gray-50">
+                    <Image
+                      src={order.depositProofUrl}
+                      alt="Payment proof"
+                      fill
+                      unoptimized
+                      sizes="64px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <a
+                    href={order.depositProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-primary-600 underline"
+                  >
+                    Open full image
+                  </a>
+                </div>
+              ) : (
+                <p className="rounded-lg bg-white px-3 py-2 text-xs italic text-ink-400">
+                  No image submitted — review the transaction details below.
+                </p>
+              )}
+            </div>
+
+            {/* Transaction details as entered by the reseller (bKash/TrxID/etc.) */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium uppercase tracking-wide text-ink-400">
+                Transaction Details
+              </span>
+              <p className="whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-xs text-ink-800">
+                {order.depositProofNote?.trim() || "—"}
+              </p>
+            </div>
+
+            {/* Admin remarks — required when rejecting, shown to the reseller
+                (rejection email + order timeline). */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="deposit-proof-remarks"
+                className="text-xs font-medium uppercase tracking-wide text-ink-400"
+              >
+                Admin Remarks {order.depositProofStatus === "SUBMITTED" && "(required to reject)"}
+              </label>
+              {order.depositProofStatus === "SUBMITTED" ? (
+                <textarea
+                  id="deposit-proof-remarks"
+                  value={depositRemarks}
+                  onChange={(e) => setDepositRemarks(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. TrxID confirmed with bKash statement"
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                />
+              ) : (
+                <p className="whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-xs text-ink-600">
+                  {order.depositProofRemarks?.trim() || "—"}
+                </p>
+              )}
+            </div>
+
+            {order.depositProofStatus === "SUBMITTED" && (
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => handleVerifyDeposit(true)}
+                  disabled={verifying}
+                  className="!h-9 !px-4 !text-xs"
+                >
+                  Verify Proof
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => handleVerifyDeposit(false)}
+                  disabled={verifying}
+                  className="!h-9 !px-4 !text-xs"
+                >
+                  Reject Proof
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Timeline — real OrderTimeline history (Phase 3A), not a synthetic position indicator */}
         <section className="flex flex-col gap-3">

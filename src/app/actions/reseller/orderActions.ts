@@ -542,21 +542,28 @@ export async function cancelWithdrawalRequestAction(input: {
 
 /**
  * Reseller submits payment proof for an order's outstanding security
- * deposit. Only valid while the order is awaiting submission or was
+ * deposit. The proof is an uploaded payment screenshot (recommended — see
+ * `uploadDepositProofImageAction`) and/or free-form transaction details in
+ * the note. Only valid while the order is awaiting submission or was
  * previously rejected (resubmission). Does not touch wallet balances or
  * order status — admin verification (`verifyOrderDepositProofAction`) is
  * what unblocks the order's own status transitions.
  */
 export async function submitOrderDepositProofAction(input: {
   orderId: string;
-  proofUrl: string;
+  proofUrl?: string;
   note?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
 
-    if (!input.proofUrl?.trim()) {
-      return { success: false, error: "Payment proof (screenshot/receipt URL) is required." };
+    const hasImage = Boolean(input.proofUrl?.trim());
+    const hasDetails = Boolean(input.note?.trim());
+    if (!hasImage && !hasDetails) {
+      return {
+        success: false,
+        error: "Provide a payment proof image (recommended) or your transaction details.",
+      };
     }
 
     const reseller = await prisma.reseller.findUnique({ where: { userId: user.id } });
@@ -580,7 +587,7 @@ export async function submitOrderDepositProofAction(input: {
       where: { id: input.orderId },
       data: {
         depositProofStatus: "SUBMITTED",
-        depositProofUrl: input.proofUrl.trim(),
+        depositProofUrl: input.proofUrl?.trim() || null,
         depositProofNote: input.note?.trim() || null,
         depositProofSubmittedAt: new Date(),
         depositProofRemarks: null,
@@ -593,7 +600,7 @@ export async function submitOrderDepositProofAction(input: {
         action: "DEPOSIT_PROOF_SUBMITTED",
         entityType: "Order",
         entityId: input.orderId,
-        details: { proofUrl: input.proofUrl.trim() },
+        details: { hasImage: hasImage, note: input.note?.trim() || null },
       },
     });
 

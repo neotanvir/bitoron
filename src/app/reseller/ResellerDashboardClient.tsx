@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition, useEffect } from "react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
+import { TextareaField } from "@/components/admin/form";
 import Modal from "@/components/admin/Modal";
 import DataTable from "@/components/admin/DataTable";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
 import { formatTaka } from "@/lib/format";
 import { formatDate, humanizeOrderStatus } from "@/lib/admin";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { DollarSign, Wallet, AlertCircle, Plus, ShoppingBag, Clock, TrendingUp, Settings } from "lucide-react";
+import { DollarSign, ImagePlus, Wallet, AlertCircle, Plus, ShoppingBag, Clock, TrendingUp, Settings, X } from "lucide-react";
 import type { ResellerDashboardData } from "@/app/actions/reseller/profileActions";
 import {
   getResellerProductsAction,
@@ -19,6 +20,7 @@ import {
   cancelWithdrawalRequestAction,
   submitOrderDepositProofAction,
 } from "@/app/actions/reseller/orderActions";
+import { uploadDepositProofImageAction } from "@/app/actions/reseller/depositProofActions";
 import ResellerOrderDetailModal from "@/components/reseller/ResellerOrderDetailModal";
 import { useRouter } from "next/navigation";
 
@@ -72,18 +74,28 @@ export default function ResellerDashboardClient({
   // Selected customer order detail modal state — tracks which order is open.
   const [threadOrderId, setThreadOrderId] = useState<string | null>(null);
 
-  // Deposit proof submission state
+  // Deposit proof submission state — depositProofUrl holds the uploaded
+  // image's URL (set by uploadDepositProofImageAction, not pasted by hand).
   const [depositProofOrderId, setDepositProofOrderId] = useState<string | null>(null);
   const [depositProofUrl, setDepositProofUrl] = useState("");
+  const [depositProofFileName, setDepositProofFileName] = useState("");
+  const [depositProofUploading, setDepositProofUploading] = useState(false);
   const [depositProofNote, setDepositProofNote] = useState("");
   const [depositProofError, setDepositProofError] = useState<string | null>(null);
+  const depositProofFileInputRef = useRef<HTMLInputElement>(null);
 
   // Stable identity across re-renders (e.g. every keystroke while a modal's
   // form is open) — passed as `onClose` to `Modal`, whose own focus-handling
   // effect keys off `open` only and reads `onClose` via a ref, but keeping
   // these stable too avoids relying on that alone.
   const closeOrderModal = useCallback(() => setOrderModalOpen(false), []);
-  const closeDepositProofModal = useCallback(() => setDepositProofOrderId(null), []);
+  const closeDepositProofModal = useCallback(() => {
+    setDepositProofOrderId(null);
+    setDepositProofUrl("");
+    setDepositProofFileName("");
+    setDepositProofNote("");
+    setDepositProofError(null);
+  }, []);
   const closeThreadModal = useCallback(() => setThreadOrderId(null), []);
   const closeWithdrawModal = useCallback(() => setWithdrawModalOpen(false), []);
 
@@ -182,17 +194,54 @@ export default function ResellerDashboardClient({
     setThreadOrderId(orderId);
   }
 
+  async function handleDepositProofUpload(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setDepositProofError("Only image files are allowed.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setDepositProofError("Image is too large (max 8MB).");
+      return;
+    }
+    setDepositProofError(null);
+    setDepositProofUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await uploadDepositProofImageAction(formData);
+      if (!res.success) {
+        setDepositProofError(res.error || "Failed to upload image.");
+        return;
+      }
+      setDepositProofUrl(res.url);
+      setDepositProofFileName(res.name);
+    } finally {
+      setDepositProofUploading(false);
+      if (depositProofFileInputRef.current) {
+        depositProofFileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handleRemoveDepositProofImage() {
+    setDepositProofUrl("");
+    setDepositProofFileName("");
+  }
+
   function handleSubmitDepositProof() {
     if (!depositProofOrderId) return;
-    if (!depositProofUrl.trim()) {
-      setDepositProofError("Payment proof (screenshot/receipt URL) is required.");
+    const hasImage = Boolean(depositProofUrl.trim());
+    const hasDetails = Boolean(depositProofNote.trim());
+    if (!hasImage && !hasDetails) {
+      setDepositProofError("Provide a payment proof image (recommended) or your transaction details.");
       return;
     }
     setDepositProofError(null);
     startTransition(async () => {
       const res = await submitOrderDepositProofAction({
         orderId: depositProofOrderId,
-        proofUrl: depositProofUrl.trim(),
+        proofUrl: depositProofUrl.trim() || undefined,
         note: depositProofNote.trim() || undefined,
       });
       if (!res.success) {
@@ -201,6 +250,7 @@ export default function ResellerDashboardClient({
       }
       setDepositProofOrderId(null);
       setDepositProofUrl("");
+      setDepositProofFileName("");
       setDepositProofNote("");
       router.refresh();
     });
@@ -716,13 +766,13 @@ export default function ResellerDashboardClient({
             open
             onClose={closeDepositProofModal}
             title="Submit Security Deposit Proof"
-            description="Paste a link to your payment screenshot/receipt (e.g. from Cloudinary, Google Drive, or Imgur). An admin will verify it before this order can proceed."
+            description="Upload a payment screenshot (recommended) and/or enter your transaction details. A Bitoron admin will verify it before this order can proceed."
             footer={
               <div className="flex justify-end gap-2">
                 <Button variant="secondary" onClick={closeDepositProofModal}>
                   Cancel
                 </Button>
-                <Button onClick={handleSubmitDepositProof} disabled={isPending}>
+                <Button onClick={handleSubmitDepositProof} disabled={isPending || depositProofUploading}>
                   {isPending ? "Submitting…" : "Submit Proof"}
                 </Button>
               </div>
@@ -732,18 +782,73 @@ export default function ResellerDashboardClient({
               {depositProofError && (
                 <div className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">{depositProofError}</div>
               )}
-              <TextField
-                label="Payment proof URL"
-                value={depositProofUrl}
-                onChange={setDepositProofUrl}
-                placeholder="https://…"
-                required
-              />
-              <TextField
-                label="Note (optional)"
+
+              <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
+                <span className="text-xs font-semibold text-ink-500">Required Security Deposit</span>
+                <span className="text-sm font-extrabold text-ink-900">
+                  {formatTaka(initialData?.requiredSecurityDeposit ?? 0)}
+                </span>
+              </div>
+
+              {/* Payment Proof Image (Recommended) — uploaded directly, never a pasted URL */}
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-semibold text-ink-800">Payment Proof Image (Recommended)</span>
+                <input
+                  ref={depositProofFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleDepositProofUpload(e.target.files?.[0])}
+                />
+                {depositProofUrl ? (
+                  <div className="flex items-start gap-3 rounded-xl border border-gray-200 p-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={depositProofUrl}
+                      alt="Payment proof preview"
+                      className="size-20 shrink-0 rounded-lg border border-gray-100 object-cover"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <span className="truncate text-xs font-medium text-ink-700">{depositProofFileName || "Uploaded image"}</span>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="secondary"
+                          className="h-8 px-3 text-xs"
+                          onClick={() => depositProofFileInputRef.current?.click()}
+                          disabled={depositProofUploading}
+                        >
+                          <ImagePlus className="size-3.5" aria-hidden="true" />
+                          Replace
+                        </Button>
+                        <Button variant="secondary" className="h-8 px-3 text-xs" onClick={handleRemoveDepositProofImage} disabled={depositProofUploading}>
+                          <X className="size-3.5" aria-hidden="true" />
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => depositProofFileInputRef.current?.click()}
+                    disabled={depositProofUploading}
+                    className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center transition-colors hover:border-primary-400 hover:bg-primary-50/40 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <ImagePlus className="size-6 text-ink-400" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-ink-700">
+                      {depositProofUploading ? "Uploading…" : "Upload screenshot"}
+                    </span>
+                    <span className="text-[11px] text-ink-400">PNG/JPG up to 8MB</span>
+                  </button>
+                )}
+              </div>
+
+              <TextareaField
+                label="Transaction Details"
                 value={depositProofNote}
-                onChange={setDepositProofNote}
-                placeholder="e.g. bKash transaction ID"
+                onChange={(value) => setDepositProofNote(value)}
+                rows={4}
+                placeholder={"e.g.\nbKash payment\nAmount: ৳200\nTrxID: ABC123XYZ\nSender: 017XXXXXXXX\nDate: 16 Aug 2026"}
               />
             </div>
           </Modal>

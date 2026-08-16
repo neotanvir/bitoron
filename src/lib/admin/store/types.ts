@@ -243,11 +243,18 @@ export interface AdminOrder {
   resellerCode?: string | null;
   referralNumber?: string | null;
   referralCode?: string | null;
+  /** Reseller account contact (for deposit-proof review support); null when absent/sentinel. */
+  resellerPhone?: string | null;
+  resellerEmail?: string | null;
   /** Whether the attributing reseller's wallet currently meets their required security deposit. Null for non-reseller orders. */
   depositStatus?: "PENDING" | "VERIFIED" | null;
+  /** The reseller's resolved required security-deposit floor (override → SystemSetting → default). Null for non-reseller orders. */
+  requiredSecurityDeposit?: number | null;
   /** Per-order deposit proof-of-payment gate status; null/"NOT_REQUIRED" when no proof was ever needed for this order. */
   depositProofStatus?: "NOT_REQUIRED" | "PENDING_SUBMISSION" | "SUBMITTED" | "VERIFIED" | "REJECTED" | null;
   depositProofUrl?: string | null;
+  /** Reseller-entered transaction details accompanying the proof submission. */
+  depositProofNote?: string | null;
   depositProofRemarks?: string | null;
   createdAt: string;
   updatedAt: string;

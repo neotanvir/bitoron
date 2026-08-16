@@ -16,9 +16,14 @@ import { sendEmail } from "@/lib/email/service";
 import { depositApprovedTemplate } from "@/lib/email/templates/depositApproved";
 import { depositRejectedTemplate } from "@/lib/email/templates/depositRejected";
 import { isPhoneEmail, emailError, normalizePhone } from "@/lib/auth/validation";
+import { formatTaka } from "@/lib/format";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">): AdminOrder {
+function mapPrismaOrderToAdminOrder(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  o: any,
+  depositStatusByResellerId?: Map<string, "PENDING" | "VERIFIED">,
+  requiredDepositByResellerId?: Map<string, number>,
+): AdminOrder {
   const addressStr = o.shippingAddress
     ? [
         o.shippingAddress.line1,
@@ -75,9 +80,16 @@ function mapPrismaOrderToAdminOrder(o: any, depositStatusByResellerId?: Map<stri
       o.reseller?.storeName ||
       (o.resellerId ? (o.reseller?.referralNumber || o.reseller?.referralCode || "Reseller") : null),
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
+    resellerPhone: o.reseller?.user?.phone ?? null,
+    resellerEmail:
+      o.reseller?.user?.email && !isPhoneEmail(o.reseller.user.email) ? o.reseller.user.email : null,
     depositStatus: o.resellerId ? (depositStatusByResellerId?.get(o.resellerId) ?? "PENDING") : null,
+    requiredSecurityDeposit: o.resellerId
+      ? (requiredDepositByResellerId?.get(o.resellerId) ?? null)
+      : null,
     depositProofStatus: o.depositProofStatus ?? null,
     depositProofUrl: o.depositProofUrl ?? null,
+    depositProofNote: o.depositProofNote ?? null,
     depositProofRemarks: o.depositProofRemarks ?? null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
@@ -88,7 +100,7 @@ const ORDER_INCLUDE = {
   items: true,
   user: { select: { id: true, name: true, email: true, phone: true } },
   shippingAddress: true,
-  reseller: { include: { user: { select: { name: true } } } },
+  reseller: { include: { user: { select: { name: true, email: true, phone: true } } } },
   courierTrackings: { orderBy: { createdAt: "desc" as const }, take: 1 },
   notes: { orderBy: { createdAt: "desc" as const } },
 };
@@ -132,11 +144,12 @@ export async function getAdminOrdersAction(filter?: {
     orderBy: { createdAt: "desc" },
   });
 
-  // Resolve each distinct attributing reseller's deposit-funded status once
-  // (not per order) — read-only wallet projection, same resolver the
-  // checkout success page uses, never touches the ledger.
+  // Resolve each distinct attributing reseller's deposit-funded status and
+  // required floor once (not per order) — read-only wallet projection, same
+  // resolver the checkout success page uses, never touches the ledger.
   const resellerIds = [...new Set(dbOrders.map((o) => o.resellerId).filter((id): id is string => Boolean(id)))];
   const depositStatusByResellerId = new Map<string, "PENDING" | "VERIFIED">();
+  const requiredDepositByResellerId = new Map<string, number>();
   if (resellerIds.length > 0) {
     const resellers = await prisma.reseller.findMany({
       where: { id: { in: resellerIds } },
@@ -150,6 +163,7 @@ export async function getAdminOrdersAction(filter?: {
           ),
           walletProjectionService.getProjectedBalance(r.userId),
         ]);
+        requiredDepositByResellerId.set(r.id, required);
         depositStatusByResellerId.set(r.id, projection.totalBalance >= required ? "VERIFIED" : "PENDING");
       }),
     );
@@ -167,7 +181,9 @@ export async function getAdminOrdersAction(filter?: {
       ? dbOrders.map((o) => ({ ...o, notes: o.notes.filter((n) => !n.isPrivate) }))
       : dbOrders.map((o) => ({ ...o, notes: [] }));
 
-  return scopedOrders.map((o) => mapPrismaOrderToAdminOrder(o, depositStatusByResellerId));
+  return scopedOrders.map((o) =>
+    mapPrismaOrderToAdminOrder(o, depositStatusByResellerId, requiredDepositByResellerId),
+  );
 }
 
 export async function updateOrderStatusAction(input: {
@@ -474,10 +490,32 @@ export async function verifyOrderDepositProofAction(input: {
   try {
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
+    // Rejecting a reseller's payment proof must always carry a reason —
+    // it's what the rejection email/template and the reseller-side display
+    // build on, so an unexplained rejection is never accepted.
+    if (!input.approve && !input.remarks?.trim()) {
+      return { success: false, error: "A remark/reason is required to reject a deposit proof." };
+    }
+
     const order = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id: input.orderId } });
       if (!existing) {
         throw new Error("Order not found.");
+      }
+
+      // On verification, record the held security-deposit amount on the
+      // order using the reseller's resolved required floor (override →
+      // SystemSetting → default). Pure data capture for the later release /
+      // failed-delivery phases — no wallet or ledger write happens here.
+      let verifiedSecurityDeposit: number | undefined;
+      if (input.approve && existing.resellerId) {
+        const reseller = await tx.reseller.findUnique({
+          where: { id: existing.resellerId },
+          select: { securityDepositOverride: true },
+        });
+        verifiedSecurityDeposit = await resolveResellerSecurityDeposit(
+          reseller?.securityDepositOverride != null ? Number(reseller.securityDepositOverride) : null,
+        );
       }
 
       const claimed = await tx.order.updateMany({
@@ -487,6 +525,7 @@ export async function verifyOrderDepositProofAction(input: {
           depositProofVerifiedAt: new Date(),
           depositProofVerifiedBy: admin.id,
           depositProofRemarks: input.remarks?.trim() || null,
+          ...(verifiedSecurityDeposit != null ? { securityDeposit: verifiedSecurityDeposit } : {}),
         },
       });
 
@@ -495,6 +534,29 @@ export async function verifyOrderDepositProofAction(input: {
           `Deposit proof is '${existing.depositProofStatus}', not awaiting verification.`,
         );
       }
+
+      // Same timeline pattern every order state change uses — the reseller
+      // sees this row in their order thread, so the rejection reason is
+      // visible to them without a separate notification surface.
+      await tx.orderTimeline.create({
+        data: {
+          orderId: input.orderId,
+          status: existing.status,
+          financialStatus: existing.financialStatus,
+          title: input.approve
+            ? "Security deposit proof verified"
+            : "Security deposit proof rejected",
+          description: [
+            input.remarks?.trim() ? `Admin remarks: ${input.remarks.trim()}` : null,
+            verifiedSecurityDeposit != null
+              ? `Recorded security deposit: ${formatTaka(verifiedSecurityDeposit)}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          createdBy: admin.id,
+        },
+      });
 
       return existing;
     });
