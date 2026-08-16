@@ -130,8 +130,8 @@ export default function ResellerOrderDetailModal({ orderId, onClose }: ResellerO
             </h3>
             <ul className="divide-y divide-gray-100">
               {order.items.map((item) => (
-                <li key={item.id} className="flex items-center gap-3 py-3 text-xs">
-                  <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-gray-50 border border-gray-100">
+                <li key={item.id} className="flex items-start gap-3 py-3 text-xs">
+                  <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-gray-50 border border-gray-100 mt-0.5">
                     {item.imageUrl ? (
                       <Image
                         src={item.imageUrl}
@@ -147,16 +147,22 @@ export default function ResellerOrderDetailModal({ orderId, onClose }: ResellerO
                       </div>
                     )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-ink-900">{item.productName}</p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-bold text-ink-900 leading-tight">{item.productName}</p>
                     {item.sku && <p className="text-ink-400 font-mono text-[11px]">SKU: {item.sku}</p>}
+                    <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-600">
+                      <span>Base Price: <strong className="text-ink-800">{formatTaka(item.unitCost)}</strong></span>
+                      <span className="text-gray-300">|</span>
+                      <span>Selling Price: <strong className="text-ink-800">{formatTaka(item.sellingPrice)}</strong></span>
+                      <span className="text-gray-300">|</span>
+                      <span>Qty: <strong className="text-ink-800">{item.quantity}</strong></span>
+                    </div>
                   </div>
-                  <div className="text-right text-ink-600">
-                    <p className="font-semibold text-ink-900">{formatTaka(item.sellingPrice)}</p>
-                    <p className="text-[11px] text-ink-400">Qty: {item.quantity}</p>
-                  </div>
-                  <div className="text-right font-bold text-ink-900 w-20">
-                    {formatTaka(item.lineTotal)}
+                  <div className="text-right text-xs shrink-0 pl-2">
+                    <p className="font-bold text-ink-900">{formatTaka(item.lineTotal)}</p>
+                    <p className="text-[11px] font-semibold text-success-600">
+                      Profit: {formatTaka(item.resellerProfit)}
+                    </p>
                   </div>
                 </li>
               ))}

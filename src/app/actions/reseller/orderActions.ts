@@ -630,6 +630,7 @@ export interface ResellerOrderDetailData {
     productName: string;
     sku: string | null;
     quantity: number;
+    unitCost: number;
     sellingPrice: number;
     lineTotal: number;
     resellerProfit: number;
@@ -726,6 +727,7 @@ export async function getResellerOrderDetailAction(
           productName: i.productName,
           sku: i.sku || null,
           quantity: i.quantity,
+          unitCost: Number(i.unitCost),
           sellingPrice: Number(i.unitPrice),
           lineTotal: Number(i.lineTotal),
           resellerProfit: Number(i.lineProfit),
