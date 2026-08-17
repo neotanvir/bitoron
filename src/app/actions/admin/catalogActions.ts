@@ -365,7 +365,15 @@ export async function getAdminProductDetailAction(
       ratingAverage: p.ratingAverage,
       createdAt: p.createdAt.toISOString(),
       description: p.description ?? "",
-      images: p.images.map((img) => ({ id: img.id, url: getMediaUrl(img), name: img.alt || "Product image" })),
+      images: p.images.map((img) => ({
+        id: img.id,
+        url: getMediaUrl(img),
+        name: img.alt || "Product image",
+        // Preserved so edit-save rewrites ProductImage rows with their
+        // existing MediaAsset link — omitting this severed the link on
+        // every admin edit (the Phase-Gallery severing bug).
+        mediaAssetId: img.mediaAssetId ?? null,
+      })),
       productType: variants.length > 1 ? "VARIABLE" : "SIMPLE",
       attributes,
       variants,
