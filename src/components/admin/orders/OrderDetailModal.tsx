@@ -19,9 +19,11 @@ import {
   useProduct,
 } from "@/lib/admin/store";
 import type { AdminOrder } from "@/lib/admin/store";
+import type { OrderStatus } from "@prisma/client";
 import {
   verifyOrderDepositProofAction,
   settleFailedDeliveryAction,
+  correctOrderStatusAction,
 } from "@/app/actions/admin/orderActions";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -148,11 +150,42 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
     onSaved?.();
   }
 
+  const [showCorrectionModal, setShowCorrectionModal] = useState(false);
+  const [correctionTargetStatus, setCorrectionTargetStatus] = useState<OrderStatus>("PROCESSING");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [correctingStatus, setCorrectingStatus] = useState(false);
+
+  async function handleCorrectStatus() {
+    const reason = correctionReason.trim();
+    if (reason.length < 5) {
+      toastError("A valid correction reason (minimum 5 characters) is required.");
+      return;
+    }
+    setCorrectingStatus(true);
+    const result = await correctOrderStatusAction({
+      orderId: order.id,
+      targetStatus: correctionTargetStatus,
+      reason,
+    });
+    setCorrectingStatus(false);
+    if (!result.success) {
+      toastError(result.error ?? "Failed to correct order status.");
+      return;
+    }
+    success(`Order status corrected to ${humanizeOrderStatus(correctionTargetStatus)}.`);
+    setShowCorrectionModal(false);
+    setCorrectionReason("");
+    onSaved?.();
+  }
+
   const subtotal = orderSubtotal(order.items);
   const itemDiscount = order.items.reduce((sum, item) => sum + item.discount, 0);
   const grandTotal = orderGrandTotal(order);
   const courierName =
     COURIER_COMPANIES.find((c) => c.id === order.courier)?.name ?? order.courier ?? "—";
+
+  const canCorrectStatus =
+    order.financialStatus !== "SETTLED" && order.financialStatus !== "OUTSTANDING_DUE";
 
   return (
     <Modal
@@ -181,10 +214,91 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
             {humanizeStatus(order.paymentStatus)}
           </Badge>
           <Badge tone="gray">{PAYMENT_LABELS[order.paymentMethod]}</Badge>
+          {canCorrectStatus && (
+            <Button
+              variant="outline"
+              onClick={() => setShowCorrectionModal(true)}
+              className="!h-7 !px-2.5 !text-xs text-ink-600 hover:text-ink-900"
+            >
+              Correct status
+            </Button>
+          )}
           <span className="ml-auto text-xs text-ink-400">
             Updated {formatDate(new Date(order.updatedAt))}
           </span>
         </div>
+
+        {/* Correction Modal */}
+        {showCorrectionModal && (
+          <Modal
+            open
+            onClose={() => setShowCorrectionModal(false)}
+            size="md"
+            title="Correct Order Status"
+            description={`Reopen or operationally correct physical status for order #${order.orderNumber}.`}
+            footer={
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => setShowCorrectionModal(false)}
+                  disabled={correctingStatus}
+                >
+                  Cancel
+                </Button>
+                <Button onClick={handleCorrectStatus} disabled={correctingStatus}>
+                  Submit Correction
+                </Button>
+              </div>
+            }
+          >
+            <div className="flex flex-col gap-4 py-2">
+              <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200">
+                <p className="font-semibold">Financial Safety Safeguard:</p>
+                <p className="mt-0.5">
+                  Operational status corrections are permitted ONLY on unsettled orders. If financial
+                  settlement has already occurred, correction will be blocked.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="target-correction-status"
+                  className="text-xs font-medium uppercase tracking-wide text-ink-400"
+                >
+                  Target Status
+                </label>
+                <select
+                  id="target-correction-status"
+                  value={correctionTargetStatus}
+                  onChange={(e) => setCorrectionTargetStatus(e.target.value as OrderStatus)}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                >
+                  <option value="PENDING">Pending (Reopen Order)</option>
+                  <option value="HOLD_APPLIED">Approved (Hold Applied)</option>
+                  <option value="PROCESSING">Processing</option>
+                  <option value="SHIPPED">In Transit (Shipped)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="correction-reason"
+                  className="text-xs font-medium uppercase tracking-wide text-ink-400"
+                >
+                  Mandatory Reason for Correction
+                </label>
+                <textarea
+                  id="correction-reason"
+                  value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)}
+                  rows={3}
+                  placeholder="Explain why the operational status is being corrected (e.g. Accidental cancellation click; customer requested fulfillment resumption)"
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                />
+              </div>
+            </div>
+          </Modal>
+        )}
 
         {/* Customer + fulfillment details */}
         <dl className="grid gap-4 rounded-xl border border-gray-100 bg-gray-50/70 p-4 sm:grid-cols-2">

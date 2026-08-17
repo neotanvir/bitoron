@@ -655,3 +655,93 @@ export async function settleFailedDeliveryAction(input: {
   }
 }
 
+/**
+ * Operationally corrects an order's physical status (e.g. reversing an accidental
+ * status misclick) while strictly enforcing financial safety guards.
+ *
+ * Hard-blocks correction if the order has a finalized financial settlement
+ * (`financialStatus === "SETTLED" || "OUTSTANDING_DUE"`) or an existing `SettlementRecord`.
+ */
+export async function correctOrderStatusAction(input: {
+  orderId: string;
+  targetStatus: OrderStatus;
+  reason: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (!input.reason || input.reason.trim().length < 5) {
+      return {
+        success: false,
+        error: "A valid correction reason (minimum 5 characters) is required.",
+      };
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { id: input.orderId },
+      include: { settlementRecord: true },
+    });
+
+    if (!order) {
+      return { success: false, error: "Order not found." };
+    }
+
+    if (
+      order.financialStatus === "SETTLED" ||
+      order.financialStatus === "OUTSTANDING_DUE" ||
+      order.settlementRecord !== null
+    ) {
+      return {
+        success: false,
+        error:
+          "Cannot operationally correct status on an order with finalized financial settlement. Financial reversal required.",
+      };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: input.orderId },
+        data: {
+          status: input.targetStatus,
+          updatedBy: admin.id,
+        },
+      });
+
+      await tx.orderTimeline.create({
+        data: {
+          orderId: input.orderId,
+          status: input.targetStatus,
+          financialStatus: order.financialStatus,
+          title: "Order status corrected",
+          description: `Status manually corrected from ${order.status} to ${input.targetStatus}. Reason: ${input.reason.trim()}`,
+          createdBy: admin.id,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "ORDER_STATUS_CORRECTED",
+          entityType: "Order",
+          entityId: input.orderId,
+          details: {
+            fromStatus: order.status,
+            toStatus: input.targetStatus,
+            reason: input.reason.trim(),
+          },
+        },
+      });
+    });
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+    revalidatePath("/reseller");
+
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to correct order status.";
+    return { success: false, error: message };
+  }
+}
+
+
