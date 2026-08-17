@@ -67,7 +67,6 @@ export class WalletProjectionService {
           break;
         case "withdrawal":
         case "delivery_deduction":
-        case "delivery_cost_deduction":
           totalBalance -= amount;
           break;
         case "reseller_profit":

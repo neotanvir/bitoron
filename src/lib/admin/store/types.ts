@@ -256,6 +256,9 @@ export interface AdminOrder {
   /** Reseller-entered transaction details accompanying the proof submission. */
   depositProofNote?: string | null;
   depositProofRemarks?: string | null;
+  financialStatus?: string | null;
+  deliveryCost?: number | null;
+  depositRefund?: number | null;
   createdAt: string;
   updatedAt: string;
 }

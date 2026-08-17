@@ -19,7 +19,10 @@ import {
   useProduct,
 } from "@/lib/admin/store";
 import type { AdminOrder } from "@/lib/admin/store";
-import { verifyOrderDepositProofAction } from "@/app/actions/admin/orderActions";
+import {
+  verifyOrderDepositProofAction,
+  settleFailedDeliveryAction,
+} from "@/app/actions/admin/orderActions";
 import { useToast } from "@/components/ui/ToastProvider";
 
 interface OrderDetailModalProps {
@@ -104,6 +107,27 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
   const { success, error: toastError } = useToast();
   const [verifying, setVerifying] = useState(false);
   const [depositRemarks, setDepositRemarks] = useState("");
+
+  const [settlingFailedDelivery, setSettlingFailedDelivery] = useState(false);
+  const [failedDeliveryChargeInput, setFailedDeliveryChargeInput] = useState("80");
+
+  async function handleSettleFailedDelivery() {
+    const chargeNum = Math.max(0, Number(failedDeliveryChargeInput) || 0);
+    setSettlingFailedDelivery(true);
+    const result = await settleFailedDeliveryAction({
+      orderId: order.id,
+      failedDeliveryCharge: chargeNum,
+    });
+    setSettlingFailedDelivery(false);
+    if (!result.success) {
+      toastError(result.error ?? "Failed to settle failed delivery.");
+      return;
+    }
+    success(
+      `Failed delivery settled. Refund: ৳${result.refundAmount}${result.dueIncurred ? `, Outstanding Due: ৳${result.dueIncurred}` : ""}`,
+    );
+    onSaved?.();
+  }
 
   async function handleVerifyDeposit(approve: boolean) {
     const remarks = depositRemarks.trim();
@@ -313,6 +337,91 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
                 >
                   Reject Proof
                 </Button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Failed Delivery Settlement (Phase 2B-5.3) */}
+        {order.resellerId && (
+          <section className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-ink-900">Failed Delivery & Deposit Settlement</h3>
+              {order.financialStatus === "SETTLED" ? (
+                <Badge tone="green">Settled</Badge>
+              ) : order.financialStatus === "OUTSTANDING_DUE" ? (
+                <Badge tone="red">Outstanding Due</Badge>
+              ) : (
+                <Badge tone="amber">Pending Settlement</Badge>
+              )}
+            </div>
+
+            {order.financialStatus === "SETTLED" || order.financialStatus === "OUTSTANDING_DUE" ? (
+              <div className="grid gap-2 rounded-lg bg-white p-3 text-xs text-ink-700 sm:grid-cols-3">
+                <div>
+                  <span className="text-ink-400">Security Deposit:</span>{" "}
+                  <span className="font-semibold text-ink-900">{formatTaka(order.requiredSecurityDeposit ?? 200)}</span>
+                </div>
+                <div>
+                  <span className="text-ink-400">Failed Delivery Charge:</span>{" "}
+                  <span className="font-semibold text-ink-900">{formatTaka(order.deliveryCost ?? 0)}</span>
+                </div>
+                <div>
+                  <span className="text-ink-400">Deposit Refunded:</span>{" "}
+                  <span className="font-semibold text-success-600">{formatTaka(order.depositRefund ?? 0)}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="failed-delivery-charge-input" className="text-xs font-medium uppercase tracking-wide text-ink-400">
+                    Failed Delivery Charge (৳)
+                  </label>
+                  <input
+                    id="failed-delivery-charge-input"
+                    type="number"
+                    min="0"
+                    value={failedDeliveryChargeInput}
+                    onChange={(e) => setFailedDeliveryChargeInput(e.target.value)}
+                    placeholder="80"
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                  />
+                </div>
+
+                {(() => {
+                  const reqDeposit = order.requiredSecurityDeposit ?? 200;
+                  const chargeNum = Math.max(0, Number(failedDeliveryChargeInput) || 0);
+                  const calcRefund = Math.max(0, reqDeposit - chargeNum);
+                  const calcDue = Math.max(0, chargeNum - reqDeposit);
+                  return (
+                    <div className="flex flex-col gap-1 rounded-lg bg-white p-3 text-xs">
+                      <div className="flex justify-between text-ink-600">
+                        <span>Security Deposit:</span>
+                        <span className="font-semibold text-ink-900">{formatTaka(reqDeposit)}</span>
+                      </div>
+                      <div className="flex justify-between text-ink-600">
+                        <span>Failed Delivery Charge:</span>
+                        <span className="font-semibold text-ink-900">{formatTaka(chargeNum)}</span>
+                      </div>
+                      <div className="mt-1 flex justify-between border-t border-gray-100 pt-1 font-bold">
+                        <span>Refund to Reseller:</span>
+                        <span className="text-success-600">{formatTaka(calcRefund)}</span>
+                      </div>
+                      {calcDue > 0 && (
+                        <div className="flex justify-between font-bold text-red-600">
+                          <span>Outstanding Due Incurred:</span>
+                          <span>{formatTaka(calcDue)}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="flex justify-end">
+                  <Button onClick={handleSettleFailedDelivery} disabled={settlingFailedDelivery} className="!h-9 !px-4 !text-xs">
+                    {settlingFailedDelivery ? "Settling…" : "Settle Failed Delivery"}
+                  </Button>
+                </div>
               </div>
             )}
           </section>

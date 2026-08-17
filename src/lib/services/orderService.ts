@@ -294,17 +294,85 @@ export class OrderService {
         },
       });
 
-      // Security deposit hold/release lives entirely in the WalletTransaction
-      // ledger (via WalletProjectionService downstream) — never the in-memory
-      // WalletService. Skip when there's nothing held: an order only ever
-      // gets a real "hold" ledger entry if a security deposit was actually
-      // charged at placement time, and most orders today have none.
+      // Security deposit settlement:
+      // 1. On DELIVERED: full deposit refund (depositAmount)
+      // 2. On CANCELLED (pre-shipment): full deposit refund (depositAmount)
       const depositAmount = Number(existing.securityDeposit);
-      if (depositAmount > 0 && existing.resellerId) {
-        if (newStatus === "SHIPPED") {
+      const isPreShipmentCancel = newStatus === "CANCELLED" && !existing.handedToCourierAt;
+      const isSettlementEligible =
+        (isEnteringDelivered || isPreShipmentCancel) &&
+        depositAmount > 0 &&
+        existing.resellerId &&
+        existing.financialStatus !== "SETTLED";
+
+      if (isSettlementEligible && existing.resellerId) {
+        const reseller = await tx.reseller.findUnique({
+          where: { id: existing.resellerId },
+          select: { userId: true },
+        });
+
+        if (reseller) {
+          const alreadyRefunded = await walletRepository.findLedgerEntryByOrderAndType(
+            orderId,
+            "deposit_refund",
+            tx,
+          );
+
+          if (!alreadyRefunded) {
+            try {
+              await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
+            } catch {
+              // Ignore if no hold transaction exists (e.g. deposit was verified via offline payment proof)
+            }
+
+            await walletRepository.appendLedgerEntry(
+              {
+                userId: reseller.userId,
+                orderId,
+                type: "deposit_refund",
+                status: "COMPLETED",
+                amount: depositAmount,
+                referenceId: orderId,
+                remarks: isEnteringDelivered
+                  ? `Security deposit refund on delivery of order #${existing.orderNumber}`
+                  : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
+                description: isEnteringDelivered
+                  ? `Security deposit refund on delivery of order #${existing.orderNumber}`
+                  : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
+                createdBy: updatedBy,
+              },
+              tx,
+            );
+
+            await tx.settlementRecord.create({
+              data: {
+                orderId,
+                resellerId: existing.resellerId,
+                securityDeposit: depositAmount,
+                deliveryCost: 0,
+                depositRefund: depositAmount,
+                outstandingDueIncurred: 0,
+                settledBy: updatedBy,
+              },
+            });
+
+            await tx.order.update({
+              where: { id: orderId },
+              data: {
+                depositRefund: depositAmount,
+                deliveryCost: 0,
+                financialStatus: "SETTLED",
+                settledAt: new Date(),
+                settledBy: updatedBy,
+              },
+            });
+          }
+        }
+      } else if (depositAmount > 0 && existing.resellerId && newStatus === "SHIPPED") {
+        try {
           await walletRepository.transitionLedgerHoldStatus(orderId, "CONSUMED", tx);
-        } else if (newStatus === "CANCELLED" && !existing.handedToCourierAt) {
-          await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
+        } catch {
+          // Ignore if no hold transaction exists
         }
       }
 
@@ -442,59 +510,169 @@ export class OrderService {
   }
 
   /**
-   * Settles order finances after delivery / return inside transactional boundary.
+   * Settles order security deposit for failed delivery / customer refusal.
+   * Mandated Rule: refund = max(0, securityDeposit - failedDeliveryCharge)
+   * If failedDeliveryCharge > securityDeposit: refund = 0, outstandingDue = charge - securityDeposit
+   */
+  public static async settleFailedDelivery(params: {
+    orderId: string;
+    failedDeliveryCharge: number;
+    settledBy: string;
+    remarks?: string;
+  }): Promise<{ order: Order; settlement: SettlementRecord; refundAmount: number; dueIncurred: number }> {
+    const { orderId, failedDeliveryCharge, settledBy, remarks } = params;
+    const charge = Math.max(0, failedDeliveryCharge);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({ where: { id: orderId } });
+      if (!existing) {
+        throw new Error(`Order '${orderId}' not found`);
+      }
+
+      if (!existing.resellerId) {
+        throw new Error(`Order '${orderId}' has no reseller assigned.`);
+      }
+
+      if (existing.financialStatus === "SETTLED") {
+        throw new Error(`Order '${orderId}' has already been settled.`);
+      }
+
+      const reseller = await tx.reseller.findUnique({
+        where: { id: existing.resellerId },
+        select: { userId: true },
+      });
+
+      if (!reseller) {
+        throw new Error(`Reseller user not found for reseller id '${existing.resellerId}'`);
+      }
+
+      const depositAmount = Number(existing.securityDeposit);
+      const refundAmount = Math.max(0, depositAmount - charge);
+      const dueIncurred = Math.max(0, charge - depositAmount);
+
+      const alreadyRefunded = await walletRepository.findLedgerEntryByOrderAndType(
+        orderId,
+        "deposit_refund",
+        tx,
+      );
+      const alreadyDeducted = await walletRepository.findLedgerEntryByOrderAndType(
+        orderId,
+        "delivery_cost_deduction",
+        tx,
+      );
+
+      if (alreadyRefunded || alreadyDeducted) {
+        throw new Error(`Order '${orderId}' already has a settlement ledger entry.`);
+      }
+
+      if (refundAmount > 0) {
+        await walletRepository.appendLedgerEntry(
+          {
+            userId: reseller.userId,
+            orderId,
+            type: "deposit_refund",
+            status: "COMPLETED",
+            amount: refundAmount,
+            referenceId: orderId,
+            remarks:
+              remarks ||
+              `Security deposit refund net of failed delivery charge (Deposit BDT ${depositAmount} - Charge BDT ${charge} = BDT ${refundAmount})`,
+            description:
+              remarks ||
+              `Security deposit refund net of failed delivery charge for order #${existing.orderNumber}`,
+            createdBy: settledBy,
+          },
+          tx,
+        );
+      } else if (dueIncurred > 0) {
+        await walletRepository.appendLedgerEntry(
+          {
+            userId: reseller.userId,
+            orderId,
+            type: "delivery_cost_deduction",
+            status: "COMPLETED",
+            amount: dueIncurred,
+            referenceId: orderId,
+            remarks:
+              remarks ||
+              `Delivery cost deduction exceeding security deposit (Deposit BDT ${depositAmount}, Charge BDT ${charge}, Due BDT ${dueIncurred})`,
+            description:
+              remarks ||
+              `Delivery cost deduction exceeding security deposit for order #${existing.orderNumber}`,
+            createdBy: settledBy,
+          },
+          tx,
+        );
+
+        await tx.wallet.update({
+          where: { userId: reseller.userId },
+          data: { outstandingDue: { increment: dueIncurred } },
+        });
+      }
+
+      const settlement = await tx.settlementRecord.create({
+        data: {
+          orderId,
+          resellerId: existing.resellerId,
+          securityDeposit: depositAmount,
+          deliveryCost: charge,
+          depositRefund: refundAmount,
+          outstandingDueIncurred: dueIncurred,
+          settledBy,
+        },
+      });
+
+      const finalFinancialStatus = dueIncurred > 0 ? "OUTSTANDING_DUE" : "SETTLED";
+
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: "RETURNED",
+          courierReturnFee: charge,
+          deliveryCost: charge,
+          depositRefund: refundAmount,
+          financialStatus: finalFinancialStatus,
+          settledAt: new Date(),
+          settledBy,
+        },
+      });
+
+      await tx.orderTimeline.create({
+        data: {
+          orderId,
+          status: "RETURNED",
+          financialStatus: finalFinancialStatus,
+          title: "Failed delivery settled",
+          description: `Failed delivery charge: ৳${charge}, Deposit Refund: ৳${refundAmount}${dueIncurred > 0 ? `, Outstanding Due: ৳${dueIncurred}` : ""}`,
+          createdBy: settledBy,
+        },
+      });
+
+      return { order: updatedOrder, settlement, refundAmount, dueIncurred };
+    });
+
+    return {
+      order: result.order as unknown as Order,
+      settlement: result.settlement as unknown as SettlementRecord,
+      refundAmount: result.refundAmount,
+      dueIncurred: result.dueIncurred,
+    };
+  }
+
+  /**
+   * Legacy settleOrder alias for backward-compatibility with tests.
    */
   public static async settleOrder(params: {
     orderId: string;
     deliveryCost: number;
     settledBy: string;
   }): Promise<{ order: Order; settlement: SettlementRecord }> {
-    const { orderId, deliveryCost, settledBy } = params;
-
-    const existing = await prisma.order.findUnique({ where: { id: orderId } });
-    if (!existing) {
-      throw new Error(`Order '${orderId}' not found`);
-    }
-
-    const securityDeposit = Number(existing.securityDeposit);
-    const resellerUserId = existing.userId;
-
-    WalletService.settlement({
-      userId: resellerUserId,
-      orderId,
-      securityDeposit,
-      deliveryCost,
-      createdBy: settledBy,
+    const res = await this.settleFailedDelivery({
+      orderId: params.orderId,
+      failedDeliveryCharge: params.deliveryCost,
+      settledBy: params.settledBy,
     });
-
-    const dueIncurred = deliveryCost > securityDeposit ? deliveryCost - securityDeposit : 0;
-    const depositRefund = Math.max(0, securityDeposit - deliveryCost);
-
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        deliveryCost,
-        depositRefund,
-        financialStatus: "SETTLED" as unknown as import("@prisma/client").$Enums.OrderFinancialStatus,
-        status: "CLOSED",
-        settledAt: new Date(),
-        settledBy,
-      },
-    });
-
-    const settlement: SettlementRecord = {
-      id: `stl_${Date.now()}`,
-      orderId,
-      resellerId: resellerUserId,
-      securityDeposit,
-      deliveryCost,
-      depositRefund,
-      outstandingDueIncurred: dueIncurred,
-      settledAt: new Date(),
-      settledBy,
-    };
-
-    return { order: updated as unknown as Order, settlement };
+    return { order: res.order, settlement: res.settlement };
   }
 
   public static addOrderNote(orderId: string, noteText: string, isPrivate = true, createdBy = "system"): OrderNote {

@@ -91,6 +91,9 @@ function mapPrismaOrderToAdminOrder(
     depositProofUrl: o.depositProofUrl ?? null,
     depositProofNote: o.depositProofNote ?? null,
     depositProofRemarks: o.depositProofRemarks ?? null,
+    financialStatus: o.financialStatus ?? null,
+    deliveryCost: o.deliveryCost != null ? Number(o.deliveryCost) : null,
+    depositRefund: o.depositRefund != null ? Number(o.depositRefund) : null,
     createdAt: (o.createdAt || o.placedAt || new Date()).toISOString(),
     updatedAt: (o.updatedAt || new Date()).toISOString(),
   };
@@ -601,6 +604,53 @@ export async function verifyOrderDepositProofAction(input: {
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to verify deposit proof.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Admin action to settle a failed delivery / customer refusal by manually entering
+ * the courier failed-delivery charge.
+ * Net refund = max(0, securityDeposit - failedDeliveryCharge).
+ */
+export async function settleFailedDeliveryAction(input: {
+  orderId: string;
+  failedDeliveryCharge: number;
+  remarks?: string;
+}): Promise<{ success: boolean; error?: string; refundAmount?: number; dueIncurred?: number }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (input.failedDeliveryCharge < 0) {
+      return { success: false, error: "Failed delivery charge cannot be negative." };
+    }
+
+    const result = await OrderService.settleFailedDelivery({
+      orderId: input.orderId,
+      failedDeliveryCharge: input.failedDeliveryCharge,
+      settledBy: admin.id,
+      remarks: input.remarks,
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "FAILED_DELIVERY_SETTLED",
+      targetType: "Order",
+      targetId: input.orderId,
+      remarks: `Failed delivery charge ৳${input.failedDeliveryCharge}, Refund ৳${result.refundAmount}${result.dueIncurred > 0 ? `, Due Incurred ৳${result.dueIncurred}` : ""}`,
+    });
+
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+    revalidatePath("/reseller");
+
+    return {
+      success: true,
+      refundAmount: result.refundAmount,
+      dueIncurred: result.dueIncurred,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to settle failed delivery.";
     return { success: false, error: message };
   }
 }
