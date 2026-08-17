@@ -191,10 +191,8 @@ export type OrderPaymentMethod = "COD" | "BKASH" | "NAGAD" | "CARD" | "BANK";
 export type OrderPaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED";
 export type AdminOrderStatus =
   | "PENDING"
-  | "CONFIRMED"
   | "HOLD_APPLIED"
   | "PROCESSING"
-  | "PACKED"
   | "SHIPPED"
   | "DELIVERED"
   | "CANCELLED"

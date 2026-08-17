@@ -2,11 +2,7 @@ import type { AdminOrderStatus } from "@/lib/admin/store/types";
 import type { OrderStatus } from "@prisma/client";
 
 /**
- * The forward order lifecycle, in order. Only real Prisma `OrderStatus`
- * values — `AdminOrderStatus` (the legacy mock type) also includes
- * "CONFIRMED"/"PACKED", which no real order can ever have, so they're
- * deliberately excluded here (they'd render as permanently-unreached dead
- * steps in the timeline otherwise). Terminal/cancellation statuses branch
+ * The forward order lifecycle, in order. Terminal/cancellation statuses branch
  * off and are handled specially by `orderTimeline` below.
  */
 const FORWARD_LIFECYCLE: AdminOrderStatus[] = [
@@ -95,14 +91,8 @@ export interface OrderTimeline {
   terminated: boolean;
 }
 
-// Matches ORDER_STATUS_LABELS above for the statuses that can actually
-// occur; CONFIRMED/PACKED are unreachable but kept here so this Record stays
-// exhaustive over the (wider, legacy) AdminOrderStatus type.
-const LABELS: Record<AdminOrderStatus, string> = {
-  ...ORDER_STATUS_LABELS,
-  CONFIRMED: "Confirmed",
-  PACKED: "Packed",
-};
+// Matches ORDER_STATUS_LABELS above for all real OrderStatus enum values.
+const LABELS: Record<AdminOrderStatus, string> = ORDER_STATUS_LABELS;
 
 /**
  * Builds the visual order-lifecycle timeline for a given status. Pure — no
