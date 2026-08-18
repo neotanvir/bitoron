@@ -6,7 +6,6 @@ import { resolveOrderAccess } from "@/lib/orders/orderAccess";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
-import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 import { generateOrderNumber } from "@/lib/orders/orderNumber";
 
@@ -219,17 +218,10 @@ export async function createResellerOrderAction(
       input.shippingAddress.city,
     );
 
-    // Security deposit proof gate: only required when the reseller's own
-    // wallet balance doesn't already meet their required deposit floor (the
-    // same figure the dashboard's deposit-status badge already compares
-    // against). A reseller already collateralized skips the proof step
-    // entirely — this never adds friction for resellers in good standing.
-    const requiredDeposit = await resolveResellerSecurityDeposit(
-      reseller.securityDepositOverride != null ? Number(reseller.securityDepositOverride) : null,
-    );
-    const walletProjectionForDeposit = await walletProjectionService.getProjectedBalance(user.id);
-    const depositAlreadyMet = walletProjectionForDeposit.totalBalance >= requiredDeposit;
-
+    // Whether a security deposit proof is required is decided later, when an
+    // admin first approves this order (OrderService.updateOrderStatus) — not
+    // here at creation. This keeps the reseller from being asked to fund a
+    // deposit before admin has even reviewed the order.
     const result = await prisma.$transaction(async (tx) => {
       // 1. Create Customer Address
       const address = await tx.address.create({
@@ -317,7 +309,9 @@ export async function createResellerOrderAction(
           platformCost,
           shippingAddressId: address.id,
           createdBy: user.id,
-          depositProofStatus: depositAlreadyMet ? "NOT_REQUIRED" : "PENDING_SUBMISSION",
+          // depositProofStatus defaults to NOT_REQUIRED — whether a deposit
+          // proof is actually needed is decided when admin approves the
+          // order, not here at creation.
         },
       });
 

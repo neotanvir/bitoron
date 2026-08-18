@@ -15,6 +15,8 @@ import { dispatchOrderTimelineNotification } from "./OrderNotificationService";
 import { PrismaOrderRepository } from "@/lib/orders/PrismaOrderRepository";
 import { prisma } from "@/lib/prisma";
 import { VALID_ORDER_TRANSITIONS } from "@/lib/admin/orderLifecycle";
+import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { resolveResellerSecurityDeposit } from "@/lib/reseller/depositSettings";
 
 const walletRepository = new PrismaWalletRepository();
 
@@ -239,20 +241,47 @@ export class OrderService {
       );
     }
 
-    // Security deposit proof gate: a reseller order created while the
-    // reseller's wallet balance didn't meet their required deposit floor
-    // must have that deposit proof verified before it can progress past
-    // PENDING — cancellation is always still allowed regardless. Independent
-    // of the wallet hold/release/profit-accrual logic below; this only
-    // blocks the transition itself.
+    // Deposit-proof requirement is decided the moment an admin first moves a
+    // reseller order out of PENDING (i.e. approves it), not at order
+    // creation — a reseller shouldn't be asked to fund a deposit before
+    // admin has even reviewed the order. Resolved once here (reusing
+    // existing.depositProofStatus if it was already decided by an earlier
+    // transition) and reused by the gate below.
+    let resolvedDepositProofStatus = existing.depositProofStatus;
     if (
       currentStatus === "PENDING" &&
+      newStatus !== "PENDING" &&
       newStatus !== "CANCELLED" &&
       existing.resellerId &&
-      (existing.depositProofStatus === "PENDING_SUBMISSION" || existing.depositProofStatus === "SUBMITTED")
+      existing.depositProofStatus === "NOT_REQUIRED"
+    ) {
+      const reseller = await prisma.reseller.findUnique({
+        where: { id: existing.resellerId },
+        select: { userId: true, securityDepositOverride: true },
+      });
+      if (reseller) {
+        const requiredDeposit = await resolveResellerSecurityDeposit(
+          reseller.securityDepositOverride != null ? Number(reseller.securityDepositOverride) : null,
+        );
+        const walletProjection = await walletProjectionService.getProjectedBalance(reseller.userId);
+        resolvedDepositProofStatus =
+          walletProjection.totalBalance >= requiredDeposit ? "NOT_REQUIRED" : "PENDING_SUBMISSION";
+      }
+    }
+
+    // Security deposit proof gate: a reseller order whose deposit proof
+    // isn't yet verified cannot enter PROCESSING — cancellation is always
+    // still allowed, and approval (PENDING -> HOLD_APPLIED) is always
+    // allowed so admin can review an order before a deposit is even asked
+    // for. Independent of the wallet hold/release/profit-accrual logic
+    // below; this only blocks the transition itself.
+    if (
+      newStatus === "PROCESSING" &&
+      existing.resellerId &&
+      (resolvedDepositProofStatus === "PENDING_SUBMISSION" || resolvedDepositProofStatus === "SUBMITTED")
     ) {
       throw new Error(
-        `Order cannot progress until its security deposit proof is verified (current proof status: '${existing.depositProofStatus}').`,
+        `Order cannot progress to Processing until its security deposit proof is verified (current proof status: '${resolvedDepositProofStatus}').`,
       );
     }
 
@@ -280,6 +309,9 @@ export class OrderService {
           status: newStatus as unknown as import("@prisma/client").$Enums.OrderStatus,
           updatedBy,
           ...(newStatus === "SHIPPED" ? { handedToCourierAt: new Date() } : {}),
+          ...(resolvedDepositProofStatus !== existing.depositProofStatus
+            ? { depositProofStatus: resolvedDepositProofStatus }
+            : {}),
         },
       });
 
