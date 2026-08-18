@@ -648,6 +648,12 @@ export interface ResellerOrderDetailData {
   discountTotal: number;
   grandTotal: number;
   resellerProfit: number;
+  /** Security deposit held against this order (0 unless proof was required/verified). */
+  securityDeposit: number;
+  /** Amount refunded from the deposit after a failed-delivery settlement; 0 until settled. */
+  depositRefund: number;
+  /** Courier's failed-delivery charge, recorded when the order was settled as RETURNED; 0 until settled. */
+  deliveryCost: number;
   courierTracking: {
     courierName: string | null;
     trackingNumber: string | null;
@@ -746,6 +752,9 @@ export async function getResellerOrderDetailAction(
       discountTotal: Number(dbOrder.discountTotal),
       grandTotal: Number(dbOrder.grandTotal),
       resellerProfit: Number(dbOrder.resellerProfit),
+      securityDeposit: Number(dbOrder.securityDeposit),
+      depositRefund: Number(dbOrder.depositRefund),
+      deliveryCost: Number(dbOrder.deliveryCost),
       courierTracking: latestTracking
         ? {
             courierName: latestTracking.courierName || null,

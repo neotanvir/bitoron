@@ -228,30 +228,60 @@ export default function ResellerOrderDetailModal({ orderId, onClose }: ResellerO
               <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400 mb-3">
                 Financial Summary
               </h3>
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between text-ink-600">
-                  <span>Subtotal</span>
-                  <span>{formatTaka(order.subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-ink-600">
-                  <span>Delivery Charge</span>
-                  <span>{formatTaka(order.shippingTotal)}</span>
-                </div>
-                {order.discountTotal > 0 && (
-                  <div className="flex justify-between text-accent-500 font-medium">
-                    <span>Discount</span>
-                    <span>−{formatTaka(order.discountTotal)}</span>
+              {order.status === "RETURNED" ? (
+                <div className="space-y-2 text-xs">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-red-600">Failed Delivery</p>
+                  <div className="flex justify-between text-ink-600">
+                    <span>Security Deposit</span>
+                    <span>{formatTaka(order.securityDeposit)}</span>
                   </div>
-                )}
-                <div className="flex justify-between border-t border-gray-100 pt-2 text-sm font-bold text-ink-900">
-                  <span>Grand Total</span>
-                  <span>{formatTaka(order.grandTotal)}</span>
+                  <div className="flex justify-between text-ink-600">
+                    <span>Failed Delivery Charge</span>
+                    <span>{formatTaka(order.deliveryCost)}</span>
+                  </div>
+                  <div className="flex justify-between rounded-xl bg-success-50/60 p-2 font-extrabold text-success-700 border border-success-100">
+                    <span>Returned to Wallet</span>
+                    <span>{formatTaka(order.depositRefund)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between rounded-xl bg-success-50/60 p-2 text-xs font-extrabold text-success-700 border border-success-100">
-                  <span>Your Net Profit</span>
-                  <span>{formatTaka(order.resellerProfit)}</span>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between text-ink-600">
+                    <span>Subtotal</span>
+                    <span>{formatTaka(order.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-600">
+                    <span>Delivery Charge</span>
+                    <span>{formatTaka(order.shippingTotal)}</span>
+                  </div>
+                  {order.discountTotal > 0 && (
+                    <div className="flex justify-between text-accent-500 font-medium">
+                      <span>Discount</span>
+                      <span>−{formatTaka(order.discountTotal)}</span>
+                    </div>
+                  )}
+                  {order.securityDeposit > 0 && (
+                    <div className="flex justify-between text-ink-600">
+                      <span>Security Deposit Held</span>
+                      <span>{formatTaka(order.securityDeposit)}</span>
+                    </div>
+                  )}
+                  {order.depositRefund > 0 && (
+                    <div className="flex justify-between text-ink-600">
+                      <span>Security Deposit Return</span>
+                      <span>{formatTaka(order.depositRefund)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-gray-100 pt-2 text-sm font-bold text-ink-900">
+                    <span>Grand Total</span>
+                    <span>{formatTaka(order.grandTotal)}</span>
+                  </div>
+                  <div className="flex justify-between rounded-xl bg-success-50/60 p-2 text-xs font-extrabold text-success-700 border border-success-100">
+                    <span>Your Net Profit</span>
+                    <span>{formatTaka(order.resellerProfit)}</span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
