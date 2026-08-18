@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import {
   Folder,
   Image as ImageIcon,
@@ -16,7 +16,11 @@ import {
   GripVertical,
 } from "lucide-react";
 import MediaLibraryModal from "@/components/admin/media/MediaLibraryModal";
-import { uploadMediaFileAction, uploadProductImageAction } from "@/app/actions/admin/mediaActions";
+import {
+  uploadMediaFileAction,
+  uploadProductImageAction,
+  getProductMediaFolderAction,
+} from "@/app/actions/admin/mediaActions";
 import type { ProductImageDraft } from "@/lib/admin/products";
 
 interface ProductImageUploaderProps {
@@ -50,12 +54,30 @@ export default function ProductImageUploader({
 
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | undefined>(undefined);
+  const [libraryFolderId, setLibraryFolderId] = useState<string | undefined>(undefined);
+  const [libraryTitle, setLibraryTitle] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
-  const folderPath = productId ? `bitoron/products/${productId}` : "bitoron/media";
+  // Stage 3F: the product's registered MediaFolder is the display source of
+  // truth (friendly name + immutable path). Falls back to the raw composition
+  // for draft products that have no registration yet.
+  const [mediaFolder, setMediaFolder] = useState<{ id: string; displayName: string; cloudinaryFolder: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setMediaFolder(null);
+    if (!productId) return;
+    getProductMediaFolderAction(productId).then((res) => {
+      if (!cancelled && res.success) setMediaFolder(res.folder);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
+
+  const folderPath = mediaFolder?.cloudinaryFolder ?? (productId ? `bitoron/products/${productId}` : "bitoron/media");
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -197,12 +219,24 @@ export default function ProductImageUploader({
   }
 
   function openFolderInMediaLibrary() {
-    setLibraryFolderFilter(folderPath);
+    // Stage 3F: prefer the registered MediaFolder (friendly title + id-based
+    // server-side filtering); fall back to the raw path lock.
+    if (mediaFolder) {
+      setLibraryFolderId(mediaFolder.id);
+      setLibraryFolderFilter(undefined);
+      setLibraryTitle(`Select Images from ${mediaFolder.displayName}`);
+    } else {
+      setLibraryFolderId(undefined);
+      setLibraryFolderFilter(folderPath);
+      setLibraryTitle(undefined);
+    }
     setLibraryOpen(true);
   }
 
   function openFullMediaLibrary() {
+    setLibraryFolderId(undefined);
     setLibraryFolderFilter(undefined);
+    setLibraryTitle(undefined);
     setLibraryOpen(true);
   }
 
@@ -423,7 +457,8 @@ export default function ProductImageUploader({
         }}
         multiple
         folder={libraryFolderFilter}
-        title={libraryFolderFilter ? `Select Images from ${libraryFolderFilter}` : "Select Product Images"}
+        folderId={libraryFolderId}
+        title={libraryTitle ?? (libraryFolderFilter ? `Select Images from ${libraryFolderFilter}` : "Select Product Images")}
       />
     </div>
   );

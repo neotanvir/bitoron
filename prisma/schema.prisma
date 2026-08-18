@@ -397,11 +397,42 @@ model Product {
   variants ProductVariant[]
   reviews  Review[]
   wishlist Wishlist[]
+  mediaFolder MediaFolder?
 
   @@index([categoryId])
   @@index([brandId])
   @@index([status])
   @@index([deletedAt])
+}
+
+/**
+ * Registry of owner-scoped media folders (Stage 3F DAM layer). The
+ * `cloudinaryFolder` path is the immutable backend identity (it embeds the
+ * owner's immutable id); `displayName` is a display layer only and follows
+ * the owner's name — renames never touch storage. Today only PRODUCT folders
+ * exist; the `type` discriminator keeps the door open for CATEGORY / BRAND /
+ * CAMPAIGN owners without a redesign. Purely additive: no existing asset,
+ * URL, or folder changes.
+ */
+enum MediaFolderType {
+  PRODUCT
+}
+
+model MediaFolder {
+  id               String         @id @default(cuid())
+  type             MediaFolderType @default(PRODUCT)
+  /** Owning product when type = PRODUCT; unique enforces one folder per product. */
+  productId        String?        @unique
+  /** Human-friendly label (display layer only — tracks the product name). */
+  displayName      String
+  /** Immutable storage path, e.g. bitoron/products/{productId}-{short-name}. Never rewritten. */
+  cloudinaryFolder String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([cloudinaryFolder])
 }
 
 /**

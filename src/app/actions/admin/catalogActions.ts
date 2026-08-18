@@ -6,6 +6,7 @@ import { AuditLogService } from "@/lib/services/AuditLogService";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ProductStatus } from "@prisma/client";
 import { getMediaUrl } from "@/lib/media";
+import { ensureProductMediaFolder } from "@/lib/media/productFolder";
 import { computeImageSyncPlan } from "@/lib/admin/products/imageSync";
 
 export interface AdminProductListItem {
@@ -545,6 +546,11 @@ export async function createAdminProductAction(
         });
       }
 
+      // Stage 3F: register the product's MediaFolder inside the create tx
+      // (id-first path; adopts the bare draft-upload folder when draft
+      // assets already exist there so images stay together).
+      await ensureProductMediaFolder(tx, product.id, name);
+
       await tx.auditLog.create({
         data: {
           userId: admin.id,
@@ -659,6 +665,16 @@ export async function updateAdminProductAction(
           updatedBy: admin.id,
         },
       });
+
+      // Stage 3F: a rename updates ONLY the MediaFolder display layer —
+      // the registered cloudinaryFolder is immutable and Cloudinary is
+      // never touched (no moves, no renames).
+      if (input.name !== undefined && input.name.trim() && input.name.trim() !== existing.name) {
+        await tx.mediaFolder.updateMany({
+          where: { productId: input.id },
+          data: { displayName: input.name.trim() },
+        });
+      }
 
       if (input.variants && input.variants.length > 0) {
         // Replace the full variant set. Safe to delete-and-recreate: OrderItem

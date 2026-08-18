@@ -14,6 +14,8 @@ interface MediaLibraryModalProps {
   /** Switches to checkbox multi-select with an "Add Selected Images" confirm button. */
   multiple?: boolean;
   folder?: string;
+  /** Locks browsing to a registered MediaFolder (Stage 3F) — takes precedence over `folder`. */
+  folderId?: string;
   title?: string;
 }
 
@@ -30,6 +32,7 @@ export default function MediaLibraryModal({
   onSelectMultiple,
   multiple,
   folder,
+  folderId,
   title = "Select Media Asset",
 }: MediaLibraryModalProps) {
   if (!open) return null;
@@ -49,6 +52,7 @@ export default function MediaLibraryModal({
       <div className="max-h-[75vh] overflow-y-auto pr-1">
         <MediaLibrary
           folder={folder}
+          folderId={folderId}
           multiple={multiple}
           onSelect={
             onSelect

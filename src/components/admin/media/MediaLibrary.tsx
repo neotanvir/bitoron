@@ -25,6 +25,7 @@ import {
   deleteAdminMediaAssetAction,
   uploadMediaFileAction,
   uploadProductImageAction,
+  type MediaFolderTreeItem,
 } from "@/app/actions/admin/mediaActions";
 
 interface MediaLibraryProps {
@@ -36,6 +37,8 @@ interface MediaLibraryProps {
   multiple?: boolean;
   /** Locks browsing to a single folder filter (e.g., "bitoron/products/id"). */
   folder?: string;
+  /** Locks browsing to a registered MediaFolder (Stage 3F) — takes precedence over `folder`. */
+  folderId?: string;
 }
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -51,14 +54,15 @@ function formatBytes(bytes: number | null | undefined): string {
  * Supports dynamic folder navigation, product ownership tracking, live search,
  * copy public URL, single/multi-select, and safe deletion protection.
  */
-export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, folder: fixedFolder }: MediaLibraryProps) {
+export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, folder: fixedFolder, folderId: fixedFolderId }: MediaLibraryProps) {
   const notify = useAdminToast();
 
   const [assets, setAssets] = useState<MediaAsset[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
+  const [folders, setFolders] = useState<MediaFolderTreeItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [activeFolder, setActiveFolder] = useState<string>(fixedFolder || "");
+  // Selection key: "" = all, "all-products" pseudo, MediaFolder.id, or `raw:{path}`.
+  const [folderSelection, setFolderSelection] = useState<string>(fixedFolderId || fixedFolder || "");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -66,11 +70,23 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
   const [isDeleting, setIsDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Derive the request filter + display path from the selection key.
+  const selectedEntry = folders.find((f) => f.id === folderSelection);
+  const requestFilter =
+    folderSelection === "" || folderSelection === "all-products"
+      ? { folder: folderSelection === "all-products" ? "bitoron/products/*" : undefined }
+      : folderSelection.startsWith("raw:")
+        ? { folder: folderSelection.slice(4) }
+        : { folderId: folderSelection };
+  // Raw path for the upload-to-folder heuristic and toasts.
+  const activeFolder = folderSelection === "all-products" ? "" : selectedEntry?.folder ?? (folderSelection.startsWith("raw:") ? folderSelection.slice(4) : fixedFolder || "");
+
   const fetchAssets = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getAdminMediaAssetsAction({
-        folder: activeFolder || undefined,
+        folder: fixedFolderId ? undefined : requestFilter.folder,
+        folderId: fixedFolderId ?? requestFilter.folderId,
         search: search || undefined,
         limit: 300,
       });
@@ -100,7 +116,7 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
     } finally {
       setLoading(false);
     }
-  }, [activeFolder, search, notify]);
+  }, [requestFilter.folder, requestFilter.folderId, fixedFolderId, search, notify]);
 
   useEffect(() => {
     fetchAssets();
@@ -183,17 +199,15 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
 
           {!fixedFolder && (
             <select
-              value={activeFolder}
-              onChange={(e) => setActiveFolder(e.target.value)}
-              className="rounded-xl border border-gray-200 py-2 pl-3 pr-8 text-xs font-semibold text-ink-700 bg-white focus:border-primary-500 focus:outline-none"
+              value={folderSelection}
+              onChange={(e) => setFolderSelection(e.target.value)}
+              className="rounded-xl border border-gray-200 py-2 pl-3 pr-8 text-xs font-semibold text-ink-700 bg-white focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 max-w-[16rem]"
             >
               <option value="">All Folders (All Media)</option>
-              <option value="bitoron/products/*">📁 All Products (bitoron/products/*)</option>
-              <option value="bitoron/media">📁 General Media (bitoron/media)</option>
-              <option value="bitoron/deposit-proofs">📁 Deposit Proofs (bitoron/deposit-proofs)</option>
+              <option value="all-products">📁 All Products</option>
               {folders.map((f) => (
-                <option key={f} value={f}>
-                  {f}
+                <option key={f.id} value={f.id}>
+                  📁 {f.label} ({f.assetCount})
                 </option>
               ))}
             </select>

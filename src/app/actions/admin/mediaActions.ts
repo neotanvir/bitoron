@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth/serverAuth";
 import { uploadMedia } from "@/lib/media/service";
+import { ensureProductMediaFolder } from "@/lib/media/productFolder";
 import { prisma } from "@/lib/prisma";
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8MB
@@ -23,9 +24,24 @@ export interface AdminMediaAssetItem {
 
 export interface GetAdminMediaAssetsInput {
   folder?: string;
+  /** MediaFolder id — filters to that registered folder's cloudinaryFolder. Takes precedence over `folder`. */
+  folderId?: string;
   search?: string;
   page?: number;
   limit?: number;
+}
+
+/** One entry in the Media Library folder tree (Stage 3F display layer). */
+export interface MediaFolderTreeItem {
+  /** Selection key: MediaFolder.id for registered folders, `raw:{path}` otherwise. */
+  id: string;
+  /** Human-friendly label ("RGB Sunset Projection Lamp", "General Uploads", …). */
+  label: string;
+  /** The underlying Cloudinary folder path (filter value). */
+  folder: string;
+  assetCount: number;
+  /** Owning product for registered product folders. */
+  productId?: string;
 }
 
 /**
@@ -96,7 +112,21 @@ export async function uploadProductImageAction(
     const rawProductId = productId || (formData.get("productId") as string | null);
     const sanitizedProductId = rawProductId ? rawProductId.trim().replace(/[^a-zA-Z0-9_-]/g, "") : undefined;
 
-    const targetFolder = sanitizedProductId ? `bitoron/products/${sanitizedProductId}` : UPLOAD_FOLDER;
+    // Stage 3F: uploads resolve their destination through the product's
+    // registered MediaFolder (creating the registration on first use for
+    // existing products). Draft products whose row doesn't exist yet
+    // (pre-allocated id) upload to the bare folder; the registration at
+    // product-create adopts that path so images stay together.
+    let targetFolder = UPLOAD_FOLDER;
+    if (sanitizedProductId) {
+      const product = await prisma.product.findUnique({
+        where: { id: sanitizedProductId },
+        select: { name: true },
+      });
+      targetFolder = product
+        ? await ensureProductMediaFolder(prisma, sanitizedProductId, product.name)
+        : `bitoron/products/${sanitizedProductId}`;
+    }
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const uploaded = await uploadMedia({
@@ -128,7 +158,7 @@ import { Prisma } from "@prisma/client";
 export async function getAdminMediaAssetsAction(
   input: GetAdminMediaAssetsInput = {},
 ): Promise<
-  | { success: true; assets: AdminMediaAssetItem[]; folders: string[]; totalCount: number }
+  | { success: true; assets: AdminMediaAssetItem[]; folders: MediaFolderTreeItem[]; totalCount: number }
   | { success: false; error: string }
 > {
   try {
@@ -136,7 +166,15 @@ export async function getAdminMediaAssetsAction(
 
     const where: Prisma.MediaAssetWhereInput = {};
 
-    if (input.folder) {
+    if (input.folderId) {
+      // Registered-folder filter — resolves the immutable cloudinaryFolder
+      // server-side; the client never handles raw paths for these.
+      const registered = await prisma.mediaFolder.findUnique({
+        where: { id: input.folderId },
+        select: { cloudinaryFolder: true },
+      });
+      where.folder = registered?.cloudinaryFolder ?? "__none__";
+    } else if (input.folder) {
       const trimmedFolder = input.folder.trim();
       if (trimmedFolder.endsWith("/*")) {
         const prefix = trimmedFolder.slice(0, -2);
@@ -160,7 +198,7 @@ export async function getAdminMediaAssetsAction(
     const limit = Math.min(500, Math.max(1, input.limit || 200));
     const skip = (page - 1) * limit;
 
-    const [rawAssets, totalCount, folderGroups] = await Promise.all([
+    const [rawAssets, totalCount, folderGroups, registeredFolders, folderCounts] = await Promise.all([
       prisma.mediaAsset.findMany({
         where,
         include: {
@@ -181,11 +219,45 @@ export async function getAdminMediaAssetsAction(
         select: { folder: true },
         distinct: ["folder"],
       }),
+      prisma.mediaFolder.findMany({
+        where: { type: "PRODUCT" },
+        select: { id: true, displayName: true, cloudinaryFolder: true, productId: true },
+        orderBy: { displayName: "asc" },
+      }),
+      prisma.mediaAsset.groupBy({ by: ["folder"], _count: { _all: true } }),
     ]);
 
-    const folders = Array.from(
-      new Set(folderGroups.map((g) => g.folder).filter((f): f is string => Boolean(f)))
-    ).sort();
+    // Stage 3F display layer: registered MediaFolders are the source of truth
+    // for labels; raw folders without a registration (flat legacy folders,
+    // orphaned draft uploads) fall back to static friendly labels.
+    const FLAT_LABELS: Record<string, string> = {
+      "bitoron/media": "General Uploads",
+      "bitoron/products": "Legacy Product Uploads",
+      "bitoron/deposit-proofs": "Deposit Proofs",
+    };
+    const countByFolder = new Map(folderCounts.map((g) => [g.folder, g._count._all]));
+    const registeredByPath = new Map(registeredFolders.map((f) => [f.cloudinaryFolder, f]));
+
+    const tree: MediaFolderTreeItem[] = registeredFolders.map((f) => ({
+      id: f.id,
+      label: f.displayName,
+      folder: f.cloudinaryFolder,
+      assetCount: countByFolder.get(f.cloudinaryFolder) ?? 0,
+      productId: f.productId ?? undefined,
+    }));
+
+    for (const g of folderGroups) {
+      const path = g.folder;
+      if (!path || registeredByPath.has(path)) continue;
+      const base = path.split("/").pop() || path;
+      tree.push({
+        id: `raw:${path}`,
+        label: FLAT_LABELS[path] ?? (path.startsWith("bitoron/products/") ? `Unlinked (${base})` : base),
+        folder: path,
+        assetCount: countByFolder.get(path) ?? 0,
+      });
+    }
+    tree.sort((a, b) => a.label.localeCompare(b.label));
 
     const assets: AdminMediaAssetItem[] = rawAssets.map((asset) => {
       const productMap = new Map<string, { id: string; name: string; slug: string }>();
@@ -209,9 +281,33 @@ export async function getAdminMediaAssetsAction(
       };
     });
 
-    return { success: true, assets, folders, totalCount };
+    return { success: true, assets, folders: tree, totalCount };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to fetch media assets.";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Resolves a product's registered MediaFolder (Stage 3F) for display and
+ * folder-shortcut filtering. Returns null when none exists yet (e.g. draft
+ * products created before the backfill) — callers fall back to the raw
+ * `bitoron/products/{productId}` composition.
+ */
+export async function getProductMediaFolderAction(
+  productId: string,
+): Promise<
+  { success: true; folder: { id: string; displayName: string; cloudinaryFolder: string } | null } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const folder = await prisma.mediaFolder.findUnique({
+      where: { productId },
+      select: { id: true, displayName: true, cloudinaryFolder: true },
+    });
+    return { success: true, folder };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to fetch product media folder.";
     return { success: false, error: message };
   }
 }
