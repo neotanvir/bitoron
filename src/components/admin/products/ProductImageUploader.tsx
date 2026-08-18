@@ -110,11 +110,11 @@ export default function ProductImageUploader({ images, onChange, error: validati
           {images.map((image) => (
             <li key={image.id} className="group relative aspect-square overflow-hidden rounded-lg border border-gray-100">
               {/* eslint-disable-next-line @next/next/no-img-element -- local/uploaded path outside next/image's optimizer allowlist */}
-              <img src={image.url} alt={image.name} className="size-full object-cover" />
+              <img src={image.url} alt={image.name || "Product image"} className="size-full object-cover" />
               <button
                 type="button"
                 onClick={() => removeImage(image.id)}
-                aria-label={`Remove ${image.name}`}
+                aria-label={`Remove ${image.name || "product image"}`}
                 className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
               >
                 <X className="size-3.5" aria-hidden="true" />

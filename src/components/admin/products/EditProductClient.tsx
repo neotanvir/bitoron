@@ -109,7 +109,12 @@ export default function EditProductClient({ product, categories, brands }: EditP
               compareAtPrice: input.compareAtPrice,
               stockQuantity: input.stock,
               status: input.status as ProductStatus,
-              images: input.images.map((image) => ({ url: image.url, mediaAssetId: image.mediaAssetId })),
+              images: input.images.map((image) => ({
+                id: image.id,
+                url: image.url,
+                name: image.name,
+                mediaAssetId: image.mediaAssetId,
+              })),
               variants:
                 input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
                   ? input.variants!.map((v) => ({
@@ -149,7 +154,12 @@ export default function EditProductClient({ product, categories, brands }: EditP
               isAvailableForResellers: input.isAvailableForResellers,
               compareAtPrice: input.compareAtPrice,
               stockQuantity: input.stock,
-              images: input.images.map((image) => ({ url: image.url, mediaAssetId: image.mediaAssetId })),
+              images: input.images.map((image) => ({
+                id: image.id,
+                url: image.url,
+                name: image.name,
+                mediaAssetId: image.mediaAssetId,
+              })),
               variants:
                 input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
                   ? input.variants!.map((v) => ({

@@ -6,6 +6,7 @@ import { AuditLogService } from "@/lib/services/AuditLogService";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ProductStatus } from "@prisma/client";
 import { getMediaUrl } from "@/lib/media";
+import { computeImageSyncPlan } from "@/lib/admin/products/imageSync";
 
 export interface AdminProductListItem {
   id: string;
@@ -42,9 +43,13 @@ export interface AdminVariantInput {
 }
 
 export interface AdminProductImageInput {
+  /** Existing ProductImage id when the image stays attached — enables diff-based sync (Stage 3B). */
+  id?: string;
   url: string;
+  /** Display name; persisted as the `alt` column. */
+  name?: string;
   /** Links to the provider-agnostic MediaAsset row (see src/lib/media/), when the image was uploaded through the media layer rather than picked from a legacy/mock source. */
-  mediaAssetId?: string;
+  mediaAssetId?: string | null;
 }
 
 export interface CreateAdminProductInput {
@@ -368,10 +373,10 @@ export async function getAdminProductDetailAction(
       images: p.images.map((img) => ({
         id: img.id,
         url: getMediaUrl(img),
-        name: img.alt || "Product image",
-        // Preserved so edit-save rewrites ProductImage rows with their
-        // existing MediaAsset link — omitting this severed the link on
-        // every admin edit (the Phase-Gallery severing bug).
+        // Truthful alt round-trip (Stage 3B): no cosmetic fallback, so a
+        // no-change save can detect "no change" instead of smearing a
+        // placeholder string into the alt column.
+        name: img.alt ?? "",
         mediaAssetId: img.mediaAssetId ?? null,
       })),
       productType: variants.length > 1 ? "VARIABLE" : "SIMPLE",
@@ -530,6 +535,7 @@ export async function createAdminProductAction(
           data: input.images.map((image, idx) => ({
             productId: product.id,
             url: image.url,
+            alt: image.name?.trim() || null,
             mediaAssetId: image.mediaAssetId ?? null,
             position: idx,
           })),
@@ -702,18 +708,51 @@ export async function updateAdminProductAction(
       }
 
       if (input.images) {
-        // Same replace-in-place approach as variants — images have no
-        // dependents (ProductImage is a leaf table), so this is a plain sync.
-        await tx.productImage.deleteMany({ where: { productId: input.id } });
-        if (input.images.length > 0) {
-          await tx.productImage.createMany({
-            data: input.images.map((image, idx) => ({
-              productId: input.id,
-              url: image.url,
-              mediaAssetId: image.mediaAssetId ?? null,
-              position: idx,
-            })),
+        // Diff-based image sync (Stage 3B): kept images are UPDATEd in place
+        // (stable ProductImage ids, no position renumbering churn, existing
+        // mediaAssetId links preserved), new images are CREATEd, admin-removed
+        // images have their row DELETEd. ProductImage is still a leaf table —
+        // no dependents — but rows are now identified instead of replaced.
+        const existingImages = await tx.productImage.findMany({
+          where: { productId: input.id },
+          select: { id: true, url: true, alt: true, position: true, mediaAssetId: true },
+        });
+        const plan = computeImageSyncPlan(existingImages, input.images);
+
+        // Ownership guard: an incoming id that matches none of THIS product's
+        // rows is either a client temp id (fine → create) or an id belonging
+        // to another product (must be rejected, never written through).
+        if (plan.unmatchedIds.length > 0) {
+          const foreign = await tx.productImage.findMany({
+            where: { id: { in: plan.unmatchedIds } },
+            select: { id: true },
           });
+          if (foreign.length > 0) {
+            throw new Error(
+              `Image(s) do not belong to this product and were rejected: ${foreign.map((f) => f.id).join(", ")}`,
+            );
+          }
+        }
+
+        for (const operation of plan.operations) {
+          if (operation.op === "delete") {
+            // Scoped delete — same guarantee as the scoped update below.
+            await tx.productImage.deleteMany({
+              where: { id: operation.id, productId: input.id },
+            });
+          } else if (operation.op === "update") {
+            const updated = await tx.productImage.updateMany({
+              where: { id: operation.id, productId: input.id },
+              data: operation.data,
+            });
+            if (updated.count === 0) {
+              throw new Error(`Image ${operation.id} no longer belongs to this product.`);
+            }
+          } else {
+            await tx.productImage.create({
+              data: { productId: input.id, ...operation.data },
+            });
+          }
         }
       }
 
