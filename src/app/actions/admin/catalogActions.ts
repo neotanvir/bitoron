@@ -53,6 +53,8 @@ export interface AdminProductImageInput {
 }
 
 export interface CreateAdminProductInput {
+  /** Optional pre-allocated CUID for the product row (used to match uploaded image folder bitoron/products/{id}). */
+  id?: string;
   name: string;
   slug?: string;
   sku?: string;
@@ -461,6 +463,7 @@ export async function createAdminProductAction(
     const productId = await prisma.$transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
+          ...(input.id ? { id: input.id } : {}),
           name,
           slug,
           categoryId,

@@ -18,6 +18,8 @@ interface ProductFormProps {
   categories: CategoryOption[];
   submitLabel: string;
   cancelHref: string;
+  /** Optional pre-allocated or existing Product ID for targeting product-specific upload folder. */
+  productId?: string;
   onSubmit: (input: ProductInput) => void;
   /** Saves the current form state as a DRAFT, bypassing the publish-required-field validation below — a draft may be incomplete. Omit to hide the Save Draft action. */
   onSaveDraft?: (input: ProductInput) => void;
@@ -102,6 +104,7 @@ export default function ProductForm({
   categories,
   submitLabel,
   cancelHref,
+  productId,
   onSubmit,
   onSaveDraft,
 }: ProductFormProps) {
@@ -635,6 +638,7 @@ export default function ProductForm({
         <ProductImageUploader
           id={FIELD_IDS.images}
           images={values.images}
+          productId={productId}
           onChange={(images) => patch({ images })}
           error={errors.images}
         />

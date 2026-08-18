@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -8,6 +8,7 @@ import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/products/ProductForm";
 import { EMPTY_PRODUCT_FORM_VALUES } from "@/lib/admin/products";
 import { createAdminProductAction } from "@/app/actions/admin/catalogActions";
+import { generateCuid } from "@/lib/id";
 import type { ProductStatus } from "@prisma/client";
 
 interface NewProductClientProps {
@@ -18,6 +19,10 @@ interface NewProductClientProps {
 export default function NewProductClient({ categories, brands }: NewProductClientProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+
+  // Pre-allocate a stable CUID for the new product session so image uploads
+  // land directly in `bitoron/products/{preallocatedId}` before publish.
+  const preallocatedId = useMemo(() => generateCuid(), []);
 
   return (
     <div className="flex flex-col gap-5">
@@ -44,9 +49,11 @@ export default function NewProductClient({ categories, brands }: NewProductClien
           categories={categories}
           submitLabel="Create Product"
           cancelHref="/admin/products"
+          productId={preallocatedId}
           onSubmit={async (input) => {
             setError(null);
             const res = await createAdminProductAction({
+              id: preallocatedId,
               name: input.name,
               slug: input.slug,
               sku: input.sku,
@@ -87,6 +94,7 @@ export default function NewProductClient({ categories, brands }: NewProductClien
           onSaveDraft={async (input) => {
             setError(null);
             const res = await createAdminProductAction({
+              id: preallocatedId,
               name: input.name,
               slug: input.slug,
               sku: input.sku,

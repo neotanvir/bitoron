@@ -89,6 +89,7 @@ export default function EditProductClient({ product, categories, brands }: EditP
           categories={categories}
           submitLabel="Save Changes"
           cancelHref="/admin/products"
+          productId={product.id}
           onSubmit={async (input) => {
             setError(null);
             const res = await updateAdminProductAction({
