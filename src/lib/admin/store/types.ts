@@ -238,6 +238,8 @@ export interface AdminOrder {
   resellerId?: string | null;
   /** Snapshot of the reseller's name at order time (survives reseller edits). */
   resellerName?: string | null;
+  /** Reseller's store/company name, shown distinctly from their personal account name. */
+  resellerStoreName?: string | null;
   resellerCode?: string | null;
   referralNumber?: string | null;
   referralCode?: string | null;

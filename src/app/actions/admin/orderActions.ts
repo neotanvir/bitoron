@@ -79,6 +79,7 @@ function mapPrismaOrderToAdminOrder(
       o.reseller?.user?.name ||
       o.reseller?.storeName ||
       (o.resellerId ? (o.reseller?.referralNumber || o.reseller?.referralCode || "Reseller") : null),
+    resellerStoreName: o.reseller?.storeName || null,
     resellerCode: o.reseller?.referralNumber || o.reseller?.referralCode || null,
     resellerPhone: o.reseller?.user?.phone ?? null,
     resellerEmail:
