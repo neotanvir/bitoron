@@ -310,6 +310,7 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
           <Field label="Reseller code">{order.resellerCode || "—"}</Field>
           {order.resellerId && (
             <>
+              <Field label="Store">{order.resellerStoreName || "—"}</Field>
               <Field label="Reseller phone">{order.resellerPhone || "—"}</Field>
               <Field label="Reseller email">{order.resellerEmail || "—"}</Field>
               <Field label="Security deposit (funded)">
@@ -456,8 +457,11 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
           </section>
         )}
 
-        {/* Failed Delivery Settlement (Phase 2B-5.3) */}
-        {order.resellerId && (
+        {/* Failed Delivery Settlement (Phase 2B-5.3) — only relevant once a
+            delivery has actually failed/returned; showing this during normal
+            processing (PENDING/PROCESSING/SHIPPED) confused resellers and
+            admins into thinking every order needed "settlement". */}
+        {order.resellerId && order.status === "RETURNED" && (
           <section className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-ink-900">Failed Delivery & Deposit Settlement</h3>

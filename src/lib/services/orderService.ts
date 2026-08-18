@@ -533,6 +533,10 @@ export class OrderService {
         throw new Error(`Order '${orderId}' has no reseller assigned.`);
       }
 
+      if (existing.status !== "RETURNED") {
+        throw new Error(`Order '${orderId}' has status '${existing.status}', not RETURNED — failed delivery can only be settled once a delivery has actually failed/returned.`);
+      }
+
       if (existing.financialStatus === "SETTLED") {
         throw new Error(`Order '${orderId}' has already been settled.`);
       }
