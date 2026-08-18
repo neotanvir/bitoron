@@ -536,7 +536,7 @@ export default function ResellerDashboardClient({
               { header: "Amount", align: "right", cell: (o) => formatTaka(o.grandTotal) },
               { header: "Status", cell: (o) => <Badge tone={statusTone(o.status)}>{humanizeOrderStatus(o.status)}</Badge> },
               {
-                header: "Deposit",
+                header: "Account Funding",
                 cell: () =>
                   depositStatus === "VERIFIED" ? (
                     <Badge tone="green">Verified</Badge>
