@@ -1,7 +1,20 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Folder, Image as ImageIcon, ImagePlus, Loader2, Star, ArrowLeft, ArrowRight, X, Clipboard } from "lucide-react";
+import {
+  Folder,
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Star,
+  ArrowLeft,
+  ArrowRight,
+  X,
+  Clipboard,
+  RefreshCw,
+  ExternalLink,
+  GripVertical,
+} from "lucide-react";
 import MediaLibraryModal from "@/components/admin/media/MediaLibraryModal";
 import { uploadMediaFileAction, uploadProductImageAction } from "@/app/actions/admin/mediaActions";
 import type { ProductImageDraft } from "@/lib/admin/products";
@@ -18,10 +31,11 @@ interface ProductImageUploaderProps {
 }
 
 /**
- * Advanced Product Image Manager for product forms (Stage 3C).
- * Uploads go to `bitoron/products/{productId}` via `uploadProductImageAction`.
- * Supports direct file upload, clipboard paste (Ctrl + V), media library picking,
- * and drag-and-drop/button reordering with Main Image badge indicator.
+ * Product Gallery Pro for product forms (Stage 3E).
+ * Includes product-specific Cloudinary folders (`bitoron/products/{productId}`),
+ * Primary Image ⭐ position 0 badge & set-primary action, in-place image replacement,
+ * clipboard copy & paste (Ctrl + V), folder shortcut link to Media Library,
+ * and drag-and-drop / manual position reordering.
  */
 export default function ProductImageUploader({
   images,
@@ -32,8 +46,12 @@ export default function ProductImageUploader({
 }: ProductImageUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
+  const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
@@ -69,6 +87,36 @@ export default function ProductImageUploader({
     setUploading(false);
   }
 
+  async function handleReplaceFile(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0 || replacingIndex === null) return;
+    setUploading(true);
+    setError(null);
+
+    const file = fileList[0];
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const result = productId
+      ? await uploadProductImageAction(formData, productId)
+      : await uploadMediaFileAction(formData);
+
+    if (result.success) {
+      const updated = [...images];
+      updated[replacingIndex] = {
+        ...updated[replacingIndex],
+        url: result.url,
+        name: result.name,
+        mediaAssetId: result.mediaAssetId,
+      };
+      onChange(updated);
+    } else {
+      setError(result.error);
+    }
+
+    setReplacingIndex(null);
+    setUploading(false);
+  }
+
   async function handlePaste(event: React.ClipboardEvent<HTMLDivElement>) {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -96,11 +144,39 @@ export default function ProductImageUploader({
     }
   }
 
+  function triggerClipboardPasteButton() {
+    navigator.clipboard
+      ?.read?.()
+      .then(async (items) => {
+        const files: File[] = [];
+        for (const item of items) {
+          const imageType = item.types.find((t) => t.startsWith("image/"));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            const extension = imageType.split("/")[1] || "png";
+            files.push(
+              new File([blob], `pasted_image_${Date.now()}.${extension}`, { type: imageType })
+            );
+          }
+        }
+        if (files.length > 0) {
+          const dataTransfer = new DataTransfer();
+          files.forEach((f) => dataTransfer.items.add(f));
+          await handleFiles(dataTransfer.files);
+        } else {
+          setError("No image found on clipboard. Try pressing Ctrl + V while focused on the gallery.");
+        }
+      })
+      .catch(() => {
+        setError("Clipboard access restricted. Press Ctrl + V anywhere on the uploader to paste.");
+      });
+  }
+
   function removeImage(idToRemove: string) {
     onChange(images.filter((image) => image.id !== idToRemove));
   }
 
-  function setMainImage(index: number) {
+  function setPrimaryImage(index: number) {
     if (index <= 0 || index >= images.length) return;
     const item = images[index];
     const next = [item, ...images.filter((_, idx) => idx !== index)];
@@ -113,6 +189,21 @@ export default function ProductImageUploader({
     const [movedItem] = updated.splice(fromIndex, 1);
     updated.splice(toIndex, 0, movedItem);
     onChange(updated);
+  }
+
+  function triggerReplace(index: number) {
+    setReplacingIndex(index);
+    replaceInputRef.current?.click();
+  }
+
+  function openFolderInMediaLibrary() {
+    setLibraryFolderFilter(folderPath);
+    setLibraryOpen(true);
+  }
+
+  function openFullMediaLibrary() {
+    setLibraryFolderFilter(undefined);
+    setLibraryOpen(true);
   }
 
   // HTML5 Drag and drop handlers
@@ -143,19 +234,37 @@ export default function ProductImageUploader({
           <label htmlFor={inputId} className="text-sm font-medium text-ink-800">
             Product Images
           </label>
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-ink-600">
+          <button
+            type="button"
+            onClick={openFolderInMediaLibrary}
+            title="Click to view product folder in Media Library"
+            className="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-ink-700 hover:bg-primary-50 hover:text-primary-600 transition-colors"
+          >
             <Folder className="size-3 text-ink-400" aria-hidden="true" />
             {folderPath}
-          </span>
+            <ExternalLink className="size-3" aria-hidden="true" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setLibraryOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-primary-600 hover:bg-gray-50"
-        >
-          <ImageIcon className="size-3.5" aria-hidden="true" />
-          Choose from Media Library
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={triggerClipboardPasteButton}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-ink-700 hover:bg-gray-50"
+          >
+            <Clipboard className="size-3.5 text-primary-600" aria-hidden="true" />
+            Paste Image
+          </button>
+
+          <button
+            type="button"
+            onClick={openFullMediaLibrary}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-primary-600 hover:bg-gray-50"
+          >
+            <ImageIcon className="size-3.5" aria-hidden="true" />
+            Media Library
+          </button>
+        </div>
       </div>
 
       <button
@@ -177,11 +286,12 @@ export default function ProductImageUploader({
         <div className="flex items-center gap-2 text-xs text-ink-400">
           <span className="inline-flex items-center gap-1">
             <Clipboard className="size-3 text-primary-600" aria-hidden="true" />
-            Press <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[10px] text-ink-700">Ctrl + V</kbd> to paste image from clipboard
+            Press <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[10px] text-ink-700">Ctrl + V</kbd> anywhere to paste from clipboard
           </span>
         </div>
       </button>
 
+      {/* Hidden File Inputs */}
       <input
         ref={fileInputRef}
         id={inputId}
@@ -194,6 +304,17 @@ export default function ProductImageUploader({
           event.target.value = "";
         }}
       />
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(event) => {
+          handleReplaceFile(event.target.files);
+          event.target.value = "";
+        }}
+      />
+
       {error && <p className="text-xs font-medium text-accent-500">{error}</p>}
       {validationError && <p className="text-xs font-medium text-accent-500">{validationError}</p>}
 
@@ -213,32 +334,37 @@ export default function ProductImageUploader({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={image.url} alt={image.name || "Product image"} className="size-full object-cover" />
 
-              {/* Main Image Badge */}
+              {/* Drag Handle Overlay */}
+              <div className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded bg-black/40 text-white opacity-0 transition-opacity group-hover:opacity-100 cursor-grab active:cursor-grabbing">
+                <GripVertical className="size-3.5" aria-hidden="true" />
+              </div>
+
+              {/* Primary Image Badge ⭐ */}
               {index === 0 ? (
-                <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+                <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
                   <Star className="size-3 fill-current" aria-hidden="true" />
-                  Main
+                  Primary
                 </span>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setMainImage(index)}
-                  title="Set as Main Image"
-                  className="absolute left-1.5 top-1.5 hidden items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:flex group-hover:opacity-100 hover:bg-amber-600"
+                  onClick={() => setPrimaryImage(index)}
+                  title="Set as Primary Image (Position 0)"
+                  className="absolute left-1.5 top-1.5 hidden items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:flex group-hover:opacity-100 hover:bg-amber-600"
                 >
                   <Star className="size-3" aria-hidden="true" />
-                  Make Main
+                  Set Primary
                 </button>
               )}
 
-              {/* Controls bar */}
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/60 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                <div className="flex gap-0.5">
+              {/* Card Controls Bar */}
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/75 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex items-center gap-1">
                   {index > 0 && (
                     <button
                       type="button"
                       onClick={() => moveImage(index, index - 1)}
-                      aria-label="Move left"
+                      title="Move left"
                       className="rounded p-1 hover:bg-white/20"
                     >
                       <ArrowLeft className="size-3.5" aria-hidden="true" />
@@ -248,18 +374,29 @@ export default function ProductImageUploader({
                     <button
                       type="button"
                       onClick={() => moveImage(index, index + 1)}
-                      aria-label="Move right"
+                      title="Move right"
                       className="rounded p-1 hover:bg-white/20"
                     >
                       <ArrowRight className="size-3.5" aria-hidden="true" />
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => triggerReplace(index)}
+                    title="Replace image file"
+                    className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-white/20 hover:bg-white/30"
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    Replace
+                  </button>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => removeImage(image.id)}
-                  aria-label={`Remove ${image.name || "product image"}`}
-                  className="rounded p-1 hover:bg-red-600"
+                  title={`Remove ${image.name || "product image"}`}
+                  className="rounded p-1 text-white hover:bg-red-600"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                 </button>
@@ -269,6 +406,7 @@ export default function ProductImageUploader({
         </ul>
       )}
 
+      {/* Media Library Modal Picker */}
       <MediaLibraryModal
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
@@ -284,8 +422,8 @@ export default function ProductImageUploader({
           ]);
         }}
         multiple
-        folder="Products"
-        title="Select Product Images"
+        folder={libraryFolderFilter}
+        title={libraryFolderFilter ? `Select Images from ${libraryFolderFilter}` : "Select Product Images"}
       />
     </div>
   );
