@@ -1,714 +1,455 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import { useEffect, useRef, useState, useCallback } from "react";
+import Link from "next/link";
 import {
   Check,
-  ChevronRight,
   Copy,
+  ExternalLink,
   Eye,
-  Folder as FolderIcon,
-  FolderPlus,
-  Home,
+  Image as ImageIcon,
   Loader2,
-  Pencil,
+  Package,
   Search,
   Trash2,
   Upload,
-  X,
+  RefreshCw,
 } from "lucide-react";
 import Modal from "@/components/admin/Modal";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import Button from "@/components/ui/Button";
-import { useAdminService, useAdminToast, useMedia } from "@/lib/admin/store";
+import { useAdminToast } from "@/lib/admin/store";
 import type { MediaAsset } from "@/lib/admin/store";
-import { uploadMediaFileAction } from "@/app/actions/admin/mediaActions";
-
-interface MediaFolder {
-  name: string;
-  parentName: string | null;
-}
-
-const FOLDERS_STORAGE_KEY = "bitoron.admin.mediaFolders.v1";
-
-function loadFolders(): MediaFolder[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(FOLDERS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as MediaFolder[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveFolders(folders: MediaFolder[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders));
-  } catch {
-    // Best-effort — ignore quota errors.
-  }
-}
+import {
+  getAdminMediaAssetsAction,
+  deleteAdminMediaAssetAction,
+  uploadMediaFileAction,
+  uploadProductImageAction,
+} from "@/app/actions/admin/mediaActions";
 
 interface MediaLibraryProps {
-  /**
-   * Called when an asset is picked. When provided (and `multiple` isn't),
-   * the library renders a "Select" affordance per asset that picks
-   * immediately (for use inside product/category editors). Omit for the
-   * standalone media-page mode (manage-only).
-   */
+  /** Called when an asset is picked in single-select mode. */
   onSelect?: (asset: MediaAsset) => void;
-  /**
-   * Called with every checked asset when the caller confirms a multi-select
-   * (see `multiple`). Receives them in selection order.
-   */
+  /** Called with every checked asset when admin confirms a multi-select. */
   onSelectMultiple?: (assets: MediaAsset[]) => void;
-  /**
-   * Switches picker mode to checkbox multi-select with a confirm button
-   * ("Add Selected Images (N)") instead of selecting on first click.
-   * Requires `onSelectMultiple`.
-   */
+  /** Switches picker mode to checkbox multi-select. */
   multiple?: boolean;
-  /** Locks browsing to a single top-level folder (album) — no navigation UI. Used by the product-image picker. */
+  /** Locks browsing to a single folder filter (e.g., "bitoron/products/id"). */
   folder?: string;
 }
 
+function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 /**
- * Reusable Admin Media Library: folder tree (create/rename/open/move),
- * responsive grid gallery, search, upload (real files, persisted via
- * `uploadMediaFileAction` — not a browser-only object URL), preview modal,
- * copy-image-URL, single + multi-select, and bulk delete.
- *
- * Folder membership is stored on each asset as a flat name (`MediaAsset.folder`,
- * the pre-existing field) — folders themselves (including empty ones, and the
- * parent/child relationships between them) are tracked separately in
- * `localStorage` since the asset field alone can't represent an empty folder.
- * Renaming a folder updates every asset tagged with the old name, so existing
- * media references never break.
+ * Server-Backed Admin Media Library (Stage 3D).
+ * Connected directly to PostgreSQL DB via `getAdminMediaAssetsAction`.
+ * Supports dynamic folder navigation, product ownership tracking, live search,
+ * copy public URL, single/multi-select, and safe deletion protection.
  */
-export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, folder }: MediaLibraryProps) {
-  const media = useMedia();
-  const service = useAdminService();
+export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, folder: fixedFolder }: MediaLibraryProps) {
   const notify = useAdminToast();
 
+  const [assets, setAssets] = useState<MediaAsset[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [folders, setFolders] = useState<MediaFolder[]>([]);
-  const [path, setPath] = useState<string[]>(folder ? [folder] : []);
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [movingAsset, setMovingAsset] = useState<MediaAsset | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [preview, setPreview] = useState<MediaAsset | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeFolder, setActiveFolder] = useState<string>(fixedFolder || "");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [deletePending, setDeletePending] = useState<{
-    ids: string[];
-    title: string;
-    confirmLabel: string;
-  } | null>(null);
+  const [deletePending, setDeletePending] = useState<MediaAsset | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    setFolders(loadFolders());
-  }, []);
-
-  function persistFolders(next: MediaFolder[]) {
-    setFolders(next);
-    saveFolders(next);
-  }
-
-  const currentFolderName = path[path.length - 1] ?? null;
-
-  // Legacy assets were tagged with a plain folder string before explicit
-  // Folder records existed — surface those as top-level folders too, so
-  // nothing already uploaded becomes invisible.
-  const legacyTopLevelNames = useMemo(() => {
-    const explicit = new Set(folders.map((f) => f.name));
-    return Array.from(new Set(media.map((a) => a.folder))).filter((name) => name && !explicit.has(name));
-  }, [media, folders]);
-
-  const childFolders = useMemo(() => {
-    const explicitChildren = folders
-      .filter((f) => f.parentName === currentFolderName)
-      .map((f) => f.name);
-    const legacyChildren = currentFolderName === null ? legacyTopLevelNames : [];
-    return Array.from(new Set([...explicitChildren, ...legacyChildren])).sort();
-  }, [folders, currentFolderName, legacyTopLevelNames]);
-
-  // At the root, show only files not filed into any folder — everything
-  // else lives inside its folder, one level down, like a normal file
-  // browser (open the folder tile to see what's in it).
-  const rows = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return media
-      .filter((asset) => (currentFolderName === null ? !asset.folder : asset.folder === currentFolderName))
-      .filter((asset) => (query ? asset.name.toLowerCase().includes(query) : true))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [media, search, currentFolderName]);
-
-  function openFolder(name: string) {
-    setPath((prev) => [...prev, name]);
-    setSelected(new Set());
-  }
-
-  function goToBreadcrumb(index: number) {
-    // index -1 = root
-    setPath((prev) => prev.slice(0, index + 1));
-    setSelected(new Set());
-  }
-
-  function createFolder() {
-    const name = newFolderName.trim();
-    if (!name) return;
-    if (folders.some((f) => f.name === name) || legacyTopLevelNames.includes(name)) {
-      notify("A folder with this name already exists.", "info");
-      return;
-    }
-    persistFolders([...folders, { name, parentName: currentFolderName }]);
-    setNewFolderName("");
-    setNewFolderOpen(false);
-    notify(`Folder “${name}” created.`, "success");
-  }
-
-  function startRename(name: string) {
-    setRenaming(name);
-    setRenameValue(name);
-  }
-
-  function confirmRename() {
-    if (!renaming) return;
-    const nextName = renameValue.trim();
-    if (!nextName || nextName === renaming) {
-      setRenaming(null);
-      return;
-    }
-    if (folders.some((f) => f.name === nextName) || legacyTopLevelNames.includes(nextName)) {
-      notify("A folder with this name already exists.", "info");
-      return;
-    }
-
-    // Rename the folder record (or create one for a legacy folder that never
-    // had an explicit record), cascade to any child folders' parentName, and
-    // relabel every asset currently tagged with the old name so existing
-    // image references keep resolving under the new folder.
-    const hadRecord = folders.some((f) => f.name === renaming);
-    const nextFolders = hadRecord
-      ? folders.map((f) =>
-          f.name === renaming
-            ? { ...f, name: nextName }
-            : f.parentName === renaming
-              ? { ...f, parentName: nextName }
-              : f,
-        )
-      : [
-          ...folders.map((f) => (f.parentName === renaming ? { ...f, parentName: nextName } : f)),
-          { name: nextName, parentName: currentFolderName === renaming ? currentFolderName : null },
-        ];
-    persistFolders(nextFolders);
-
-    for (const asset of media) {
-      if (asset.folder === renaming) {
-        service.media.update(asset.id, { folder: nextName });
-      }
-    }
-
-    setPath((prev) => prev.map((p) => (p === renaming ? nextName : p)));
-    setRenaming(null);
-    notify(`Renamed to “${nextName}”.`, "success");
-  }
-
-  async function copyUrl(asset: MediaAsset) {
+  const fetchAssets = useCallback(async () => {
+    setLoading(true);
     try {
-      await navigator.clipboard.writeText(asset.url);
-      setCopiedId(asset.id);
-      window.setTimeout(() => setCopiedId(null), 1500);
-    } catch {
-      setCopiedId(null);
-    }
-  }
+      const res = await getAdminMediaAssetsAction({
+        folder: activeFolder || undefined,
+        search: search || undefined,
+        limit: 300,
+      });
 
-  /** Uploads real files via the same server action product image upload uses — not a browser-only object URL. */
-  async function handleFiles(files: FileList | null) {
+      if (res.success) {
+        const formatted: MediaAsset[] = res.assets.map((a) => ({
+          id: a.id,
+          url: a.url,
+          name: a.providerId.split("/").pop() || a.providerId,
+          mimeType: a.mimeType || "image",
+          size: a.bytes || 0,
+          folder: a.folder || "bitoron/media",
+          createdAt: a.createdAt,
+          mediaAssetId: a.id,
+          width: a.width,
+          height: a.height,
+          attachedProducts: a.attachedProducts,
+        }));
+
+        setAssets(formatted);
+        if (res.folders) setFolders(res.folders);
+      } else {
+        notify(res.error || "Failed to load media assets.", "info");
+      }
+    } catch {
+      notify("Failed to connect to media service.", "info");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeFolder, search, notify]);
+
+  useEffect(() => {
+    fetchAssets();
+  }, [fetchAssets]);
+
+  async function handleFileUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploading(true);
-    let failures = 0;
+
+    let successCount = 0;
     for (const file of Array.from(files)) {
       const formData = new FormData();
       formData.append("file", file);
-      const result = await uploadMediaFileAction(formData);
-      if (result.success) {
-        service.media.create({
-          url: result.url,
-          name: result.name,
-          mimeType: file.type || "image/*",
-          size: file.size,
-          folder: currentFolderName ?? "Uploads",
-          mediaAssetId: result.mediaAssetId,
-        });
-      } else {
-        failures += 1;
-      }
+
+      const res = activeFolder.startsWith("bitoron/products/")
+        ? await uploadProductImageAction(formData, activeFolder.replace("bitoron/products/", ""))
+        : await uploadMediaFileAction(formData);
+
+      if (res.success) successCount++;
+      else notify(`Upload failed: ${res.error}`, "info");
+    }
+
+    if (successCount > 0) {
+      notify(`Uploaded ${successCount} file(s) to ${activeFolder || "library"}.`, "success");
+      await fetchAssets();
     }
     setUploading(false);
-    if (failures > 0) notify(`${failures} file(s) failed to upload.`, "info");
   }
 
-  function moveAsset(asset: MediaAsset, targetFolder: string) {
-    service.media.update(asset.id, { folder: targetFolder });
-    setMovingAsset(null);
-    notify(`Moved “${asset.name}” to “${targetFolder}”.`, "success");
+  function copyUrl(url: string) {
+    navigator.clipboard.writeText(url);
+    notify("Public URL copied to clipboard.", "success");
   }
 
   function toggleSelect(id: string) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedIds(next);
   }
 
-  function clearSelection() {
-    setSelected(new Set());
-  }
-
-  function handleBulkDelete() {
-    const count = selected.size;
-    setDeletePending({
-      ids: Array.from(selected),
-      title: count === 1 ? "Delete Image?" : `Delete ${count} Images?`,
-      confirmLabel: count === 1 ? "Delete Image" : `Delete ${count} Images`,
-    });
-  }
-
-  function handleDeleteOne(asset: MediaAsset) {
-    setDeletePending({
-      ids: [asset.id],
-      title: "Delete Image?",
-      confirmLabel: "Delete Image",
-    });
-  }
-
-  async function confirmDelete() {
-    if (!deletePending || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      const idsToDelete = deletePending.ids;
-      service.media.remove(idsToDelete);
-      notify(
-        idsToDelete.length === 1
-          ? "Image deleted successfully"
-          : `${idsToDelete.length} images deleted successfully`,
-        "success"
-      );
-      if (preview && idsToDelete.includes(preview.id)) {
-        setPreview(null);
-      }
-      clearSelection();
-    } catch {
-      notify("Failed to delete image", "info");
-    } finally {
-      setIsDeleting(false);
-      setDeletePending(null);
-    }
-  }
-
-  const allFolderNames = useMemo(
-    () => Array.from(new Set([...folders.map((f) => f.name), ...legacyTopLevelNames])).sort(),
-    [folders, legacyTopLevelNames],
-  );
-
-  const lockedToFolder = Boolean(folder);
-  const pickerMode = Boolean(onSelect || onSelectMultiple);
-  const multiSelectMode = pickerMode && Boolean(multiple && onSelectMultiple);
-
-  function confirmMultiSelect() {
+  function handleConfirmMultiSelect() {
     if (!onSelectMultiple) return;
-    const chosen = Array.from(selected)
-      .map((id) => media.find((asset) => asset.id === id))
-      .filter((asset): asset is MediaAsset => Boolean(asset));
-    if (chosen.length === 0) return;
-    onSelectMultiple(chosen);
-    clearSelection();
+    const selectedAssets = assets.filter((a) => selectedIds.has(a.id));
+    onSelectMultiple(selectedAssets);
+  }
+
+  async function handleDeleteAsset() {
+    if (!deletePending) return;
+    setIsDeleting(true);
+
+    const res = await deleteAdminMediaAssetAction(deletePending.id);
+    if (res.success) {
+      notify("Media asset deleted successfully.", "success");
+      if (previewAsset?.id === deletePending.id) setPreviewAsset(null);
+      await fetchAssets();
+    } else {
+      notify(res.error || "Failed to delete media asset.", "info");
+    }
+
+    setIsDeleting(false);
+    setDeletePending(null);
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Breadcrumb + folder actions (hidden when locked to a single picker folder) */}
-      {!lockedToFolder && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <nav aria-label="Folder path" className="flex flex-wrap items-center gap-1 text-sm">
-            <button
-              type="button"
-              onClick={() => goToBreadcrumb(-1)}
-              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-medium transition-colors ${
-                currentFolderName === null ? "text-ink-900" : "text-ink-500 hover:bg-gray-50 hover:text-ink-900"
-              }`}
+      {/* Top Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-1 items-center gap-3">
+          <div className="relative min-w-[220px] max-w-sm flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search filename, product, or folder…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-xl border border-gray-200 py-2 pl-9 pr-3 text-xs font-medium text-ink-800 placeholder-ink-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            />
+          </div>
+
+          {!fixedFolder && (
+            <select
+              value={activeFolder}
+              onChange={(e) => setActiveFolder(e.target.value)}
+              className="rounded-xl border border-gray-200 py-2 pl-3 pr-8 text-xs font-semibold text-ink-700 bg-white focus:border-primary-500 focus:outline-none"
             >
-              <Home className="size-3.5" aria-hidden="true" />
-              Media
-            </button>
-            {path.map((segment, index) => (
-              <span key={segment} className="flex items-center gap-1">
-                <ChevronRight className="size-3.5 text-ink-300" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={() => goToBreadcrumb(index)}
-                  className={`rounded-lg px-2 py-1 font-medium transition-colors ${
-                    index === path.length - 1 ? "text-ink-900" : "text-ink-500 hover:bg-gray-50 hover:text-ink-900"
-                  }`}
-                >
-                  {segment}
-                </button>
-              </span>
-            ))}
-          </nav>
+              <option value="">All Folders (All Media)</option>
+              <option value="bitoron/products/*">📁 All Products (bitoron/products/*)</option>
+              <option value="bitoron/media">📁 General Media (bitoron/media)</option>
+              <option value="bitoron/deposit-proofs">📁 Deposit Proofs (bitoron/deposit-proofs)</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          )}
+
           <button
             type="button"
-            onClick={() => setNewFolderOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-ink-700 transition-colors hover:bg-gray-50 active:scale-[0.98]"
+            onClick={() => fetchAssets()}
+            title="Refresh assets"
+            className="rounded-xl border border-gray-200 p-2 text-ink-600 hover:bg-gray-50 hover:text-primary-600"
           >
-            <FolderPlus className="size-3.5" aria-hidden="true" />
-            New Folder
+            <RefreshCw className={`size-4 ${loading ? "animate-spin text-primary-600" : ""}`} aria-hidden="true" />
           </button>
         </div>
-      )}
 
-      {newFolderOpen && (
-        <div className="flex items-center gap-2 rounded-xl border border-primary-100 bg-primary-50/40 p-3">
-          <FolderIcon className="size-4 shrink-0 text-primary-600" aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          {multiple && selectedIds.size > 0 && (
+            <Button onClick={handleConfirmMultiSelect}>
+              Add Selected ({selectedIds.size})
+            </Button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 disabled:opacity-70"
+          >
+            {uploading ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="size-4" aria-hidden="true" />
+            )}
+            Upload Image
+          </button>
           <input
-            autoFocus
-            value={newFolderName}
-            onChange={(e) => setNewFolderName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") createFolder();
-              if (e.key === "Escape") setNewFolderOpen(false);
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            onChange={(e) => {
+              handleFileUpload(e.target.files);
+              e.target.value = "";
             }}
-            placeholder="Folder name"
-            className="h-9 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
           />
-          <Button onClick={createFolder}>Create</Button>
-          <Button variant="secondary" onClick={() => { setNewFolderOpen(false); setNewFolderName(""); }}>
-            Cancel
-          </Button>
         </div>
-      )}
-
-      {/* Search */}
-      <div className="relative w-full sm:max-w-xs">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" aria-hidden="true" />
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search media…"
-          aria-label="Search media"
-          className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-ink-900 placeholder:text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-        />
       </div>
 
-      {/* Upload area */}
-      <label
-        htmlFor="media-upload"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          handleFiles(event.dataTransfer.files);
-        }}
-        className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/60 px-4 py-6 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/40 ${
-          uploading ? "cursor-wait opacity-70" : "cursor-pointer"
-        }`}
-      >
-        {uploading ? (
-          <Loader2 className="size-5 animate-spin text-primary-600" aria-hidden="true" />
+      {/* Main Grid */}
+      <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        {loading ? (
+          <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 text-ink-400">
+            <Loader2 className="size-8 animate-spin text-primary-600" aria-hidden="true" />
+            <p className="text-xs font-medium">Loading server media assets…</p>
+          </div>
+        ) : assets.length === 0 ? (
+          <div className="flex min-h-[250px] flex-col items-center justify-center gap-2 text-center text-ink-400">
+            <ImageIcon className="size-10 text-gray-300" aria-hidden="true" />
+            <p className="text-sm font-semibold text-ink-700">No media assets found</p>
+            <p className="text-xs">
+              {search ? `No images matching "${search}"` : "Upload images to populate the media library."}
+            </p>
+          </div>
         ) : (
-          <Upload className="size-5 text-primary-600" aria-hidden="true" />
-        )}
-        <p className="text-sm font-semibold text-ink-800">
-          {uploading
-            ? "Uploading…"
-            : `Drag & drop images here, or click to upload${currentFolderName ? ` to "${currentFolderName}"` : ""}`}
-        </p>
-        <p className="text-xs text-ink-400">PNG, JPG, WEBP, SVG</p>
-        <input
-          ref={fileInputRef}
-          id="media-upload"
-          type="file"
-          accept="image/*"
-          multiple
-          disabled={uploading}
-          className="sr-only"
-          onChange={(event) => {
-            handleFiles(event.target.files);
-            event.target.value = "";
-          }}
-        />
-      </label>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {assets.map((asset) => {
+              const isSelected = selectedIds.has(asset.id);
+              const hasAttached = (asset.attachedProducts?.length ?? 0) > 0;
 
-      {/* Bulk delete (standalone manage mode only) */}
-      {!pickerMode && selected.size > 0 && (
-        <div className="flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-2.5 text-sm">
-          <span className="font-medium text-primary-700">{selected.size} selected</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="rounded-full px-3 py-1.5 text-xs font-semibold text-ink-600 hover:bg-white"
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkDelete}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-500/90"
-            >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-              Delete selected
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Multi-select confirm bar (picker mode with `multiple`) */}
-      {multiSelectMode && selected.size > 0 && (
-        <div className="flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-2.5 text-sm">
-          <span className="font-medium text-primary-700">{selected.size} selected</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="rounded-full px-3 py-1.5 text-xs font-semibold text-ink-600 hover:bg-white"
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={confirmMultiSelect}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700"
-            >
-              <Check className="size-3.5" aria-hidden="true" />
-              Add Selected Images ({selected.size})
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Folder tiles */}
-      {childFolders.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {childFolders.map((name) => (
-            <li key={name} className="group relative">
-              {renaming === name ? (
-                <div className="flex items-center gap-1 rounded-xl border border-primary-300 bg-white p-3">
-                  <input
-                    autoFocus
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") confirmRename();
-                      if (e.key === "Escape") setRenaming(null);
-                    }}
-                    className="h-8 min-w-0 flex-1 rounded border border-gray-200 px-2 text-xs"
-                  />
-                  <button type="button" onClick={confirmRename} aria-label="Confirm rename" className="shrink-0 text-primary-600">
-                    <Check className="size-4" aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openFolder(name)}
-                  className="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-gray-100 bg-white p-4 transition-all duration-150 ease-out hover:border-primary-200 hover:shadow-sm active:scale-[0.98]"
+              return (
+                <li
+                  key={asset.id}
+                  className={`group relative aspect-square overflow-hidden rounded-xl border bg-gray-50 transition-all ${
+                    isSelected ? "border-primary-500 ring-2 ring-primary-500" : "border-gray-200 hover:border-gray-300"
+                  }`}
                 >
-                  <FolderIcon className="size-8 text-primary-500" aria-hidden="true" />
-                  <span className="w-full truncate text-xs font-semibold text-ink-800">{name}</span>
-                </button>
-              )}
-              {renaming !== name && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startRename(name);
-                  }}
-                  aria-label={`Rename ${name}`}
-                  className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-white/90 text-ink-400 opacity-0 shadow-sm transition-opacity hover:text-primary-600 group-hover:opacity-100"
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={asset.url} alt={asset.name} className="size-full object-cover" />
 
-      {/* Grid gallery */}
-      {rows.length === 0 && childFolders.length === 0 ? (
-        <p className="py-12 text-center text-sm text-ink-400">No media found.</p>
-      ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {rows.map((asset) => {
-            const isSelected = selected.has(asset.id);
-            return (
-              <li
-                key={asset.id}
-                className={`group relative overflow-hidden rounded-xl border bg-white transition-colors ${
-                  isSelected ? "border-primary-600 ring-2 ring-primary-600" : "border-gray-100 hover:border-primary-200"
-                }`}
-              >
-                <div className="relative aspect-square w-full bg-gray-50">
-                  <Image
-                    src={asset.url}
-                    alt={asset.name}
-                    fill
-                    unoptimized
-                    sizes="(max-width: 640px) 50vw, 200px"
-                    className="object-cover"
-                  />
-                  {/* Hover actions overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                  {/* Multi-select checkbox */}
+                  {multiple && (
                     <button
                       type="button"
-                      onClick={() => setPreview(asset)}
-                      aria-label="Preview"
-                      className="flex size-9 items-center justify-center rounded-full bg-white/90 text-ink-700 hover:text-primary-600"
+                      onClick={() => toggleSelect(asset.id)}
+                      className={`absolute left-2 top-2 flex size-6 items-center justify-center rounded-lg shadow-sm transition-all ${
+                        isSelected ? "bg-primary-600 text-white" : "bg-black/40 text-white opacity-0 group-hover:opacity-100"
+                      }`}
                     >
-                      <Eye className="size-4" aria-hidden="true" />
+                      <Check className="size-3.5" aria-hidden="true" />
                     </button>
+                  )}
+
+                  {/* Product Usage Badge */}
+                  {hasAttached && (
+                    <span
+                      title={`Attached to ${asset.attachedProducts![0].name}`}
+                      className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm"
+                    >
+                      <Package className="size-3 text-primary-400" aria-hidden="true" />
+                      In Use
+                    </span>
+                  )}
+
+                  {/* Action Overlay */}
+                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/70 p-2 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       type="button"
-                      onClick={() => copyUrl(asset)}
-                      aria-label="Copy URL"
-                      className="flex size-9 items-center justify-center rounded-full bg-white/90 text-ink-700 hover:text-primary-600"
+                      onClick={() => setPreviewAsset(asset)}
+                      title="View details"
+                      className="rounded p-1 text-white hover:bg-white/20"
                     >
-                      {copiedId === asset.id ? (
-                        <Check className="size-4 text-success-600" aria-hidden="true" />
-                      ) : (
-                        <Copy className="size-4" aria-hidden="true" />
-                      )}
+                      <Eye className="size-3.5" aria-hidden="true" />
                     </button>
-                    {!lockedToFolder && allFolderNames.length > 0 && (
+
+                    <button
+                      type="button"
+                      onClick={() => copyUrl(asset.url)}
+                      title="Copy Public URL"
+                      className="rounded p-1 text-white hover:bg-white/20"
+                    >
+                      <Copy className="size-3.5" aria-hidden="true" />
+                    </button>
+
+                    {onSelect && !multiple && (
                       <button
                         type="button"
-                        onClick={() => setMovingAsset(asset)}
-                        aria-label="Move to folder"
-                        className="flex size-9 items-center justify-center rounded-full bg-white/90 text-ink-700 hover:text-primary-600"
+                        onClick={() => onSelect(asset)}
+                        className="rounded bg-primary-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-primary-700"
                       >
-                        <FolderIcon className="size-4" aria-hidden="true" />
+                        Select
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteOne(asset)}
-                      aria-label="Delete"
-                      className="flex size-9 items-center justify-center rounded-full bg-white/90 text-ink-700 hover:text-accent-500"
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </button>
                   </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 p-2">
-                  <p className="min-w-0 truncate text-xs font-medium text-ink-700" title={asset.name}>
-                    {asset.name}
-                  </p>
-                  {(!pickerMode || multiSelectMode) && (
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelect(asset.id)}
-                      aria-label={`Select ${asset.name}`}
-                      className="size-4 shrink-0 rounded border-gray-300 text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-                    />
-                  )}
-                </div>
-                {onSelect && !multiSelectMode && (
-                  <button
-                    type="button"
-                    onClick={() => onSelect(asset)}
-                    className="absolute inset-x-0 bottom-0 bg-primary-600 py-1.5 text-xs font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100"
-                  >
-                    Select
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
-      {/* Preview modal */}
-      {preview && (
+      {/* Asset Preview Modal */}
+      {previewAsset && (
         <Modal
-          open
-          onClose={() => setPreview(null)}
-          size="md"
-          title={preview.name}
-          description={preview.folder}
-          footer={
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs text-ink-400">{preview.url}</span>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => copyUrl(preview)}>
-                  {copiedId === preview.id ? "Copied" : "Copy URL"}
-                </Button>
+          open={Boolean(previewAsset)}
+          onClose={() => setPreviewAsset(null)}
+          size="lg"
+          title="Media Asset Details"
+        >
+          <div className="flex flex-col gap-5 sm:flex-row">
+            <div className="relative aspect-square max-h-[300px] w-full overflow-hidden rounded-xl border border-gray-100 bg-gray-50 sm:w-1/2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={previewAsset.url} alt={previewAsset.name} className="size-full object-contain" />
+            </div>
+
+            <div className="flex flex-1 flex-col gap-3 text-xs text-ink-700">
+              <div>
+                <span className="font-semibold text-ink-900">Filename:</span>
+                <p className="font-mono text-ink-600 break-all">{previewAsset.name}</p>
+              </div>
+
+              <div>
+                <span className="font-semibold text-ink-900">Cloudinary Folder:</span>
+                <p className="font-mono text-primary-600">{previewAsset.folder}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <span className="font-semibold text-ink-900">Dimensions:</span>
+                  <p>{previewAsset.width && previewAsset.height ? `${previewAsset.width} × ${previewAsset.height} px` : "N/A"}</p>
+                </div>
+                <div>
+                  <span className="font-semibold text-ink-900">Size:</span>
+                  <p>{formatBytes(previewAsset.size)}</p>
+                </div>
+              </div>
+
+              <div>
+                <span className="font-semibold text-ink-900">Uploaded:</span>
+                <p>{new Date(previewAsset.createdAt).toLocaleString()}</p>
+              </div>
+
+              {previewAsset.attachedProducts && previewAsset.attachedProducts.length > 0 && (
+                <div className="rounded-xl bg-gray-50 p-3 border border-gray-100">
+                  <span className="font-semibold text-ink-900 flex items-center gap-1.5 mb-1.5">
+                    <Package className="size-3.5 text-primary-600" aria-hidden="true" />
+                    Attached Products ({previewAsset.attachedProducts.length}):
+                  </span>
+                  <ul className="flex flex-col gap-1">
+                    {previewAsset.attachedProducts.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between">
+                        <span className="truncate text-ink-800 font-medium">{p.name}</span>
+                        <Link
+                          href={`/admin/products/${p.id}/edit`}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-600 hover:underline"
+                        >
+                          Edit
+                          <ExternalLink className="size-3" aria-hidden="true" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="mt-auto flex items-center gap-2 pt-2">
                 <Button
                   variant="outline"
-                  onClick={() => handleDeleteOne(preview)}
-                  className="text-accent-500"
+                  onClick={() => copyUrl(previewAsset.url)}
+                  className="flex-1"
                 >
-                  <X className="size-4" aria-hidden="true" />
-                  Delete
+                  <Copy className="size-3.5 mr-1" aria-hidden="true" />
+                  Copy URL
                 </Button>
+
+                {onSelect && !multiple && (
+                  <Button
+                    onClick={() => {
+                      onSelect(previewAsset);
+                      setPreviewAsset(null);
+                    }}
+                    className="flex-1"
+                  >
+                    Select Asset
+                  </Button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setDeletePending(previewAsset)}
+                  title="Delete asset"
+                  className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
-          }
-        >
-          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-gray-50">
-            <Image src={preview.url} alt={preview.name} fill unoptimized sizes="100%" className="object-contain" />
           </div>
         </Modal>
       )}
 
-      {/* Move-to-folder modal */}
-      {movingAsset && (
-        <Modal open onClose={() => setMovingAsset(null)} title={`Move “${movingAsset.name}”`}>
-          <ul className="flex flex-col gap-1">
-            {allFolderNames.map((name) => (
-              <li key={name}>
-                <button
-                  type="button"
-                  onClick={() => moveAsset(movingAsset, name)}
-                  disabled={name === movingAsset.folder}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-800 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-ink-300 disabled:hover:bg-transparent"
-                >
-                  <FolderIcon className="size-4 text-primary-500" aria-hidden="true" />
-                  {name}
-                  {name === movingAsset.folder && <span className="ml-auto text-xs text-ink-400">Current</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Modal>
-      )}
-
-      {/* Delete confirmation modal */}
-      {deletePending && (
-        <ConfirmDialog
-          open={!!deletePending}
-          title={deletePending.title}
-          description={`This action cannot be undone.\n\nIf this image is being used on products, categories, banners or other content, those references may break.`}
-          confirmLabel={deletePending.confirmLabel}
-          cancelLabel="Cancel"
-          danger
-          loading={isDeleting}
-          onConfirm={confirmDelete}
-          onCancel={() => !isDeleting && setDeletePending(null)}
-        />
-      )}
+      {/* Confirm Delete Dialog */}
+      <ConfirmDialog
+        open={Boolean(deletePending)}
+        onCancel={() => setDeletePending(null)}
+        onConfirm={handleDeleteAsset}
+        loading={isDeleting}
+        title="Delete Media Asset"
+        description={
+          deletePending?.attachedProducts && deletePending.attachedProducts.length > 0
+            ? `Warning: This asset is currently attached to ${deletePending.attachedProducts.length} product(s). Server protection will prevent deletion until references are removed.`
+            : "Are you sure you want to delete this media asset from the database?"
+        }
+        confirmLabel="Delete Asset"
+        danger
+      />
     </div>
   );
 }

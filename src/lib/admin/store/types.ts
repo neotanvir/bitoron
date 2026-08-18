@@ -498,7 +498,7 @@ export interface MediaAsset {
   id: string;
   /** Stored URL/path of the asset. */
   url: string;
-  /** Original file name. */
+  /** Original file name or provider ID. */
   name: string;
   /** MIME type, e.g. "image/svg+xml". */
   mimeType: string;
@@ -510,6 +510,12 @@ export interface MediaAsset {
   createdAt: string;
   /** Links to the provider-agnostic MediaAsset row (see src/lib/media/) when uploaded through the media layer. */
   mediaAssetId?: string;
+  /** Optional image width in pixels. */
+  width?: number | null;
+  /** Optional image height in pixels. */
+  height?: number | null;
+  /** Products currently attached to this asset. */
+  attachedProducts?: Array<{ id: string; name: string; slug: string }>;
 }
 
 export interface MediaInput {
