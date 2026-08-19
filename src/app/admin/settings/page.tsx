@@ -7,13 +7,16 @@ import { getDefaultResellerSecurityDepositWithMeta } from "@/lib/reseller/deposi
 import { getResellerProfitClearanceDaysWithMeta } from "@/lib/reseller/profitSettings";
 import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderReceiverSettings";
 
+import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+
 export default async function AdminSettingsPage() {
-  const [{ charges, updatedAt }, resellerDeposit, profitClearance, orderNotificationReceivers] =
+  const [{ charges, updatedAt }, resellerDeposit, profitClearance, orderNotificationReceivers, siteContactInfo] =
     await Promise.all([
       getDeliveryChargesWithMeta(),
       getDefaultResellerSecurityDepositWithMeta(),
       getResellerProfitClearanceDaysWithMeta(),
       getOrderNotificationReceiverEmails(),
+      getSiteFooterContactInfo(),
     ]);
 
   return (
@@ -44,6 +47,7 @@ export default async function AdminSettingsPage() {
         initialProfitClearanceDays={profitClearance.days}
         initialProfitClearanceUpdatedAt={profitClearance.updatedAt ? profitClearance.updatedAt.toISOString() : null}
         initialOrderNotificationReceivers={orderNotificationReceivers}
+        initialContactInfo={siteContactInfo}
       />
     </div>
   );

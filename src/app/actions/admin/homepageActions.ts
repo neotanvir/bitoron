@@ -82,3 +82,141 @@ export async function updateFeaturedCategoriesConfigAction(
     return { success: false, error: message };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Promo Banners Actions
+// ---------------------------------------------------------------------------
+export async function getAdminPromoBannersAction(): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").PromoBannersConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getPromoBannersConfig } = await import("@/lib/homepage/cmsSettings");
+    const config = await getPromoBannersConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load promo banners config.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateAdminPromoBannersAction(
+  config: import("@/lib/homepage/cmsSettings").PromoBannersConfig,
+): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").PromoBannersConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setPromoBannersConfig } = await import("@/lib/homepage/cmsSettings");
+
+    const saved = await setPromoBannersConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "HOMEPAGE_PROMO_BANNERS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "homepage_promo_banners",
+      remarks: `Updated ${saved.banners.length} promotional banners`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/homepage");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update promo banners.";
+    return { success: false, error: message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Homepage Stats Actions
+// ---------------------------------------------------------------------------
+export async function getAdminHomepageStatsAction(): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").HomepageStatsConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getHomepageStatsConfig } = await import("@/lib/homepage/cmsSettings");
+    const config = await getHomepageStatsConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load homepage stats config.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateAdminHomepageStatsAction(
+  config: import("@/lib/homepage/cmsSettings").HomepageStatsConfig,
+): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").HomepageStatsConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setHomepageStatsConfig } = await import("@/lib/homepage/cmsSettings");
+
+    const saved = await setHomepageStatsConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "HOMEPAGE_STATS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "homepage_statistics",
+      remarks: `Updated ${saved.stats.length} homepage statistics`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/homepage");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update homepage stats.";
+    return { success: false, error: message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Testimonials Actions
+// ---------------------------------------------------------------------------
+export async function getAdminTestimonialsAction(): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").TestimonialsConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getTestimonialsConfig } = await import("@/lib/homepage/cmsSettings");
+    const config = await getTestimonialsConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load testimonials config.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateAdminTestimonialsAction(
+  config: import("@/lib/homepage/cmsSettings").TestimonialsConfig,
+): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").TestimonialsConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setTestimonialsConfig } = await import("@/lib/homepage/cmsSettings");
+
+    const saved = await setTestimonialsConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "HOMEPAGE_TESTIMONIALS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "homepage_testimonials",
+      remarks: `Updated ${saved.testimonials.length} testimonials`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/homepage");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update testimonials.";
+    return { success: false, error: message };
+  }
+}

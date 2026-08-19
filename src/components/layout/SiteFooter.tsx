@@ -54,8 +54,11 @@ function LinkColumn({ title, links }: { title: string; links: FooterLink[] }) {
   );
 }
 
-export default function SiteFooter() {
+import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+
+export default async function SiteFooter() {
   const year = new Date().getFullYear();
+  const contact = await getSiteFooterContactInfo();
 
   return (
     <footer className="mt-16 border-t border-gray-100 bg-white">
@@ -94,23 +97,38 @@ export default function SiteFooter() {
           <div>
             <h3 className="text-sm font-bold text-ink-900">Contact</h3>
             <ul className="mt-3 flex flex-col gap-3 text-sm text-ink-500">
-              <li className="flex items-start gap-2">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden="true" />
-                Dhaka, Bangladesh
-              </li>
+              {contact.address && (
+                <li className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden="true" />
+                  {contact.address}
+                </li>
+              )}
               <li className="flex items-start gap-2">
                 <Phone className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden="true" />
-                <a href="tel:+8801700000000" className="transition-colors hover:text-primary-600">
-                  +880 1700-000000
+                <a href={`tel:${contact.phone.replace(/\s+/g, "")}`} className="transition-colors hover:text-primary-600">
+                  {contact.phone}
                 </a>
               </li>
+              {contact.whatsapp && (
+                <li className="flex items-start gap-2">
+                  <Phone className="mt-0.5 size-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                  <a
+                    href={`https://wa.me/${contact.whatsapp.replace(/[^0-9]/g, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="transition-colors hover:text-primary-600"
+                  >
+                    WhatsApp: {contact.whatsapp}
+                  </a>
+                </li>
+              )}
               <li className="flex items-start gap-2">
                 <Mail className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden="true" />
                 <a
-                  href="mailto:support@bitoron.bd"
+                  href={`mailto:${contact.email}`}
                   className="transition-colors hover:text-primary-600"
                 >
-                  support@bitoron.bd
+                  {contact.email}
                 </a>
               </li>
             </ul>

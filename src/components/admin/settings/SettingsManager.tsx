@@ -24,6 +24,9 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
+import SiteContactForm from "@/components/admin/settings/SiteContactForm";
+import type { SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
   initialDeliveryUpdatedAt: string | null;
@@ -32,6 +35,7 @@ interface SettingsManagerProps {
   initialProfitClearanceDays: number;
   initialProfitClearanceUpdatedAt: string | null;
   initialOrderNotificationReceivers: string[];
+  initialContactInfo: SiteFooterContactInfo;
 }
 
 export default function SettingsManager({
@@ -42,6 +46,7 @@ export default function SettingsManager({
   initialProfitClearanceDays,
   initialProfitClearanceUpdatedAt,
   initialOrderNotificationReceivers,
+  initialContactInfo,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -84,6 +89,10 @@ export default function SettingsManager({
 
   return (
     <div className="flex flex-col gap-5">
+      <Card title="Site Contact & Footer Details">
+        <SiteContactForm initialContactInfo={initialContactInfo} />
+      </Card>
+
       <Card title="Store identity">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Store name" value={draft.storeName} onChange={(v) => patch({ storeName: v })} />

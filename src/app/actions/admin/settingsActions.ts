@@ -263,3 +263,55 @@ export async function updateOrderNotificationReceiversAction(
     return { success: false, error: message };
   }
 }
+
+export async function getSiteFooterContactInfoAction(): Promise<
+  { success: true; info: import("@/lib/homepage/cmsSettings").SiteFooterContactInfo } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getSiteFooterContactInfo } = await import("@/lib/homepage/cmsSettings");
+    const info = await getSiteFooterContactInfo();
+    return { success: true, info };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load site contact info.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateSiteFooterContactInfoAction(
+  input: import("@/lib/homepage/cmsSettings").SiteFooterContactInfo,
+): Promise<
+  { success: true; info: import("@/lib/homepage/cmsSettings").SiteFooterContactInfo } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setSiteFooterContactInfo } = await import("@/lib/homepage/cmsSettings");
+
+    if (!input.phone?.trim() || !input.email?.trim()) {
+      return { success: false, error: "Support Phone and Support Email are required." };
+    }
+
+    const saved = await setSiteFooterContactInfo({
+      phone: input.phone.trim(),
+      whatsapp: input.whatsapp?.trim() || undefined,
+      email: input.email.trim(),
+      address: input.address?.trim() || undefined,
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "SITE_FOOTER_CONTACT_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "site_footer_contact_info",
+      remarks: `Updated support contact: Phone ${saved.phone}, Email ${saved.email}`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/settings");
+
+    return { success: true, info: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update site contact info.";
+    return { success: false, error: message };
+  }
+}

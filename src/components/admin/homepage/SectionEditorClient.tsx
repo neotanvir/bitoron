@@ -22,6 +22,15 @@ import { normalizeCategoryCount } from "@/lib/homepage/categoryCount";
 import type { FeaturedCategoriesConfig } from "@/lib/homepage/featuredCategoriesSettings";
 import { useToast } from "@/components/ui/ToastProvider";
 
+import PromoBannersEditor from "@/components/admin/homepage/PromoBannersEditor";
+import StatsEditor from "@/components/admin/homepage/StatsEditor";
+import TestimonialsEditor from "@/components/admin/homepage/TestimonialsEditor";
+import type {
+  PromoBannersConfig,
+  HomepageStatsConfig,
+  TestimonialsConfig,
+} from "@/lib/homepage/cmsSettings";
+
 interface RealCategoryOption {
   id: string;
   name: string;
@@ -31,6 +40,9 @@ interface SectionEditorClientProps {
   id: string;
   realCategories?: RealCategoryOption[];
   initialFeaturedConfig?: FeaturedCategoriesConfig | null;
+  initialPromoBannersConfig?: PromoBannersConfig | null;
+  initialHomepageStatsConfig?: HomepageStatsConfig | null;
+  initialTestimonialsConfig?: TestimonialsConfig | null;
 }
 
 const COUNT_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => ({
@@ -42,6 +54,9 @@ export default function SectionEditorClient({
   id,
   realCategories = [],
   initialFeaturedConfig,
+  initialPromoBannersConfig,
+  initialHomepageStatsConfig,
+  initialTestimonialsConfig,
 }: SectionEditorClientProps) {
   const router = useRouter();
   const section = useHomepageSection(id);
@@ -278,18 +293,70 @@ export default function SectionEditorClient({
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Content</h2>
-        {draft.content.type === "FEATURED_CATEGORIES" && (
-          <p className="text-xs font-semibold text-primary-600">
-            Note: Exactly {itemCount} categories must be selected for your configured count. (Currently selected: {draft.content.categoryIds.length})
-          </p>
+        {id === "sec_promo_banners" || draft.content.type === "PROMO_BANNERS" ? (
+          <PromoBannersEditor
+            initialConfig={
+              initialPromoBannersConfig || {
+                banners: [
+                  {
+                    id: "banner-1",
+                    title: "Electronics Sale",
+                    desktopImageUrl: "/banners/electronics-sale.svg",
+                    mobileImageUrl: "/banners/electronics-sale.svg",
+                    href: "/products?category=electronics",
+                    enabled: true,
+                    position: 1,
+                  },
+                ],
+              }
+            }
+          />
+        ) : id === "sec_stats" ? (
+          <StatsEditor
+            initialConfig={
+              initialHomepageStatsConfig || {
+                stats: [
+                  { id: "s1", title: "Active Resellers", value: "10,000+", iconName: "Users", enabled: true, position: 1 },
+                ],
+              }
+            }
+          />
+        ) : id === "sec_testimonials" || draft.content.type === "TESTIMONIALS" ? (
+          <TestimonialsEditor
+            initialConfig={
+              initialTestimonialsConfig || {
+                testimonials: [
+                  {
+                    id: "t1",
+                    name: "Tanvir Ahmed",
+                    role: "Top Reseller Partner",
+                    quote: "Bitoron.bd changed my life! I started with zero investment and now earn ৳50,000+ monthly.",
+                    avatarUrl: "",
+                    rating: 5,
+                    verified: true,
+                    enabled: true,
+                    position: 1,
+                  },
+                ],
+              }
+            }
+          />
+        ) : (
+          <>
+            {draft.content.type === "FEATURED_CATEGORIES" && (
+              <p className="text-xs font-semibold text-primary-600">
+                Note: Exactly {itemCount} categories must be selected for your configured count. (Currently selected: {draft.content.categoryIds.length})
+              </p>
+            )}
+            <SectionContentEditor
+              content={draft.content}
+              onChange={(content) => patch({ content })}
+              productOptions={productOptions}
+              categoryOptions={categoryOptions}
+              brandOptions={brandOptions}
+            />
+          </>
         )}
-        <SectionContentEditor
-          content={draft.content}
-          onChange={(content) => patch({ content })}
-          productOptions={productOptions}
-          categoryOptions={categoryOptions}
-          brandOptions={brandOptions}
-        />
       </section>
 
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
