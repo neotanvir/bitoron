@@ -310,10 +310,15 @@ export async function approveWithdrawalAction(input: {
 
       const amount = Number(withdrawal.amount);
 
-      // Compute real-time available balance via ledger projection inside the transaction boundary
+      // Compute real-time available balance via ledger projection inside the
+      // transaction boundary. Excludes this withdrawal's own Pending
+      // reservation — it's still Pending at this point, so without the
+      // exclusion its amount would be reserved against itself and even an
+      // exact-balance withdrawal would fail its own approval check.
       const projection = await walletProjectionService.getProjectedBalance(
         withdrawal.wallet.userId,
         tx,
+        withdrawal.id,
       );
 
       if (projection.availableBalance < amount) {

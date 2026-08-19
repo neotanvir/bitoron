@@ -21,12 +21,26 @@ export class WalletProjectionService {
   public async getProjectedBalance(
     userId: string,
     dbClient: Prisma.TransactionClient | typeof prisma = prisma,
+    /**
+     * When approving a specific withdrawal request, its own Pending row is
+     * still in the ledger at the moment of the balance check — excluding it
+     * here avoids reserving its amount against itself (which previously
+     * made even an exact-balance withdrawal fail its own approval check).
+     * Every other caller (display, new-withdrawal checks, other requests'
+     * approve/reject) leaves this unset and keeps reserving all Pending
+     * requests, unchanged.
+     */
+    excludeWithdrawalRequestId?: string,
   ): Promise<WalletProjection> {
     const wallet = await dbClient.wallet.findUnique({
       where: { userId },
       include: {
         transactions: true,
-        withdrawalRequests: { where: { status: "Pending" } },
+        withdrawalRequests: {
+          where: excludeWithdrawalRequestId
+            ? { status: "Pending", id: { not: excludeWithdrawalRequestId } }
+            : { status: "Pending" },
+        },
       },
     });
 
