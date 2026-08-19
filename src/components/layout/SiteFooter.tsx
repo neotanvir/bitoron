@@ -54,11 +54,11 @@ function LinkColumn({ title, links }: { title: string; links: FooterLink[] }) {
   );
 }
 
-import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import { DEFAULT_SITE_FOOTER_CONTACT_INFO, type SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
 
-export default async function SiteFooter() {
+export default function SiteFooter({ contactInfo }: { contactInfo?: SiteFooterContactInfo }) {
   const year = new Date().getFullYear();
-  const contact = await getSiteFooterContactInfo();
+  const contact = contactInfo || DEFAULT_SITE_FOOTER_CONTACT_INFO;
 
   return (
     <footer className="mt-16 border-t border-gray-100 bg-white">

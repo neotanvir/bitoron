@@ -9,6 +9,8 @@ import NavBar from "@/components/layout/NavBar";
 import SiteFooter from "@/components/layout/SiteFooter";
 import CartDrawer from "@/components/cart/CartDrawer";
 
+import type { SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+
 /**
  * Renders the storefront chrome (announcement bar, header, nav, cart drawer,
  * skip link) around page content — but only for storefront routes. The `/admin`
@@ -16,7 +18,13 @@ import CartDrawer from "@/components/cart/CartDrawer";
  * inherit any storefront UI, so this frame passes admin children straight
  * through with no chrome.
  */
-export default function StorefrontFrame({ children }: { children: ReactNode }) {
+export default function StorefrontFrame({
+  children,
+  footerContactInfo,
+}: {
+  children: ReactNode;
+  footerContactInfo?: SiteFooterContactInfo;
+}) {
   const pathname = usePathname();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
@@ -39,7 +47,7 @@ export default function StorefrontFrame({ children }: { children: ReactNode }) {
       <SiteHeader />
       <NavBar />
       <main id="main-content">{children}</main>
-      <SiteFooter />
+      <SiteFooter contactInfo={footerContactInfo} />
       <CartDrawer />
     </>
   );
