@@ -9,7 +9,7 @@ import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm
 import ProfitClearanceForm from "@/components/admin/settings/ProfitClearanceForm";
 import TestEmailForm from "@/components/admin/settings/TestEmailForm";
 import OrderNotificationReceiversForm from "@/components/admin/settings/OrderNotificationReceiversForm";
-import { TextField, TextareaField, ToggleField } from "@/components/admin/form";
+import { TextField, ToggleField } from "@/components/admin/form";
 import { useAdminHydrated, useAdminService, useSettings } from "@/lib/admin/store";
 import type { StoreSettings } from "@/lib/admin/store";
 import { saveDeliveryConfig } from "@/lib/delivery";
@@ -89,11 +89,7 @@ export default function SettingsManager({
 
   return (
     <div className="flex flex-col gap-5">
-      <Card title="Site Contact & Footer Details">
-        <SiteContactForm initialContactInfo={initialContactInfo} />
-      </Card>
-
-      <Card title="Store identity">
+      <Card title="Store Identity & Contact Information">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Store name" value={draft.storeName} onChange={(v) => patch({ storeName: v })} />
           <TextField label="Tagline" value={draft.tagline} onChange={(v) => patch({ tagline: v })} />
@@ -104,29 +100,11 @@ export default function SettingsManager({
           onChange={(v) => patch({ logoUrl: v })}
           placeholder="/logo.svg"
         />
-      </Card>
 
-      <Card title="Contact">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Support email"
-            type="email"
-            value={draft.supportEmail}
-            onChange={(v) => patch({ supportEmail: v })}
-          />
-          <TextField
-            label="Support phone"
-            type="tel"
-            value={draft.supportPhone}
-            onChange={(v) => patch({ supportPhone: v })}
-          />
+        <div className="mt-2 border-t border-gray-100 pt-4">
+          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-400">Support & Contact Details</p>
+          <SiteContactForm initialContactInfo={initialContactInfo} />
         </div>
-        <TextareaField
-          label="Address"
-          value={draft.address}
-          rows={2}
-          onChange={(v) => patch({ address: v })}
-        />
       </Card>
 
       <Card title="Localization & shipping">
