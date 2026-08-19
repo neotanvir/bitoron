@@ -54,8 +54,14 @@ export default function ResellerDashboardClient({
   // Withdrawal state
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState(1000);
-  const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "BANK_TRANSFER">("BKASH");
-  const [accountDetails, setAccountDetails] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"BKASH" | "NAGAD" | "ROCKET" | "UPAY" | "BANK_TRANSFER">("BKASH");
+  const [mfsMobileNumber, setMfsMobileNumber] = useState("");
+  const [mfsAccountType, setMfsAccountType] = useState<"PERSONAL" | "AGENT">("PERSONAL");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountHolder, setBankAccountHolder] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankBranchName, setBankBranchName] = useState("");
+  const [bankRoutingNumber, setBankRoutingNumber] = useState("");
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   // New Order state
@@ -177,6 +183,19 @@ export default function ResellerDashboardClient({
     }
   }, [orderModalOpen, catalogProducts.length]);
 
+  // Pre-fill withdrawal payment details from reseller saved profile data as defaults
+  useEffect(() => {
+    if (withdrawModalOpen && reseller) {
+      if (paymentMethod === "BKASH" && !mfsMobileNumber && reseller.bkashNumber) {
+        setMfsMobileNumber(reseller.bkashNumber);
+      } else if (paymentMethod === "NAGAD" && !mfsMobileNumber && reseller.nagadNumber) {
+        setMfsMobileNumber(reseller.nagadNumber);
+      } else if (paymentMethod === "BANK_TRANSFER" && !bankAccountNumber && reseller.bankAccountDetails) {
+        setBankAccountNumber(reseller.bankAccountDetails);
+      }
+    }
+  }, [withdrawModalOpen, paymentMethod, reseller, mfsMobileNumber, bankAccountNumber]);
+
   function handleProductSelect(productId: string) {
     setSelectedProductId(productId);
     const prod = catalogProducts.find((p) => p.id === productId);
@@ -261,9 +280,37 @@ export default function ResellerDashboardClient({
       setWithdrawError(`Please enter a valid amount up to available balance (${formatTaka(wallet?.availableBalance || 0)}).`);
       return;
     }
-    if (!accountDetails.trim()) {
-      setWithdrawError("Account/phone number details are required.");
-      return;
+
+    let accountNumberStr = "";
+    let paymentDetailsPayload: Record<string, unknown> | undefined;
+
+    if (paymentMethod === "BANK_TRANSFER") {
+      if (!bankName.trim() || !bankAccountHolder.trim() || !bankAccountNumber.trim() || !bankBranchName.trim()) {
+        setWithdrawError("Bank Name, Account Holder Name, Account Number, and Branch Name are required.");
+        return;
+      }
+      accountNumberStr = `${bankAccountNumber.trim()} (${bankName.trim()})`;
+      paymentDetailsPayload = {
+        type: "BANK_TRANSFER",
+        bankName: bankName.trim(),
+        accountHolderName: bankAccountHolder.trim(),
+        accountNumber: bankAccountNumber.trim(),
+        branchName: bankBranchName.trim(),
+        routingNumber: bankRoutingNumber.trim() || undefined,
+      };
+    } else {
+      // MFS: BKASH, NAGAD, ROCKET, UPAY
+      if (!mfsMobileNumber.trim()) {
+        setWithdrawError("Mobile wallet phone number is required.");
+        return;
+      }
+      accountNumberStr = `${mfsMobileNumber.trim()} (${mfsAccountType})`;
+      paymentDetailsPayload = {
+        type: "MFS",
+        provider: paymentMethod,
+        mobileNumber: mfsMobileNumber.trim(),
+        accountType: mfsAccountType,
+      };
     }
 
     setWithdrawError(null);
@@ -271,7 +318,8 @@ export default function ResellerDashboardClient({
       const res = await requestResellerWithdrawalAction({
         amount: withdrawAmount,
         paymentMethod,
-        accountNumber: accountDetails,
+        accountNumber: accountNumberStr,
+        paymentDetails: paymentDetailsPayload,
       });
 
       if (!res.success) {
@@ -280,7 +328,6 @@ export default function ResellerDashboardClient({
       }
 
       setWithdrawModalOpen(false);
-      setAccountDetails("");
       router.refresh();
     });
   }
@@ -900,21 +947,87 @@ export default function ResellerDashboardClient({
                 <select
                   id="payout-method"
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as "BKASH" | "NAGAD" | "BANK_TRANSFER")}
+                  onChange={(e) => setPaymentMethod(e.target.value as "BKASH" | "NAGAD" | "ROCKET" | "UPAY" | "BANK_TRANSFER")}
                   className="h-11 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
                 >
                   <option value="BKASH">bKash (Mobile Wallet)</option>
                   <option value="NAGAD">Nagad (Mobile Wallet)</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="ROCKET">Rocket (Mobile Wallet)</option>
+                  <option value="UPAY">Upay (Mobile Wallet)</option>
+                  <option value="BANK_TRANSFER">Bank Transfer (EFT / NPSB)</option>
                 </select>
               </div>
-              <TextField
-                label="Account / Phone Number"
-                value={accountDetails}
-                onChange={setAccountDetails}
-                placeholder="e.g. 017XXXXXXXX or Bank Account No"
-                required
-              />
+
+              {paymentMethod === "BANK_TRANSFER" ? (
+                <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3">
+                  <span className="text-xs font-semibold text-ink-800">Bank Transfer Details</span>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField
+                      label="Bank Name"
+                      value={bankName}
+                      onChange={setBankName}
+                      placeholder="e.g. Dutch-Bangla Bank, BRAC Bank, City Bank"
+                      required
+                    />
+                    <TextField
+                      label="Account Holder Name"
+                      value={bankAccountHolder}
+                      onChange={setBankAccountHolder}
+                      placeholder="e.g. Abul Hasan"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField
+                      label="Account Number"
+                      value={bankAccountNumber}
+                      onChange={setBankAccountNumber}
+                      placeholder="e.g. 151.110.XXXXXX"
+                      required
+                    />
+                    <TextField
+                      label="Branch Name"
+                      value={bankBranchName}
+                      onChange={setBankBranchName}
+                      placeholder="e.g. Uttara Branch, Dhaka"
+                      required
+                    />
+                  </div>
+                  <TextField
+                    label="Routing Number (Optional)"
+                    value={bankRoutingNumber}
+                    onChange={setBankRoutingNumber}
+                    placeholder="e.g. 09026XXXX"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3">
+                  <span className="text-xs font-semibold text-ink-800">{paymentMethod} Wallet Details</span>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField
+                      label="Mobile Number"
+                      value={mfsMobileNumber}
+                      onChange={setMfsMobileNumber}
+                      placeholder="e.g. 017XXXXXXXX"
+                      required
+                    />
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="mfs-account-type" className="text-xs font-semibold text-ink-800">
+                        Account Type
+                      </label>
+                      <select
+                        id="mfs-account-type"
+                        value={mfsAccountType}
+                        onChange={(e) => setMfsAccountType(e.target.value as "PERSONAL" | "AGENT")}
+                        className="h-11 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
+                      >
+                        <option value="PERSONAL">Personal</option>
+                        <option value="AGENT">Agent</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </Modal>
         )}

@@ -916,6 +916,7 @@ model WithdrawalRequest {
   amount        Decimal                 @db.Decimal(12, 2)
   paymentMethod String
   accountNumber String
+  paymentDetails Json?
   status        WithdrawalRequestStatus @default(Pending)
   requestedAt   DateTime                @default(now())
   processedAt   DateTime?

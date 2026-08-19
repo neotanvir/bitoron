@@ -125,12 +125,32 @@ export default function WithdrawalsManager({
     {
       header: "Payment Method",
       hideOnMobile: true,
-      cell: (w) => (
-        <div>
-          <span className="font-medium text-ink-800">{w.paymentMethod}</span>
-          <span className="block text-xs text-ink-500">{w.accountNumber}</span>
-        </div>
-      ),
+      cell: (w) => {
+        const details = w.paymentDetails;
+        if (details?.bankName) {
+          return (
+            <div>
+              <span className="font-semibold text-ink-900">{details.bankName}</span>
+              <span className="block text-xs text-ink-700">Acc: {details.accountNumber} ({details.accountHolderName})</span>
+              <span className="block text-[11px] text-ink-500">Branch: {details.branchName}{details.routingNumber ? ` · Routing: ${details.routingNumber}` : ""}</span>
+            </div>
+          );
+        }
+        if (details?.mobileNumber) {
+          return (
+            <div>
+              <span className="font-semibold text-ink-900">{details.provider || w.paymentMethod} ({details.accountType || "Personal"})</span>
+              <span className="block text-xs text-ink-600">{details.mobileNumber}</span>
+            </div>
+          );
+        }
+        return (
+          <div>
+            <span className="font-medium text-ink-800">{w.paymentMethod}</span>
+            <span className="block text-xs text-ink-500">{w.accountNumber}</span>
+          </div>
+        );
+      },
     },
     {
       header: "Requested Date",
@@ -242,9 +262,26 @@ export default function WithdrawalsManager({
                 {actionError}
               </div>
             )}
-            <div className="rounded-xl bg-gray-50 p-3 text-xs text-ink-700">
-              <p><strong>Payout Method:</strong> {selectedWithdrawal.paymentMethod}</p>
-              <p><strong>Account Number:</strong> {selectedWithdrawal.accountNumber}</p>
+            <div className="rounded-xl bg-gray-50 p-3 text-xs text-ink-700 flex flex-col gap-1">
+              <p><strong>Payout Method:</strong> {selectedWithdrawal.paymentDetails?.provider || selectedWithdrawal.paymentMethod}</p>
+              {selectedWithdrawal.paymentDetails?.bankName ? (
+                <>
+                  <p><strong>Bank Name:</strong> {selectedWithdrawal.paymentDetails.bankName}</p>
+                  <p><strong>Account Holder Name:</strong> {selectedWithdrawal.paymentDetails.accountHolderName}</p>
+                  <p><strong>Account Number:</strong> {selectedWithdrawal.paymentDetails.accountNumber}</p>
+                  <p><strong>Branch:</strong> {selectedWithdrawal.paymentDetails.branchName}</p>
+                  {selectedWithdrawal.paymentDetails.routingNumber && (
+                    <p><strong>Routing Number:</strong> {selectedWithdrawal.paymentDetails.routingNumber}</p>
+                  )}
+                </>
+              ) : selectedWithdrawal.paymentDetails?.mobileNumber ? (
+                <>
+                  <p><strong>Mobile Number:</strong> {selectedWithdrawal.paymentDetails.mobileNumber}</p>
+                  <p><strong>Account Type:</strong> {selectedWithdrawal.paymentDetails.accountType || "Personal"}</p>
+                </>
+              ) : (
+                <p><strong>Account Details:</strong> {selectedWithdrawal.accountNumber}</p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">

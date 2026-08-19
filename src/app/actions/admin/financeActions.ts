@@ -46,6 +46,18 @@ export interface AdminWalletTransactionRow {
   resolvedAt: string | null;
 }
 
+export interface WithdrawalPaymentDetailsPayload {
+  type?: "MFS" | "BANK_TRANSFER";
+  provider?: string;
+  mobileNumber?: string;
+  accountType?: string;
+  bankName?: string;
+  accountHolderName?: string;
+  accountNumber?: string;
+  branchName?: string;
+  routingNumber?: string;
+}
+
 export interface AdminWithdrawalRow {
   id: string;
   walletId: string;
@@ -55,6 +67,7 @@ export interface AdminWithdrawalRow {
   amount: number;
   paymentMethod: string;
   accountNumber: string;
+  paymentDetails?: WithdrawalPaymentDetailsPayload | null;
   status: string;
   remarks: string | null;
   requestedAt: string;
@@ -264,6 +277,7 @@ export async function getAdminWithdrawalsAction(params?: {
       amount: Number(w.amount),
       paymentMethod: w.paymentMethod,
       accountNumber: w.accountNumber,
+      paymentDetails: w.paymentDetails ? (w.paymentDetails as WithdrawalPaymentDetailsPayload) : null,
       status: w.status,
       remarks: w.remarks,
       requestedAt: w.requestedAt.toISOString(),

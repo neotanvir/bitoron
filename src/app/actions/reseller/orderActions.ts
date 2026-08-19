@@ -375,12 +375,17 @@ export async function createResellerOrderAction(
  * Submits a reseller payout withdrawal request from the reseller panel.
  * Enforces transaction-level balance projection checks to prevent double-spending/concurrency.
  */
-export async function requestResellerWithdrawalAction(input: {
+export interface RequestResellerWithdrawalInput {
   amount: number;
-  paymentMethod: "BKASH" | "NAGAD" | "BANK_TRANSFER";
+  paymentMethod: "BKASH" | "NAGAD" | "ROCKET" | "UPAY" | "BANK_TRANSFER";
   accountNumber: string;
+  paymentDetails?: Record<string, unknown> | null;
   notes?: string;
-}): Promise<{ success: boolean; error?: string }> {
+}
+
+export async function requestResellerWithdrawalAction(
+  input: RequestResellerWithdrawalInput,
+): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requireRole(["RESELLER", "ADMIN", "SUPER_ADMIN"]);
 
@@ -388,8 +393,38 @@ export async function requestResellerWithdrawalAction(input: {
       return { success: false, error: "Withdrawal amount must be greater than zero." };
     }
 
-    if (!input.accountNumber?.trim()) {
-      return { success: false, error: "Account number/details are required." };
+    const resolvedAccountNumber = String(
+      (input.paymentDetails?.mobileNumber as string | undefined) ||
+      (input.paymentDetails?.accountNumber as string | undefined) ||
+      input.accountNumber?.trim() ||
+      "",
+    );
+
+    if (!resolvedAccountNumber) {
+      return { success: false, error: "Account number/mobile details are required." };
+    }
+
+    // Validation based on payment method
+    if (input.paymentMethod === "BANK_TRANSFER" && input.paymentDetails) {
+      const bankName = String(input.paymentDetails.bankName || "").trim();
+      const accountHolderName = String(input.paymentDetails.accountHolderName || "").trim();
+      const accountNumber = String(input.paymentDetails.accountNumber || "").trim();
+      const branchName = String(input.paymentDetails.branchName || "").trim();
+
+      if (!bankName || !accountHolderName || !accountNumber || !branchName) {
+        return {
+          success: false,
+          error: "Bank Name, Account Holder Name, Account Number, and Branch Name are required for bank transfers.",
+        };
+      }
+    } else if (
+      ["BKASH", "NAGAD", "ROCKET", "UPAY"].includes(input.paymentMethod) &&
+      input.paymentDetails
+    ) {
+      const mobileNumber = String(input.paymentDetails.mobileNumber || "").trim();
+      if (!mobileNumber) {
+        return { success: false, error: "Mobile wallet phone number is required." };
+      }
     }
 
     const reseller = await prisma.reseller.findUnique({
@@ -427,7 +462,8 @@ export async function requestResellerWithdrawalAction(input: {
           walletId: reseller.wallet!.id,
           amount: input.amount,
           paymentMethod: input.paymentMethod,
-          accountNumber: input.accountNumber.trim(),
+          accountNumber: resolvedAccountNumber,
+          paymentDetails: (input.paymentDetails as object) ?? undefined,
           status: "Pending",
           remarks: input.notes?.trim() || null,
         },
@@ -442,7 +478,8 @@ export async function requestResellerWithdrawalAction(input: {
           details: {
             amount: input.amount,
             paymentMethod: input.paymentMethod,
-            accountNumber: input.accountNumber,
+            accountNumber: resolvedAccountNumber,
+            hasPaymentDetails: Boolean(input.paymentDetails),
           },
         },
       });
