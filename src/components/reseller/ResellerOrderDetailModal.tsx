@@ -196,7 +196,10 @@ export default function ResellerOrderDetailModal({ orderId, onClose }: ResellerO
                 <p className="text-xs text-ink-400">Courier assignment pending.</p>
               )}
 
-              {/* Deposit Proof Status */}
+              {/* Deposit Proof Status — explicit state vocabulary (display
+                  only). NOT_REQUIRED must never read as "Verified": it means
+                  no proof was needed (wallet covers the requirement), which
+                  is a completely different message than admin approval. */}
               <div className="mt-4 pt-3 border-t border-gray-100">
                 <div className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-1 font-semibold text-ink-700">
@@ -209,12 +212,27 @@ export default function ResellerOrderDetailModal({ orderId, onClose }: ResellerO
                         ? "green"
                         : order.depositProof.status === "REJECTED"
                           ? "red"
-                          : "amber"
+                          : order.depositProof.status === "NOT_REQUIRED"
+                            ? "blue"
+                            : "amber"
                     }
                   >
-                    {order.depositProof.status === "NOT_REQUIRED" ? "Verified" : humanizeStatus(order.depositProof.status)}
+                    {order.depositProof.status === "NOT_REQUIRED"
+                      ? "Not Required"
+                      : order.depositProof.status === "PENDING_SUBMISSION"
+                        ? "Deposit Required"
+                        : order.depositProof.status === "SUBMITTED"
+                          ? "Waiting for Verification"
+                          : order.depositProof.status === "VERIFIED"
+                            ? "Verified"
+                            : "Rejected"}
                   </Badge>
                 </div>
+                {order.depositProof.status === "NOT_REQUIRED" && (
+                  <p className="mt-1 text-[11px] text-ink-500 italic">
+                    Covered by wallet balance — no proof needed
+                  </p>
+                )}
                 {order.depositProof.remarks && (
                   <p className="mt-1 text-[11px] text-ink-500 italic">
                     Remarks: {order.depositProof.remarks}

@@ -554,7 +554,7 @@ export default function ResellerDashboardClient({
                     return (
                       <div className="flex flex-col gap-1">
                         <Badge tone={o.depositProofStatus === "REJECTED" ? "red" : "amber"}>
-                          {o.depositProofStatus === "REJECTED" ? "Rejected" : "Proof needed"}
+                          {o.depositProofStatus === "REJECTED" ? "Rejected" : "Deposit Required"}
                         </Badge>
                         <Button
                           variant="secondary"
@@ -572,7 +572,7 @@ export default function ResellerDashboardClient({
                   }
                   return (
                     <Badge tone={o.depositProofStatus === "VERIFIED" ? "green" : "amber"}>
-                      {o.depositProofStatus === "VERIFIED" ? "Verified" : "Under review"}
+                      {o.depositProofStatus === "VERIFIED" ? "Verified" : "Waiting for Verification"}
                     </Badge>
                   );
                 },
