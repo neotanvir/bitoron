@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 /**
  * The single, shared order-number generator for every order-creation path
  * (storefront checkout, reseller-panel orders, admin-created orders).
- * Format: `YYMMDD-NNNNN` (e.g. `260812-00042`) — the date prefix reflects
+ * Format: `YYMMDDNNNNN` (e.g. `26081200042`) — the date prefix reflects
  * when the order was placed; the NNNNN counter does NOT reset daily, it
  * keeps counting up across the whole calendar year via the database-backed
  * `OrderSequence` row for that year (`OrderSequence.year` / `.current`).
@@ -38,5 +38,5 @@ export async function generateOrderNumber(
   const dd = String(now.getDate()).padStart(2, "0");
   const nnnnn = String(sequence.current).padStart(5, "0");
 
-  return `${yy}${mm}${dd}-${nnnnn}`;
+  return `${yy}${mm}${dd}${nnnnn}`;
 }
