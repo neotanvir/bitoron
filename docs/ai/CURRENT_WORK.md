@@ -10,12 +10,15 @@
 
 ## Status
 
-**Committed — awaiting push / Hostinger deploy / production verification.**
+**Committed, waiting for production deployment.**
 
+- Commit: `70322e4`
 - Implementation: `src/components/layout/AnnouncementBar.tsx`,
   `src/components/layout/StorefrontFrame.tsx`
 - Verified locally: `tsc --noEmit` clean, `eslint` clean
 - Database: no change (reuses `site_footer_contact_info` SystemSetting)
+- Next action: push `main` and verify production
+- Next planned task: BTR-009 Store Identity CMS
 
 ## Post-deploy verification steps (production QA)
 
