@@ -186,3 +186,17 @@
 - **Local-dev notes:** logout action flaky on localhost (dev cross-origin
   auth quirk; production logout fine) — leftover localhost superadmin
   session in QA browser; IAB needed the `127.0.0.1` origin workaround
+
+### Deployment & production verification (2026-08-21)
+
+- Pushed `238497b..185301b`; deployed in ~2 min (chunk-set detection)
+- QA 5/5: (1) logo configured → vertical brand block in header AND footer
+  (markup + visual verified); (2) no-logo fallback byte-identical wordmark;
+  (3) broken URL → `onError` horizontal wordmark fallback, broken img
+  purged; (4) mobile 390 — no overflow, all 4 header actions usable;
+  (5) admin logged out after testing
+- **Mid-QA event:** the OWNER uploaded a real logo via the Media Library
+  during the test window (fresh `bitoron/media` asset), overwriting the
+  QA test URL — treated as owner data, preserved untouched; final capture
+  confirms the vertical block renders correctly with the owner's logo
+- Result: BTR-010.1 **Verified (Production)**
