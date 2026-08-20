@@ -18,10 +18,12 @@ is actually newer than those literals (8486da2 + 7fd5004 features are live).
 
 ## Active Task
 
-BTR-010 — Real Logo Integration
+None — BTR-010 verified in production 2026-08-21 (commit `63277b9`).
+Next queued: BTR-007.1 (AI Handover Protocol formalization, owner proposal),
+then BTR-011 section metadata, BTR-012 version endpoint.
 
-Status: **committed on main (2026-08-21), awaiting push/deploy + production
-verification.** Live status pointer: `docs/ai/CURRENT_WORK.md`; queue:
+Live status pointer: `docs/ai/CURRENT_WORK.md`; queue:
+`docs/ai/TASK_BOARD.md`; per-commit log: `docs/ai/CHANGELOG_AI.md`. Live status pointer: `docs/ai/CURRENT_WORK.md`; queue:
 `docs/ai/TASK_BOARD.md`; per-commit log: `docs/ai/CHANGELOG_AI.md`.
 
 - `src/components/layout/AnnouncementBar.tsx` — accepts optional `phone` prop,

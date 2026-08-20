@@ -10,17 +10,20 @@
 
 ## Status
 
-**BTR-010 — Committed on main, awaiting push/deploy + production QA.**
+**BTR-010: DONE — verified in production (2026-08-21).**
 
-- Commit includes 4 implementation files + docs; rendering via
-  `next/image unoptimized`, two-layer fallback (empty URL → wordmark,
-  onError → wordmark), Media Library picker in settings
-- Verified: `tsc --noEmit` clean · `npm run lint` clean · `npm run build`
-  full pass; bundle comparison vs baseline: storefront `/` unchanged
-  (187 kB First Load), only `/admin/settings` +4.4 kB (picker import)
-- Next action: push on owner approval → deploy → 5-step production QA
-  (fallback unchanged → select image → persistence → broken URL safety →
-  mobile)
+- Commit: `63277b9`, pushed and deployed
+- Production QA: 5/5 tests passed (fallback unchanged; picker select →
+  header+footer image; reload persistence; broken-URL onError fallback;
+  mobile 390 clean); logo removed after testing, wordmark restored,
+  admin session logged out
+- No active task in progress
+
+## Next planned task
+
+BTR-007.1 — formalize the AI Handover Protocol (owner proposal; the
+BTR-008/009/010 cycle provides the reference examples). Then BTR-011
+(homepage section metadata) and BTR-012 (version endpoint) remain queued.
 
 ## Next planned task
 

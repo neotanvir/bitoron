@@ -102,3 +102,20 @@
   (187 kB), only `/admin/settings` +4.4 kB (picker import)
 - **Data impact:** none — consumes the existing `site_identity_info.logoUrl`
   (BTR-009); uploads go through the existing action to `bitoron/media`
+
+### Deployment & production verification (2026-08-21)
+
+- Pushed `ae8c46f..63277b9`; deployed; bundle verified vs stashed-baseline
+  build: storefront `/` First Load JS unchanged (187 kB), only
+  `/admin/settings` +4.4 kB (picker import); `Logo.tsx` was already inside
+  the client chrome graph (`StorefrontFrame`), so `"use client"` changed no
+  boundary
+- QA 5/5: (1) no-logo fallback byte-identical; (2) Media Library select →
+  `<img alt="BITORON.BD" class="h-9 w-auto max-w-[140px] object-contain
+  md:h-10">` in header AND footer, wordmark replaced; (3) persisted across
+  full reload (DB); (4) broken Cloudinary URL → `onError` swapped to
+  wordmark live, broken img purged from DOM; (5) mobile 390 — no horizontal
+  overflow, all header actions usable
+- Logo removed after testing (empty `logoUrl`), wordmark restored and
+  re-verified; admin session logged out
+- Result: BTR-010 **Verified (Production)**
