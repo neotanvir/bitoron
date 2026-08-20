@@ -9,7 +9,7 @@ export default function SiteHeader({ identity }: { identity?: SiteIdentityInfo }
     <div className="border-b border-gray-100 bg-white">
       <Container className="flex flex-col gap-3 py-3 md:flex-row md:items-center md:gap-6 md:py-4">
         <div className="flex items-center justify-between gap-4 md:contents">
-          <Logo name={identity?.storeName} tagline={identity?.tagline} />
+          <Logo name={identity?.storeName} tagline={identity?.tagline} logoUrl={identity?.logoUrl} />
           <div className="md:hidden">
             <HeaderActions />
           </div>

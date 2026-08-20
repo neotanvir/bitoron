@@ -80,3 +80,25 @@
   plain names render without the two-tone suffix as designed; originals
   restored and re-verified; admin session logged out after testing
 - Result: BTR-009 **Verified (Production)**
+
+---
+
+## 2026-08-21 — BTR-010 [ZCODE] Add media-based logo integration with fallback
+
+- **Agent:** ZCode (audit + implementation)
+- **Files:**
+  - `src/components/layout/Logo.tsx` — optional `logoUrl` prop; renders
+    `<Image unoptimized priority>` at `h-9 md:h-10 w-auto max-w-[140px]
+    object-contain`; two-layer fallback: empty URL → wordmark, load error
+    (`onError`) → wordmark; explicit `"use client"` (state for error
+    fallback; component already lived inside the client chrome graph)
+  - `src/components/layout/SiteHeader.tsx`, `SiteFooter.tsx` — one-line
+    `logoUrl={identity?.logoUrl}` passes
+  - `src/components/admin/settings/SiteIdentityForm.tsx` — "Select from
+    Media Library" via existing `MediaLibraryModal` (TestimonialsEditor
+    pattern), live preview, "Remove" button, manual URL field retained
+- **Verification:** tsc/lint/build clean (39/39 pages); bundle compared
+  against stashed baseline: storefront `/` First Load JS unchanged
+  (187 kB), only `/admin/settings` +4.4 kB (picker import)
+- **Data impact:** none — consumes the existing `site_identity_info.logoUrl`
+  (BTR-009); uploads go through the existing action to `bitoron/media`

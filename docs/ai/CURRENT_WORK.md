@@ -10,19 +10,17 @@
 
 ## Status
 
-**BTR-009: DONE — verified in production (2026-08-21).**
+**BTR-010 — Committed on main, awaiting push/deploy + production QA.**
 
-- Commit: `ff0acfa` (includes casing fix so fallback matches the live logo),
-  pushed and deployed
-- Production QA passed: fallback identical pre-save; save → header + footer
-  logo updated instantly; reload-persistence confirmed; originals restored
-- No active task in progress
-
-## Next planned task
-
-BTR-010 — Real Logo Integration (image logo via `logoUrl`, Media Library
-upload path, wordmark fallback). Start with read-only audit; do not edit
-code before approval.
+- Commit includes 4 implementation files + docs; rendering via
+  `next/image unoptimized`, two-layer fallback (empty URL → wordmark,
+  onError → wordmark), Media Library picker in settings
+- Verified: `tsc --noEmit` clean · `npm run lint` clean · `npm run build`
+  full pass; bundle comparison vs baseline: storefront `/` unchanged
+  (187 kB First Load), only `/admin/settings` +4.4 kB (picker import)
+- Next action: push on owner approval → deploy → 5-step production QA
+  (fallback unchanged → select image → persistence → broken URL safety →
+  mobile)
 
 ## Next planned task
 

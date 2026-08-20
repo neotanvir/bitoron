@@ -71,7 +71,7 @@ export default function SiteFooter({
       <Container className="py-12">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4 lg:grid-cols-5">
           <div className="col-span-2 lg:col-span-2">
-            <Logo name={identity?.storeName} tagline={identity?.tagline} />
+            <Logo name={identity?.storeName} tagline={identity?.tagline} logoUrl={identity?.logoUrl} />
             <p className="mt-4 max-w-sm text-sm text-ink-500">
               Bitoron.bd is a zero-investment reselling platform for Bangladesh. Browse the
               catalog, share products with your audience, and earn profit on every order — we
