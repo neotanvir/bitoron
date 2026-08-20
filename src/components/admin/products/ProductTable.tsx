@@ -60,6 +60,7 @@ export default function ProductTable({
     },
     {
       header: "Product",
+      className: "min-w-[220px] max-w-[360px]",
       cell: (product) => (
         <div className="flex items-center gap-3">
           {product.imageUrl && (
@@ -70,10 +71,10 @@ export default function ProductTable({
               sizes="40px"
             />
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 max-w-full">
             <Link
               href={`/admin/products/${product.id}/edit`}
-              className="block truncate font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+              className="block line-clamp-2 break-words leading-snug font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
             >
               {product.name}
             </Link>
@@ -82,19 +83,19 @@ export default function ProductTable({
         </div>
       ),
     },
-    { header: "Category", hideOnMobile: true, cell: (product) => product.categoryName },
-    { header: "Brand", hideOnMobile: true, cell: (product) => product.brandName ?? "—" },
+    { header: "Category", hideBelow: "md", cell: (product) => product.categoryName },
+    { header: "Brand", hideBelow: "lg", cell: (product) => product.brandName ?? "—" },
     { header: "Price", align: "right", cell: (product) => formatTaka(product.price) },
     {
       header: "Profit",
       align: "right",
-      hideOnMobile: true,
+      hideBelow: "md",
       cell: (product) => <span className="text-success-600">{formatTaka(product.profit)}</span>,
     },
     {
       header: "Available",
       align: "right",
-      hideOnMobile: true,
+      hideBelow: "lg",
       cell: (product) =>
         product.stock === null ? (
           "—"
@@ -115,7 +116,11 @@ export default function ProductTable({
           </Badge>
         ),
     },
-    { header: "Status", cell: (product) => <ProductStatusBadge status={product.status} /> },
+    {
+      header: "Status",
+      hideBelow: "md",
+      cell: (product) => <ProductStatusBadge status={product.status} />,
+    },
     {
       header: "",
       align: "right",

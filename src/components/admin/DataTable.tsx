@@ -7,8 +7,12 @@ export interface Column<T> {
   cell: (row: T) => ReactNode;
   /** Right-align numeric columns. */
   align?: "left" | "right";
-  /** Hide on small screens to keep tables readable. */
+  /** Hide the column below this breakpoint. */
+  hideBelow?: "md" | "lg";
+  /** Legacy shorthand for `hideBelow: "md"` — hide on small screens. */
   hideOnMobile?: boolean;
+  /** Extra classes applied to both the header and body cells (e.g. width control). */
+  className?: string;
 }
 
 interface DataTableProps<T> {
@@ -57,6 +61,12 @@ export default function DataTable<T>({
     onRowClick(row);
   }
 
+  function cellVisibilityClass(column: Column<T>): string {
+    if (column.hideBelow === "lg") return "hidden lg:table-cell";
+    if (column.hideBelow === "md" || column.hideOnMobile) return "hidden md:table-cell";
+    return "";
+  }
+
   return (
     <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white">
       <table className={`w-full ${tableMinWidthClass} text-sm`}>
@@ -65,9 +75,7 @@ export default function DataTable<T>({
             {columns.map((column, index) => (
               <th
                 key={index}
-                className={`px-4 py-3 ${column.align === "right" ? "text-right" : ""} ${
-                  column.hideOnMobile ? "hidden md:table-cell" : ""
-                }`}
+                className={`px-4 py-3 ${column.align === "right" ? "text-right" : ""} ${cellVisibilityClass(column)} ${column.className ?? ""}`}
               >
                 {column.header}
               </th>
@@ -99,7 +107,7 @@ export default function DataTable<T>({
                   key={index}
                   className={`px-4 py-3 text-ink-800 ${
                     column.align === "right" ? "text-right" : ""
-                  } ${column.hideOnMobile ? "hidden md:table-cell" : ""}`}
+                  } ${cellVisibilityClass(column)} ${column.className ?? ""}`}
                 >
                   {column.cell(row)}
                 </td>
