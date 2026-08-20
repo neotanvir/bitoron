@@ -149,3 +149,13 @@
 - **Root leftovers for OWNER decision:** `Profile_Settings_Improvement_Plan.md`,
   `_3f5_integrity.json`, `_rbac_readonly_check.mjs` (outside approved
   Bitoron_* move scope)
+
+### Deployment & verification (2026-08-21)
+
+- Pushed `06351ae..985c444`; Hostinger deploy confirmed in ~2 min via
+  standard chunk-set detection (protocol §5); homepage HTTP 200
+- Docs-only change — no production QA battery required beyond health +
+  deploy confirmation; OWNER reviewed the diff at GATE 2 before commit
+- Follow-ups registered: BTR-007.2 Repository Cleanup (root leftovers +
+  `AI_START_HERE.md` entry point) queued on the board
+- Result: BTR-007.1 **Verified**

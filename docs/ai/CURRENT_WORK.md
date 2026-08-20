@@ -5,34 +5,23 @@
 > no architecture (→ AI_HANDOVER.md).
 
 **Date:** 2026-08-21
-**Branch:** main (local, ahead of origin by this task)
+**Branch:** main (synced with origin)
 
 ```
-Task:            BTR-007.1 — AI Agent Handover Protocol
-Status:          Implementation complete — awaiting OWNER diff review (GATE 2)
+Task:            none — BTR-007.1 closed
+Status:          Idle, awaiting OWNER task assignment
 Last checkpoint: 2026-08-21
-Owner:           ZCode
+Owner:           —
 
-Completed:
-- docs/ai/PROTOCOL.md created (roles, workflow, gates, commit rules,
-  QA standard, checkpoint format, document matrix)
-- 19 audit/plan reports relocated from repo root to docs/ai/reports/
-  (6 tracked via git mv, 13 moved; QA report got a retraction addendum)
-- CURRENT_WORK.md rewritten (single-task template, this file)
-- AI_HANDOVER.md cleaned to architecture-only (task status removed)
-- TASK_BOARD.md normalized to canonical statuses
-- scratch/ added to .gitignore
-- CHANGELOG_AI.md entry prepared
+Completed (latest):
+- BTR-007.1 Verified: commit 985c444 pushed, deploy confirmed
+  (chunk-set change, HTTP 200), close-out commit follows
 
-Remaining:
-- OWNER reviews the diff → commit command (message below prepared)
-- Commit + push (docs-only deploy, harmless)
+Next queued (see TASK_BOARD.md):
+- BTR-011 Homepage CMS Section Metadata — starts with READ-ONLY audit
+  (protocol §4); do not edit code before OWNER GATE 1
+- BTR-007.2 Repository Cleanup (owner-approved follow-up)
 
-Files modified (tracked): .gitignore, docs/AI_HANDOVER.md,
-  docs/ai/TASK_BOARD.md, docs/ai/CHANGELOG_AI.md,
-  6 × Bitoron_*.md → docs/ai/reports/ (git mv)
-Files added: docs/ai/PROTOCOL.md, 13 reports in docs/ai/reports/
-
-Next agent: After OWNER commit approval, close out per protocol §4
-  (board → Verified), then BTR-011 audit begins (read-only first).
+Next agent: Follow protocol §3 onboarding, then await OWNER instruction
+  to begin BTR-011 audit.
 ```

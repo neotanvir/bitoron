@@ -10,7 +10,8 @@
 | BTR-008 | Dynamic Header Helpline | Verified | ZCODE | Commit `70322e4`; header+footer from `site_footer_contact_info` |
 | BTR-009 | Store Identity CMS | Verified | ZCODE | Commit `ff0acfa`; `site_identity_info` SystemSetting |
 | BTR-010 | Real Logo Integration | Verified | ZCODE | Commit `63277b9`; Media Library picker + fallbacks |
-| BTR-007.1 | AI Handover Protocol | Committed | ZCODE | Awaiting OWNER review/close-out; PROTOCOL.md + doc separation + reports relocation |
+| BTR-007.1 | AI Handover Protocol | Verified | ZCODE | Commit `985c444` (2026-08-21); docs-only deploy confirmed via chunk-set change; site HTTP 200 |
+| BTR-007.2 | Repository Cleanup | Queued | — | OWNER-approved follow-up: root leftovers (`Profile_Settings_Improvement_Plan.md`, `_3f5_integrity.json`, `_rbac_readonly_check.mjs`), `AI_START_HERE.md` root entry point |
 | BTR-011 | Homepage CMS Section Metadata | Queued | — | Move title/subtitle/visibility/order from localStorage mock store into SystemSetting JSON; audit first |
 | BTR-012 | Version Endpoint Fix | Queued | — | `/api/version` hardcodes v0.3.0/6f784a8; report real commit (build-time env or `git rev-parse HEAD`); also fixes deploy detection |
 
