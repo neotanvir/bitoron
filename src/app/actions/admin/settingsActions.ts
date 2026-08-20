@@ -13,6 +13,11 @@ import {
   getResellerProfitClearanceDays,
   setResellerProfitClearanceDays,
 } from "@/lib/reseller/profitSettings";
+import {
+  getMembershipPricingConfig,
+  setMembershipPricingConfig,
+  type MembershipPricingConfig,
+} from "@/lib/reseller/membershipPricing";
 import { emailError } from "@/lib/auth/validation";
 import { sendEmail } from "@/lib/email/service";
 import { testEmailTemplate } from "@/lib/email/templates/testEmail";
@@ -160,6 +165,56 @@ export async function updateResellerProfitClearanceSettingAction(
     return { success: true, days: saved };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update profit clearance setting.";
+    return { success: false, error: message };
+  }
+}
+
+export async function getMembershipPricingSettingAction(): Promise<
+  { success: true; config: MembershipPricingConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const config = await getMembershipPricingConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load membership pricing.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateMembershipPricingSettingAction(
+  config: MembershipPricingConfig,
+): Promise<{ success: true; config: MembershipPricingConfig } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    if (
+      !Number.isFinite(config.starter.price) ||
+      config.starter.price < 0 ||
+      !Number.isFinite(config.premium.price) ||
+      config.premium.price < 0
+    ) {
+      return { success: false, error: "Membership prices must be non-negative numbers." };
+    }
+
+    const saved = await setMembershipPricingConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "MEMBERSHIP_PRICING_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "reseller_membership_pricing",
+      remarks: `Starter: ৳${saved.starter.price}, Premium: ৳${saved.premium.price}`,
+    });
+
+    revalidatePath("/admin/settings/resellers");
+    revalidatePath("/admin/settings");
+    revalidatePath("/become-a-reseller");
+    revalidatePath("/pricing");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update membership pricing.";
     return { success: false, error: message };
   }
 }

@@ -1,77 +1,69 @@
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
-import { Check, X, Sparkles } from "lucide-react";
+import { Check, Sparkles } from "lucide-react";
+import { formatTaka } from "@/lib/format";
+import { getMembershipPricingConfig } from "@/lib/reseller/membershipPricing";
 
-const plans = [
-  {
-    name: "Starter",
-    price: "৳999",
-    period: "/year",
-    billingNote: "Billed annually",
-    description: "Ideal for beginners starting their online business with zero capital.",
-    highlighted: true,
-    badge: "",
-    features: [
-      "Free Account Registration",
-      "Access to 5,000+ Products",
-      "Earn Profit on Every Order",
-      "Personal Reseller Dashboard",
-      "Digital Wallet & Instant Payouts",
-      "Basic Marketing Materials",
-    ],
-    restrictions: [
-      "No Rebranding",
-      "No Custom Brand Logo",
-      "No Premium Asset Access",
-    ],
-    ctaText: "Choose Starter",
-    ctaHref: "/register?role=reseller",
-  },
-  {
-    name: "Premium",
-    price: "৳1,999",
-    period: "/year",
-    billingNote: "Billed annually",
-    description: "Build your personal brand with customized logo branding and priority support.",
-    highlighted: false,
-    badge: "Most Popular",
-    features: [
-      "Everything in Starter, plus:",
-      "Personal Brand Name Integration",
-      "Logo on Marketing Materials",
-      "Premium Marketing Assets & Templates",
-      "Priority Customer Support",
-      "Exclusive Campaign Pricing",
-      "Advanced Wallet Analytics",
-    ],
-    restrictions: [],
-    ctaText: "Choose Premium",
-    ctaHref: "/register?role=reseller&plan=premium",
-  },
-  {
-    name: "Business Pro",
-    price: "৳2,999",
-    period: "/year",
-    billingNote: "Billed annually",
-    description: "For serious entrepreneurs and teams scaling a full-fledged brand.",
-    highlighted: false,
-    badge: "For Power Sellers",
-    features: [
-      "Everything in Premium, plus:",
-      "Dedicated Branded Storefront Website",
-      "Advanced Analytics & Customer Data",
-      "Team & Staff Sub-Accounts Support",
-      "1-on-1 Business Strategy Consultation",
-      "Early Access to New High-Margin Imports",
-      "Future Automation & API Integration",
-    ],
-    restrictions: [],
-    ctaText: "Get Business Pro",
-    ctaHref: "/register?role=reseller&plan=pro",
-  },
-];
+interface PlanContent {
+  name: string;
+  price: number;
+  period: string;
+  billingNote: string;
+  description: string;
+  highlighted: boolean;
+  badge: string;
+  features: string[];
+  ctaText: string;
+  ctaHref: string;
+}
 
-export default function MembershipPlans() {
+export default async function MembershipPlans() {
+  const pricing = await getMembershipPricingConfig();
+
+  const plans: PlanContent[] = [
+    {
+      name: "Starter",
+      price: pricing.starter.price,
+      period: "/year",
+      billingNote: "Billed annually",
+      description: "Ideal for beginners starting their online business with zero capital.",
+      highlighted: false,
+      badge: "",
+      features: [
+        "Free Account Registration",
+        "Access to 5,000+ Products",
+        "Earn Profit on Every Order",
+        "Personal Reseller Dashboard",
+        "Digital Wallet & Instant Payouts",
+        "Basic Marketing Materials",
+      ],
+      ctaText: "Choose Starter",
+      ctaHref: "/register?role=reseller",
+    },
+    {
+      name: "Premium",
+      price: pricing.premium.price,
+      period: "/year",
+      billingNote: "Billed annually",
+      description: "Build your personal brand with priority support and advanced sales tools.",
+      highlighted: true,
+      badge: "Most Popular",
+      features: [
+        "Everything in Starter, plus:",
+        "Personal Brand Name Integration",
+        "Logo on Marketing Materials",
+        "Premium Marketing Assets & Templates",
+        "Priority Customer Support",
+        "Dedicated Account Manager",
+        "Advanced Sales Analytics",
+        "Exclusive Campaign Pricing",
+        "Early Access to New High-Margin Imports",
+      ],
+      ctaText: "Choose Premium",
+      ctaHref: "/register?role=reseller&plan=premium",
+    },
+  ];
+
   return (
     <section className="py-16 sm:py-20 bg-gray-50" aria-labelledby="membership-plans-heading">
       <Container>
@@ -90,13 +82,13 @@ export default function MembershipPlans() {
           </p>
         </div>
 
-        <div className="mt-14 grid gap-8 lg:grid-cols-3 lg:items-stretch">
+        <div className="mt-14 grid gap-8 sm:grid-cols-2 sm:items-stretch max-w-3xl mx-auto">
           {plans.map((plan) => (
             <div
               key={plan.name}
               className={`relative flex flex-col justify-between rounded-3xl bg-white p-8 shadow-sm interactive-card ${
                 plan.highlighted
-                  ? "border-2 border-primary-500 shadow-xl ring-4 ring-primary-500/10 lg:-translate-y-2"
+                  ? "border-2 border-primary-500 shadow-xl ring-4 ring-primary-500/10 sm:-translate-y-2"
                   : "border border-gray-200"
               }`}
             >
@@ -114,7 +106,7 @@ export default function MembershipPlans() {
                 <p className="mt-1.5 text-xs text-ink-500">{plan.description}</p>
 
                 <div className="mt-6 flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-ink-900">{plan.price}</span>
+                  <span className="text-4xl font-extrabold text-ink-900">{formatTaka(plan.price)}</span>
                   <span className="text-xs text-ink-500">{plan.period}</span>
                 </div>
                 {plan.billingNote && (
@@ -135,24 +127,6 @@ export default function MembershipPlans() {
                       </li>
                     ))}
                   </ul>
-
-                  {plan.restrictions.length > 0 && (
-                    <div className="mt-6 border-t border-gray-100 pt-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-ink-400">
-                        Restrictions
-                      </p>
-                      <ul className="mt-3 flex flex-col gap-2.5">
-                        {plan.restrictions.map((res) => (
-                          <li key={res} className="flex items-center gap-2.5 text-xs text-ink-400">
-                            <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-400">
-                              <X className="size-3" aria-hidden="true" />
-                            </span>
-                            {res}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </div>
               </div>
 

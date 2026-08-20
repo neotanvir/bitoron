@@ -50,7 +50,7 @@ const SUBSCRIPTION_PLAN_OPTIONS = [
   { value: "", label: "No plan recorded" },
   { value: "STARTER", label: "Starter" },
   { value: "PREMIUM", label: "Premium" },
-  { value: "BUSINESS_PRO", label: "Business Pro" },
+  { value: "BUSINESS_PRO", label: "Business Pro (Legacy)" },
 ];
 
 const SUBSCRIPTION_PAYMENT_STATUS_OPTIONS = [

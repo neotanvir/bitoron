@@ -4,71 +4,62 @@ import { Check } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Button from "@/components/ui/Button";
 import PageHeader from "@/components/layout/PageHeader";
+import { formatTaka } from "@/lib/format";
+import { getMembershipPricingConfig } from "@/lib/reseller/membershipPricing";
 
 export const metadata: Metadata = {
   title: "Pricing | Bitoron.bd",
   description:
-    "Bitoron.bd reseller plans — Starter, Premium, and Business Pro. Set your own markup and keep the profit on every order.",
+    "Bitoron.bd reseller plans — Starter and Premium. Set your own markup and keep the profit on every order.",
 };
 
 interface PricingPlan {
   name: string;
-  price: string;
+  price: number;
   features: string[];
   ctaHref: string;
   ctaLabel: string;
   highlighted?: boolean;
 }
 
-const plans: PricingPlan[] = [
-  {
-    name: "Starter",
-    price: "৳999",
-    features: [
-      "Full Account Registration",
-      "Access to 5,000+ Products",
-      "Earn Profit on Every Order",
-      "Personal Reseller Dashboard",
-      "Digital Wallet & Instant Payouts",
-      "Basic Marketing Materials",
-    ],
-    ctaHref: "/register?role=reseller",
-    ctaLabel: "Choose Starter",
-  },
-  {
-    name: "Premium",
-    price: "৳1,999",
-    features: [
-      "Everything in Starter, plus:",
-      "Personal Brand Name Integration",
-      "Logo on Marketing Materials",
-      "Premium Marketing Assets & Templates",
-      "Priority Customer Support",
-      "Exclusive Campaign Pricing",
-      "Advanced Wallet Analytics",
-    ],
-    ctaHref: "/register?role=reseller&plan=premium",
-    ctaLabel: "Choose Premium",
-    highlighted: true,
-  },
-  {
-    name: "Business Pro",
-    price: "৳2,999",
-    features: [
-      "Everything in Premium, plus:",
-      "Dedicated Branded Storefront Website",
-      "Advanced Analytics & Customer Data",
-      "Team & Staff Sub-Accounts Support",
-      "1-on-1 Business Strategy Consultation",
-      "Early Access to New High-Margin Imports",
-      "Future Automation & API Integration",
-    ],
-    ctaHref: "/register?role=reseller&plan=pro",
-    ctaLabel: "Get Business Pro",
-  },
-];
+export default async function PricingPage() {
+  const pricing = await getMembershipPricingConfig();
 
-export default function PricingPage() {
+  const plans: PricingPlan[] = [
+    {
+      name: "Starter",
+      price: pricing.starter.price,
+      features: [
+        "Full Account Registration",
+        "Access to 5,000+ Products",
+        "Earn Profit on Every Order",
+        "Personal Reseller Dashboard",
+        "Digital Wallet & Instant Payouts",
+        "Basic Marketing Materials",
+      ],
+      ctaHref: "/register?role=reseller",
+      ctaLabel: "Choose Starter",
+    },
+    {
+      name: "Premium",
+      price: pricing.premium.price,
+      features: [
+        "Everything in Starter, plus:",
+        "Personal Brand Name Integration",
+        "Logo on Marketing Materials",
+        "Premium Marketing Assets & Templates",
+        "Priority Customer Support",
+        "Dedicated Account Manager",
+        "Advanced Sales Analytics",
+        "Exclusive Campaign Pricing",
+        "Early Access to New High-Margin Imports",
+      ],
+      ctaHref: "/register?role=reseller&plan=premium",
+      ctaLabel: "Choose Premium",
+      highlighted: true,
+    },
+  ];
+
   return (
     <div className="pb-16">
       <PageHeader
@@ -78,7 +69,7 @@ export default function PricingPage() {
       />
 
       <Container className="mt-10">
-        <div className="grid gap-6 lg:grid-cols-3 lg:items-stretch">
+        <div className="grid gap-6 sm:grid-cols-2 sm:items-stretch max-w-2xl mx-auto">
           {plans.map((plan) => (
             <div
               key={plan.name}
@@ -90,7 +81,7 @@ export default function PricingPage() {
                 {plan.name}
               </p>
               <div className="mt-2 flex items-end gap-2">
-                <span className="text-4xl font-extrabold text-ink-900">{plan.price}</span>
+                <span className="text-4xl font-extrabold text-ink-900">{formatTaka(plan.price)}</span>
                 <span className="pb-1 text-sm text-ink-500">/year</span>
               </div>
 

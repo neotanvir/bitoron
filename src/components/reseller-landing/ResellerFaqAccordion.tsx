@@ -33,7 +33,7 @@ const faqs = [
   {
     question: "Can I build my own brand?",
     answer:
-      "Yes! With our Premium and Business Pro packages, your personal brand name and custom logo are printed on marketing materials and delivery parcels.",
+      "Yes! With our Premium package, your personal brand name and custom logo are printed on marketing materials and delivery parcels.",
   },
 ];
 
