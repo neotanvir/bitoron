@@ -24,3 +24,14 @@
   payment/wallet/order/courier code
 - **Hydration safety:** server data → string prop → client component (same
   pattern as the footer fix in 4253353)
+
+### Deployment & production verification (2026-08-20)
+
+- Pushed `main` `7fd5004..386a58f`; Hostinger deployed within ~3 min
+  (detected via dynamic helpline in SSR HTML)
+- QA: header `Helpline: +880 1614400209`, footer identical,
+  `tel:+8801614400209` ×2
+- CMS test: phone changed to `01700000000` via `/admin/settings` → both
+  header and footer updated immediately (`revalidatePath("/")`) → original
+  `+880 1614400209` restored and re-verified
+- Result: BTR-008 **Verified (Production)**

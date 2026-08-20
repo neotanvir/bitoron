@@ -10,15 +10,17 @@
 
 ## Status
 
-**Committed, waiting for production deployment.**
+**BTR-008: DONE — verified in production (2026-08-20).**
 
-- Commit: `70322e4`
-- Implementation: `src/components/layout/AnnouncementBar.tsx`,
-  `src/components/layout/StorefrontFrame.tsx`
-- Verified locally: `tsc --noEmit` clean, `eslint` clean
-- Database: no change (reuses `site_footer_contact_info` SystemSetting)
-- Next action: push `main` and verify production
-- Next planned task: BTR-009 Store Identity CMS
+- Commit: `70322e4` (+ docs `386a58f`), pushed and deployed
+- Production QA passed: header + footer render `+880 1614400209`;
+  admin phone change updated both surfaces instantly; original restored
+- No active task in progress
+
+## Next planned task
+
+BTR-009 — Store Identity CMS (`site_identity_info` SystemSetting).
+Start with read-only audit; do not edit code before approval.
 
 ## Post-deploy verification steps (production QA)
 
