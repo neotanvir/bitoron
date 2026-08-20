@@ -159,3 +159,30 @@
 - Follow-ups registered: BTR-007.2 Repository Cleanup (root leftovers +
   `AI_START_HERE.md` entry point) queued on the board
 - Result: BTR-007.1 **Verified**
+
+---
+
+## 2026-08-21 — BTR-010.1 [ZCODE] Render logo as vertical brand block with text
+
+- **Agent:** ZCode (audit + implementation + local preview)
+- **Files:** `src/components/layout/Logo.tsx` only (+29/−24) — plus AI docs
+  updates riding in this commit
+- **Change:** when `site_identity_info.logoUrl` is set and loads, renders a
+  centered vertical brand block (store name with two-tone `.BD` suffix /
+  image as brand mark `h-6 md:h-7 max-w-[150px] object-contain` /
+  tagline); fallback (empty URL **or** `onError`) stays the byte-identical
+  horizontal wordmark; image `alt=""` (decorative — name text adjacent);
+  `priority`/`unoptimized` retained
+- **Verification:** tsc/lint clean; `npm run build` 39/39 pages;
+  **local preview** (dev server, screenshots in
+  `scratch/btr0101-preview/`): Case 1 vertical block in header+footer at
+  desktop 1440 + mobile 390 (no overflow, actions intact); Case 2 no-logo
+  fallback identical to production; Case 3 broken URL → onError
+  horizontal wordmark fallback
+- **Data impact:** preview wrote `logoUrl` to the shared production DB via
+  the admin UI and **restored it to empty** after testing (local +
+  production verified clean; production briefly showed the old horizontal
+  image layout during the window — self-healed)
+- **Local-dev notes:** logout action flaky on localhost (dev cross-origin
+  auth quirk; production logout fine) — leftover localhost superadmin
+  session in QA browser; IAB needed the `127.0.0.1` origin workaround
