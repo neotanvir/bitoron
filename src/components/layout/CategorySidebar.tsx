@@ -2,6 +2,19 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { sidebarCategories } from "@/data/navigation";
 
+/** UI-only display cap — the "More Categories" link always stays visible. */
+const MAX_VISIBLE_CATEGORIES = 8;
+
+const moreCategoriesEntry = sidebarCategories.find(
+  (category) => category.name === "More Categories",
+);
+const displayCategories = [
+  ...sidebarCategories
+    .filter((category) => category.name !== "More Categories")
+    .slice(0, MAX_VISIBLE_CATEGORIES),
+  ...(moreCategoriesEntry ? [moreCategoriesEntry] : []),
+];
+
 interface CategorySidebarProps {
   className?: string;
 }
@@ -13,7 +26,7 @@ export default function CategorySidebar({ className = "" }: CategorySidebarProps
       className={`rounded-2xl border border-gray-100 bg-white p-3 shadow-sm ${className}`}
     >
       <ul>
-        {sidebarCategories.map((category) => (
+        {displayCategories.map((category) => (
           <li key={category.name}>
             <Link
               href={category.href}
