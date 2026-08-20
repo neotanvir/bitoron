@@ -51,6 +51,58 @@ export async function setSiteFooterContactInfo(
 }
 
 // ---------------------------------------------------------------------------
+// Feature 1b: Site Identity (store name, tagline, logo URL)
+// ---------------------------------------------------------------------------
+export interface SiteIdentityInfo {
+  storeName: string;
+  tagline: string;
+  logoUrl?: string;
+}
+
+export const DEFAULT_SITE_IDENTITY_INFO: SiteIdentityInfo = {
+  storeName: "BITORON.BD",
+  tagline: "Grow • Sell • Earn",
+};
+
+export async function getSiteIdentityInfo(): Promise<SiteIdentityInfo> {
+  const setting = await repository.findByKey("site_identity_info");
+  if (!setting || !setting.value || typeof setting.value !== "object") {
+    return DEFAULT_SITE_IDENTITY_INFO;
+  }
+  const val = setting.value as Partial<SiteIdentityInfo>;
+  return {
+    storeName:
+      typeof val.storeName === "string" && val.storeName.trim()
+        ? val.storeName.trim()
+        : DEFAULT_SITE_IDENTITY_INFO.storeName,
+    tagline:
+      typeof val.tagline === "string" && val.tagline.trim()
+        ? val.tagline.trim()
+        : DEFAULT_SITE_IDENTITY_INFO.tagline,
+    logoUrl:
+      typeof val.logoUrl === "string" && val.logoUrl.trim()
+        ? val.logoUrl.trim()
+        : undefined,
+  };
+}
+
+export async function setSiteIdentityInfo(
+  info: SiteIdentityInfo,
+): Promise<SiteIdentityInfo> {
+  const normalized: SiteIdentityInfo = {
+    storeName: info.storeName.trim(),
+    tagline: info.tagline.trim(),
+    logoUrl: info.logoUrl?.trim() || undefined,
+  };
+  await repository.setSetting(
+    "site_identity_info",
+    normalized,
+    "Site Identity Information",
+  );
+  return normalized;
+}
+
+// ---------------------------------------------------------------------------
 // Feature 2: Homepage Promotional & Hero Banners
 // ---------------------------------------------------------------------------
 export interface PromoBannerItem {

@@ -54,9 +54,15 @@ function LinkColumn({ title, links }: { title: string; links: FooterLink[] }) {
   );
 }
 
-import { DEFAULT_SITE_FOOTER_CONTACT_INFO, type SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import { DEFAULT_SITE_FOOTER_CONTACT_INFO, type SiteFooterContactInfo, type SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 
-export default function SiteFooter({ contactInfo }: { contactInfo?: SiteFooterContactInfo }) {
+export default function SiteFooter({
+  contactInfo,
+  identity,
+}: {
+  contactInfo?: SiteFooterContactInfo;
+  identity?: SiteIdentityInfo;
+}) {
   const year = new Date().getFullYear();
   const contact = contactInfo || DEFAULT_SITE_FOOTER_CONTACT_INFO;
 
@@ -65,7 +71,7 @@ export default function SiteFooter({ contactInfo }: { contactInfo?: SiteFooterCo
       <Container className="py-12">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4 lg:grid-cols-5">
           <div className="col-span-2 lg:col-span-2">
-            <Logo />
+            <Logo name={identity?.storeName} tagline={identity?.tagline} />
             <p className="mt-4 max-w-sm text-sm text-ink-500">
               Bitoron.bd is a zero-investment reselling platform for Bangladesh. Browse the
               catalog, share products with your audience, and earn profit on every order — we

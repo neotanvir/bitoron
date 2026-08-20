@@ -315,3 +315,40 @@ export async function updateSiteFooterContactInfoAction(
     return { success: false, error: message };
   }
 }
+
+export async function updateSiteIdentityAction(
+  input: import("@/lib/homepage/cmsSettings").SiteIdentityInfo,
+): Promise<
+  { success: true; info: import("@/lib/homepage/cmsSettings").SiteIdentityInfo } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setSiteIdentityInfo } = await import("@/lib/homepage/cmsSettings");
+
+    if (!input.storeName?.trim()) {
+      return { success: false, error: "Store name is required." };
+    }
+
+    const saved = await setSiteIdentityInfo({
+      storeName: input.storeName.trim(),
+      tagline: input.tagline?.trim() || "",
+      logoUrl: input.logoUrl?.trim() || undefined,
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "SITE_IDENTITY_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "site_identity_info",
+      remarks: `Updated store identity: Name ${saved.storeName}`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/settings");
+
+    return { success: true, info: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update site identity.";
+    return { success: false, error: message };
+  }
+}

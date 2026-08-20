@@ -35,3 +35,35 @@
   header and footer updated immediately (`revalidatePath("/")`) → original
   `+880 1614400209` restored and re-verified
 - Result: BTR-008 **Verified (Production)**
+
+---
+
+## 2026-08-20 — BTR-009 [ZCODE] Persist store identity in database-backed settings
+
+- **Agent:** ZCode (audit + implementation)
+- **Implementation files:**
+  - `src/lib/homepage/cmsSettings.ts` — `SiteIdentityInfo`
+    `{storeName, tagline, logoUrl?}`, defaults, safe getter with fallback,
+    trim + upsert setter (new `site_identity_info` SystemSetting row,
+    lazily created on first save)
+  - `src/app/actions/admin/settingsActions.ts` — `updateSiteIdentityAction`:
+    `requireRole(["ADMIN","SUPER_ADMIN"])`, storeName validation,
+    `SITE_IDENTITY_UPDATED` audit log, `revalidatePath("/")` +
+    `/admin/settings`
+  - `src/components/admin/settings/SiteIdentityForm.tsx` (new) —
+    prop-driven form, pending state, toast feedback, "Save Store Identity"
+  - `src/components/admin/settings/SettingsManager.tsx` — the three
+    localStorage-bound identity fields replaced by the server-backed form;
+    all other settings cards untouched
+  - `src/app/admin/settings/page.tsx` — server-side identity fetch via the
+    existing `Promise.all`
+  - `src/app/layout.tsx`, `StorefrontFrame.tsx`, `SiteHeader.tsx`,
+    `SiteFooter.tsx`, `Logo.tsx` — storefront name/tagline via the
+    server → frame → Logo prop pattern; current text kept as fallback;
+    `.BD`-suffix two-tone preserved by splitting on the last dot
+- **Out of scope (deferred):** logo image rendering (BTR-010), metadata
+  title via `generateMetadata`, other mock-store settings
+- **Verification:** `tsc --noEmit` clean; `npm run lint` clean;
+  `npm run build` full pass incl. 39/39 static pages
+- **Data impact:** none at commit time — no migration, no existing row
+  modified; display-only consumption with safe fallbacks until first save

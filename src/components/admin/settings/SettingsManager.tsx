@@ -25,7 +25,8 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 }
 
 import SiteContactForm from "@/components/admin/settings/SiteContactForm";
-import type { SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import SiteIdentityForm from "@/components/admin/settings/SiteIdentityForm";
+import type { SiteFooterContactInfo, SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
@@ -36,6 +37,7 @@ interface SettingsManagerProps {
   initialProfitClearanceUpdatedAt: string | null;
   initialOrderNotificationReceivers: string[];
   initialContactInfo: SiteFooterContactInfo;
+  initialIdentityInfo: SiteIdentityInfo;
 }
 
 export default function SettingsManager({
@@ -47,6 +49,7 @@ export default function SettingsManager({
   initialProfitClearanceUpdatedAt,
   initialOrderNotificationReceivers,
   initialContactInfo,
+  initialIdentityInfo,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -90,20 +93,14 @@ export default function SettingsManager({
   return (
     <div className="flex flex-col gap-5">
       <Card title="Store Identity & Contact Information">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Store name" value={draft.storeName} onChange={(v) => patch({ storeName: v })} />
-          <TextField label="Tagline" value={draft.tagline} onChange={(v) => patch({ tagline: v })} />
-        </div>
-        <TextField
-          label="Logo URL"
-          value={draft.logoUrl}
-          onChange={(v) => patch({ logoUrl: v })}
-          placeholder="/logo.svg"
-        />
+        <div className="flex flex-col gap-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-ink-400">Store Identity</p>
+          <SiteIdentityForm initialIdentityInfo={initialIdentityInfo} />
 
-        <div className="mt-2 border-t border-gray-100 pt-4">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-400">Support & Contact Details</p>
-          <SiteContactForm initialContactInfo={initialContactInfo} />
+          <div className="mt-2 border-t border-gray-100 pt-4">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-400">Support & Contact Details</p>
+            <SiteContactForm initialContactInfo={initialContactInfo} />
+          </div>
         </div>
       </Card>
 

@@ -7,7 +7,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
-import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,9 +30,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [initialUser, footerContactInfo] = await Promise.all([
+  const [initialUser, footerContactInfo, siteIdentity] = await Promise.all([
     tryGetAuthenticatedUser(),
     getSiteFooterContactInfo(),
+    getSiteIdentityInfo(),
   ]);
 
   return (
@@ -44,7 +45,7 @@ export default async function RootLayout({
           <ToastProvider>
             <CartProvider>
               <WishlistProvider>
-                <StorefrontFrame footerContactInfo={footerContactInfo}>{children}</StorefrontFrame>
+                <StorefrontFrame footerContactInfo={footerContactInfo} siteIdentity={siteIdentity}>{children}</StorefrontFrame>
               </WishlistProvider>
             </CartProvider>
           </ToastProvider>

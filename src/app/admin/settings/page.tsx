@@ -7,17 +7,24 @@ import { getDefaultResellerSecurityDepositWithMeta } from "@/lib/reseller/deposi
 import { getResellerProfitClearanceDaysWithMeta } from "@/lib/reseller/profitSettings";
 import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderReceiverSettings";
 
-import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 
 export default async function AdminSettingsPage() {
-  const [{ charges, updatedAt }, resellerDeposit, profitClearance, orderNotificationReceivers, siteContactInfo] =
-    await Promise.all([
-      getDeliveryChargesWithMeta(),
-      getDefaultResellerSecurityDepositWithMeta(),
-      getResellerProfitClearanceDaysWithMeta(),
-      getOrderNotificationReceiverEmails(),
-      getSiteFooterContactInfo(),
-    ]);
+  const [
+    { charges, updatedAt },
+    resellerDeposit,
+    profitClearance,
+    orderNotificationReceivers,
+    siteContactInfo,
+    siteIdentityInfo,
+  ] = await Promise.all([
+    getDeliveryChargesWithMeta(),
+    getDefaultResellerSecurityDepositWithMeta(),
+    getResellerProfitClearanceDaysWithMeta(),
+    getOrderNotificationReceiverEmails(),
+    getSiteFooterContactInfo(),
+    getSiteIdentityInfo(),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -48,6 +55,7 @@ export default async function AdminSettingsPage() {
         initialProfitClearanceUpdatedAt={profitClearance.updatedAt ? profitClearance.updatedAt.toISOString() : null}
         initialOrderNotificationReceivers={orderNotificationReceivers}
         initialContactInfo={siteContactInfo}
+        initialIdentityInfo={siteIdentityInfo}
       />
     </div>
   );

@@ -9,7 +9,7 @@ import NavBar from "@/components/layout/NavBar";
 import SiteFooter from "@/components/layout/SiteFooter";
 import CartDrawer from "@/components/cart/CartDrawer";
 
-import type { SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
+import type { SiteFooterContactInfo, SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 
 /**
  * Renders the storefront chrome (announcement bar, header, nav, cart drawer,
@@ -21,9 +21,11 @@ import type { SiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
 export default function StorefrontFrame({
   children,
   footerContactInfo,
+  siteIdentity,
 }: {
   children: ReactNode;
   footerContactInfo?: SiteFooterContactInfo;
+  siteIdentity?: SiteIdentityInfo;
 }) {
   const pathname = usePathname();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
@@ -44,10 +46,10 @@ export default function StorefrontFrame({
         <TopProgressBar />
       </Suspense>
       <AnnouncementBar phone={footerContactInfo?.phone} />
-      <SiteHeader />
+      <SiteHeader identity={siteIdentity} />
       <NavBar />
       <main id="main-content">{children}</main>
-      <SiteFooter contactInfo={footerContactInfo} />
+      <SiteFooter contactInfo={footerContactInfo} identity={siteIdentity} />
       <CartDrawer />
     </>
   );

@@ -10,12 +10,18 @@
 
 ## Status
 
-**BTR-008: DONE — verified in production (2026-08-20).**
+**BTR-009 — Committed on main, awaiting push/deploy + production QA.**
 
-- Commit: `70322e4` (+ docs `386a58f`), pushed and deployed
-- Production QA passed: header + footer render `+880 1614400209`;
-  admin phone change updated both surfaces instantly; original restored
-- No active task in progress
+- 14 files in the commit (10 implementation + 4 docs), +155/−40 code
+- Scope: `site_identity_info` SystemSetting (getter/setter), protected
+  `updateSiteIdentityAction` (validation + audit log + revalidate), admin
+  form replacing localStorage-bound fields, storefront name/tagline via the
+  server → `StorefrontFrame` → `Logo` pattern with current text as fallback
+- Verified: `tsc --noEmit` clean · `npm run lint` clean · `npm run build`
+  full pass (39/39 pages)
+- Next action: push `main` on owner command → production QA (change store
+  name/tagline in `/admin/settings`, verify header/footer Logo updates,
+  restore) → record commit hash + "Verified: Production" in TASK_BOARD
 
 ## Next planned task
 

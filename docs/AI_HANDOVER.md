@@ -18,7 +18,7 @@ is actually newer than those literals (8486da2 + 7fd5004 features are live).
 
 ## Active Task
 
-BTR-008 — Header Helpline Dynamic Integration
+BTR-009 — Store Identity CMS
 
 Status: **committed on main (2026-08-20), awaiting push/deploy + production
 verification.** Live status pointer: `docs/ai/CURRENT_WORK.md`; queue:

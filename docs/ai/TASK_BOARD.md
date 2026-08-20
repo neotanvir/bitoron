@@ -6,7 +6,7 @@
 | ID | Title | Status | Agent | Notes |
 |---|---|---|---|---|
 | BTR-008 | Dynamic Header Helpline | Verified (Production) | ZCODE | Commit `70322e4` (pushed with `386a58f`). QA 2026-08-20: header + footer render `+880 1614400209`; admin phone change `01700000000` updated BOTH surfaces instantly; original restored and re-verified |
-| BTR-009 | Store Identity CMS | Queued | — | Next up. `site_identity_info` SystemSetting `{storeName, tagline, logoUrl}`; replaces localStorage-only fields; audit first, no migration |
+| BTR-009 | Store Identity CMS | Committed — awaiting deploy + production QA | ZCODE | 14 files (10 impl + 4 docs), no migration; `site_identity_info` SystemSetting; tsc/lint/build all pass; record commit hash + verification here after deploy |
 | BTR-010 | Real Logo Integration | Queued | — | After BTR-009. `Logo.tsx` optional `logoUrl` prop + Media Library upload path; wordmark fallback |
 | BTR-011 | Homepage CMS Section Metadata | Queued | — | Move title/subtitle/visibility/order from localStorage `bitoron.admin.v5` into SystemSetting JSON |
 | BTR-012 | Version Endpoint Fix | Queued | — | `/api/version` hardcodes `v0.3.0/6f784a8`; report real commit (build-time env or `git rev-parse HEAD`) |
