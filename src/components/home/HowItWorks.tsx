@@ -3,7 +3,7 @@ import Container from "@/components/ui/Container";
 import IconCircle from "@/components/ui/IconCircle";
 import { howItWorksSteps } from "@/data/home";
 
-export default function HowItWorks() {
+export default function HowItWorks({ title }: { title?: string }) {
   return (
     <section
       id="how-it-works"
@@ -15,7 +15,7 @@ export default function HowItWorks() {
           id="how-it-works-heading"
           className="text-center text-xl font-bold text-ink-900 sm:text-2xl"
         >
-          How It Works
+          {title ?? "How It Works"}
         </h2>
 
         <ol className="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-6">

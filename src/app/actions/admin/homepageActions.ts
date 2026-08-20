@@ -9,7 +9,50 @@ import {
   type FeaturedCategoriesConfig,
 } from "@/lib/homepage/featuredCategoriesSettings";
 import { normalizeCategoryCount } from "@/lib/homepage/categoryCount";
+import {
+  getHomepageSectionConfig,
+  setHomepageSectionConfig,
+  type HomepageSectionConfig,
+} from "@/lib/homepage/sectionConfigSettings";
 import { prisma } from "@/lib/prisma";
+
+export async function getAdminHomepageSectionConfigAction(): Promise<
+  { success: true; config: HomepageSectionConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const config = await getHomepageSectionConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load homepage section config.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateHomepageSectionConfigAction(
+  input: HomepageSectionConfig,
+): Promise<{ success: true; config: HomepageSectionConfig } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const saved = await setHomepageSectionConfig(input);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "HOMEPAGE_SECTION_CONFIG_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "homepage_section_config",
+      remarks: `Updated homepage section config (${saved ? Object.keys(saved.sections).length : 0} sections)`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/homepage");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update homepage section config.";
+    return { success: false, error: message };
+  }
+}
 
 export async function getAdminFeaturedCategoriesConfigAction(): Promise<
   { success: true; config: FeaturedCategoriesConfig } | { success: false; error: string }

@@ -200,3 +200,39 @@
   QA test URL — treated as owner data, preserved untouched; final capture
   confirms the vertical block renders correctly with the owner's logo
 - Result: BTR-010.1 **Verified (Production)**
+
+---
+
+## 2026-08-21 — BTR-011 [ZCODE] Back homepage section visibility, order, and headings by database config
+
+- **Agent:** ZCode (audit + implementation, Phase A per GATE 1 approval)
+- **New:** `src/lib/homepage/sectionConfigSettings.ts` — canonical
+  19-section registry (13 renderable, incl. 6 new ids: featured-products
+  rail, feature-strip, statistics, how-it-works, CTA, trust-badges;
+  6 unsupported with seed-mirroring defaults), `homepage_section_config`
+  SystemSetting get/set with byte-identical defaults, order helpers
+- **Storefront:** `page.tsx` + `BelowTheFold.tsx` render by config
+  (group-aware order top/rails/below), visibility honored,
+  **hidden sections skip their data fetching** (rails/categories fetched
+  only when enabled; below-the-fold sections self-fetch only when
+  rendered); heading overrides for TopCategories, 4 rails, HowItWorks,
+  Testimonials (`title` props added to the latter two)
+- **Admin:** `HomepageManager` DB-backed (optimistic toggle/move with
+  revert-on-error, server-fetched list, "No frontend renderer yet"
+  badges, schedule UI removed); `SectionEditorClient` settings →
+  `updateHomepageSectionConfigAction` (role-guarded, audited,
+  revalidatePath); featured-categories content path preserved with legacy
+  key coherence write; `[sectionId]` notFound() for unknown ids;
+  Danger Zone copy updated (DB-backed config not affected by reset)
+- **Pre-commit verifications (GATE 2):** (1) fetch-skip confirmed;
+  (2) storefront + admin list/editor read ONLY the DB config — zero
+  storefront references to `bitoron.admin.v5`, settings state sourced
+  from server props; (3) Danger Zone reset = localStorage clear + mock
+  re-seed only — DB rows untouched, no mixed state reachable;
+  (4) file set contains no forbidden-zone files
+- **Verification:** tsc clean · lint clean · build full pass (39/39)
+- **Data impact:** new `homepage_section_config` row created lazily on
+  first admin save; no migration; no existing key modified; localStorage
+  mock data NOT migrated (fresh start)
+- **Deferred (Phase B):** cross-group reordering, schedule enforcement,
+  renderers for the 6 unsupported sections, Hero/CTA copy overrides

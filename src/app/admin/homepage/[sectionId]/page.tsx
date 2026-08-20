@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import SectionEditorClient from "@/components/admin/homepage/SectionEditorClient";
 import { getAdminCategoriesAction } from "@/app/actions/admin/catalogActions";
 import {
@@ -6,6 +7,8 @@ import {
   getAdminHomepageStatsAction,
   getAdminTestimonialsAction,
 } from "@/app/actions/admin/homepageActions";
+import { getHomepageSectionDefinition } from "@/lib/homepage/sectionConfigSettings";
+import { getHomepageSectionConfig } from "@/lib/homepage/sectionConfigSettings";
 
 export default async function AdminHomepageSectionPage({
   params,
@@ -13,13 +16,18 @@ export default async function AdminHomepageSectionPage({
   params: Promise<{ sectionId: string }>;
 }) {
   const { sectionId } = await params;
-  const [categoriesRes, featuredRes, bannersRes, statsRes, testimonialsRes] = await Promise.all([
-    getAdminCategoriesAction(),
-    getAdminFeaturedCategoriesConfigAction(),
-    getAdminPromoBannersAction(),
-    getAdminHomepageStatsAction(),
-    getAdminTestimonialsAction(),
-  ]);
+  const definition = getHomepageSectionDefinition(sectionId);
+  if (!definition) notFound();
+
+  const [categoriesRes, featuredRes, bannersRes, statsRes, testimonialsRes, sectionConfig] =
+    await Promise.all([
+      getAdminCategoriesAction(),
+      getAdminFeaturedCategoriesConfigAction(),
+      getAdminPromoBannersAction(),
+      getAdminHomepageStatsAction(),
+      getAdminTestimonialsAction(),
+      getHomepageSectionConfig(),
+    ]);
 
   const realCategories = categoriesRes.success ? categoriesRes.categories : [];
   const featuredConfig = featuredRes.success ? featuredRes.config : null;
@@ -31,6 +39,7 @@ export default async function AdminHomepageSectionPage({
     <SectionEditorClient
       id={sectionId}
       realCategories={realCategories}
+      initialConfig={sectionConfig}
       initialFeaturedConfig={featuredConfig}
       initialPromoBannersConfig={bannersConfig}
       initialHomepageStatsConfig={statsConfig}

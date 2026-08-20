@@ -5,23 +5,31 @@
 > no architecture (→ AI_HANDOVER.md).
 
 **Date:** 2026-08-21
-**Branch:** main (synced with origin, HEAD close-out commit follows)
+**Branch:** main (synced with origin, HEAD `f98794d`; BTR-011 + BTR-013 both uncommitted)
 
 ```
-Task:            none — BTR-010.1 closed
-Status:          Idle, awaiting OWNER task assignment
+Task:            BTR-011 — Homepage CMS Section Metadata → SystemSetting
+Status:          Committed on main — awaiting OWNER push/deploy command,
+                 then production QA. NOT pushed.
 Last checkpoint: 2026-08-21
-Owner:           —
+Owner:           ZCode
 
-Completed (latest):
-- BTR-010.1 Verified: commit 185301b pushed, deployed, QA 5/5 passed.
-  NOTE: OWNER uploaded a real logo via Media Library during QA — it is
-  live as the vertical brand block and was preserved (not test data).
+GATE 2 verifications passed:
+1. Hidden sections skip data fetching (page.tsx gates rail/category
+   fetches on config; below-the-fold sections self-fetch only if rendered)
+2. Storefront + admin read ONLY the DB config — zero references to
+   bitoron.admin.v5 outside admin content editors
+3. Danger Zone reset = localStorage clear + mock re-seed only; DB rows
+   untouched (copy updated to say so)
+4. Commit file set contains no forbidden-zone files
 
-Next queued (see TASK_BOARD.md):
-- BTR-011 Homepage CMS Section Metadata — READ-ONLY audit first
-- BTR-007.2 Repository Cleanup · BTR-012 Version Endpoint
+PARKED at their own GATE 2 (uncommitted, keep as separate commits):
+- BTR-013 (ProductTable.tsx + DataTable.tsx additions — deviation flagged)
+- BTR-014 (CategorySidebar.tsx display limit)
+- BTR-015 (orderNumber.ts hyphen removal)
 
-Next agent: Follow protocol §3 onboarding, then await OWNER instruction
-  to begin BTR-011 audit.
+Next agent: After OWNER push command → deploy → QA (no-config fallback
+byte-identical; toggle/reorder/title live; unsupported badge; restore —
+NO homepage_section_config row exists in production yet, keep it that way
+after QA).
 ```

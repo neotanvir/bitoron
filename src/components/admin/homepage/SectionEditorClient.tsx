@@ -3,23 +3,28 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import Button from "@/components/ui/Button";
 import { SelectField, TextField, ToggleField } from "@/components/admin/form";
 import SectionContentEditor from "@/components/admin/homepage/SectionContentEditor";
 import {
-  HOMEPAGE_SECTION_META,
   useAdminHydrated,
   useAdminService,
   useBrands,
   useHomepageSection,
   useProducts,
 } from "@/lib/admin/store";
-import type { HomepageSection } from "@/lib/admin/store";
-import { updateFeaturedCategoriesConfigAction } from "@/app/actions/admin/homepageActions";
+import {
+  updateFeaturedCategoriesConfigAction,
+  updateHomepageSectionConfigAction,
+} from "@/app/actions/admin/homepageActions";
 import { normalizeCategoryCount } from "@/lib/homepage/categoryCount";
 import type { FeaturedCategoriesConfig } from "@/lib/homepage/featuredCategoriesSettings";
+import {
+  getHomepageSectionDefinition,
+  type HomepageSectionConfig,
+} from "@/lib/homepage/sectionConfigSettings";
 import { useToast } from "@/components/ui/ToastProvider";
 
 import PromoBannersEditor from "@/components/admin/homepage/PromoBannersEditor";
@@ -39,6 +44,7 @@ interface RealCategoryOption {
 interface SectionEditorClientProps {
   id: string;
   realCategories?: RealCategoryOption[];
+  initialConfig: HomepageSectionConfig;
   initialFeaturedConfig?: FeaturedCategoriesConfig | null;
   initialPromoBannersConfig?: PromoBannersConfig | null;
   initialHomepageStatsConfig?: HomepageStatsConfig | null;
@@ -50,15 +56,25 @@ const COUNT_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => ({
   label: `${num} Categories`,
 }));
 
+/** Sections whose content is edited through dedicated database-backed editors. */
+const DB_CONTENT_EDITOR_IDS = new Set([
+  "sec_promo_banners",
+  "sec_stats",
+  "sec_testimonials",
+  "sec_featured_categories",
+]);
+
 export default function SectionEditorClient({
   id,
   realCategories = [],
+  initialConfig,
   initialFeaturedConfig,
   initialPromoBannersConfig,
   initialHomepageStatsConfig,
   initialTestimonialsConfig,
 }: SectionEditorClientProps) {
   const router = useRouter();
+  const definition = getHomepageSectionDefinition(id);
   const section = useHomepageSection(id);
   const hydrated = useAdminHydrated();
   const service = useAdminService();
@@ -66,14 +82,25 @@ export default function SectionEditorClient({
   const brands = useBrands();
   const { success, error: toastError } = useToast();
 
-  const [draft, setDraft] = useState<HomepageSection | null>(null);
+  const configEntry = initialConfig.sections[id];
+
+  const [draft, setDraft] = useState<ReturnType<typeof useHomepageSection> | null>(null);
+  const [title, setTitle] = useState(
+    configEntry?.title ?? (id === "sec_featured_categories" ? initialFeaturedConfig?.title ?? "" : ""),
+  );
+  const [subtitle, setSubtitle] = useState(
+    configEntry?.subtitle ??
+      (id === "sec_featured_categories" ? initialFeaturedConfig?.subtitle ?? "" : ""),
+  );
+  const [enabled, setEnabled] = useState(configEntry?.enabled ?? true);
   const [itemCount, setItemCount] = useState<number>(
     initialFeaturedConfig?.itemCount ? normalizeCategoryCount(initialFeaturedConfig.itemCount) : 8,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Initialize the editable copy from real active categories ONLY
+  // Initialize the editable content copy (mock-backed content only —
+  // visibility/order/headings now come from the database-backed config).
   useEffect(() => {
     if (hydrated && section && !draft) {
       let initialSection = section;
@@ -103,9 +130,6 @@ export default function SectionEditorClient({
 
         initialSection = {
           ...section,
-          title: initialFeaturedConfig.title || section.title,
-          subtitle: initialFeaturedConfig.subtitle || section.subtitle,
-          enabled: initialFeaturedConfig.enabled ?? section.enabled,
           content: {
             type: "FEATURED_CATEGORIES",
             categoryIds: validConfigIds.slice(0, count),
@@ -130,88 +154,85 @@ export default function SectionEditorClient({
 
   const brandOptions = useMemo(() => brands.map((b) => ({ id: b.id, label: b.name })), [brands]);
 
-  if (!hydrated || !draft) {
-    if (hydrated && !section) {
-      return (
-        <div className="flex flex-col gap-4 py-10">
-          <p className="text-sm text-ink-600">This section could not be found.</p>
-          <Link href="/admin/homepage" className="text-sm font-semibold text-primary-600">
-            Back to Homepage
-          </Link>
-        </div>
-      );
-    }
+  if (!definition) {
     return (
-      <div className="flex items-center gap-2 py-16 text-ink-400">
-        <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-        <span>Loading section…</span>
+      <div className="flex flex-col gap-4 py-10">
+        <p className="text-sm text-ink-600">This section could not be found.</p>
+        <Link href="/admin/homepage" className="text-sm font-semibold text-primary-600">
+          Back to Homepage
+        </Link>
       </div>
     );
   }
 
-  const meta = HOMEPAGE_SECTION_META[draft.content.type];
+  const needsMockContent = !DB_CONTENT_EDITOR_IDS.has(id);
+  const showContentEditor = needsMockContent ? Boolean(draft) : true;
 
-  function patch(update: Partial<HomepageSection>) {
+  function patchContent(update: Partial<NonNullable<ReturnType<typeof useHomepageSection>>>) {
     setErrorMessage(null);
     setDraft((current) => (current ? { ...current, ...update } : current));
   }
 
   async function save() {
-    if (!draft) return;
     setErrorMessage(null);
+    setSaving(true);
 
-    if (draft.content.type === "FEATURED_CATEGORIES") {
+    // Featured categories: persist the content (categories + count) to its
+    // own database config, keeping the legacy title/enabled fields coherent.
+    if (draft?.content.type === "FEATURED_CATEGORIES") {
       const categoryIds = draft.content.categoryIds;
       if (!Array.isArray(categoryIds) || categoryIds.length !== itemCount) {
         const msg = `Please select exactly ${itemCount} categories for the homepage (currently selected: ${categoryIds.length}).`;
         setErrorMessage(msg);
         toastError(msg);
+        setSaving(false);
         return;
       }
 
-      setSaving(true);
-      const res = await updateFeaturedCategoriesConfigAction({
-        title: draft.title,
-        subtitle: draft.subtitle,
-        enabled: draft.enabled,
+      const contentRes = await updateFeaturedCategoriesConfigAction({
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        enabled,
         itemCount,
         categoryIds,
       });
-      setSaving(false);
-
-      if (!res.success) {
-        setErrorMessage(res.error);
-        toastError(res.error);
+      if (!contentRes.success) {
+        setErrorMessage(contentRes.error);
+        toastError(contentRes.error);
+        setSaving(false);
         return;
       }
+    }
 
-      // Sync mock store as well for admin UI consistency
-      service.homepage.save(
-        draft.id,
-        {
-          title: draft.title,
-          subtitle: draft.subtitle,
-          enabled: draft.enabled,
-          schedule: draft.schedule,
+    // Metadata (visibility/order/headings) for every section → database.
+    const configRes = await updateHomepageSectionConfigAction({
+      sections: {
+        ...initialConfig.sections,
+        [id]: {
+          ...configEntry,
+          enabled,
+          title: title.trim() || undefined,
+          subtitle: subtitle.trim() || undefined,
         },
-        draft.content,
-      );
+      },
+    });
+    setSaving(false);
 
-      success("Featured categories updated successfully.");
-      router.push("/admin/homepage");
+    if (!configRes.success) {
+      setErrorMessage(configRes.error);
+      toastError(configRes.error);
       return;
     }
 
-    service.homepage.save(
-      draft.id,
-      {
-        title: draft.title,
-        subtitle: draft.subtitle,
-        enabled: draft.enabled,
-        schedule: draft.schedule,
-      },
-      draft.content,
-    );
+    // Mock-backed content sections (no renderer yet) still persist locally.
+    if (draft && needsMockContent) {
+      service.homepage.save(
+        draft.id,
+        { title: draft.title, subtitle: draft.subtitle, enabled: draft.enabled, schedule: draft.schedule },
+        draft.content,
+      );
+    }
+
     success("Section updated successfully.");
     router.push("/admin/homepage");
   }
@@ -226,7 +247,14 @@ export default function SectionEditorClient({
         Back to Homepage
       </Link>
 
-      <AdminPageHeader title={`Edit: ${meta.label}`} description={meta.description} />
+      <AdminPageHeader
+        title={`Edit: ${definition.label}`}
+        description={
+          definition.renderable
+            ? "Visibility, order, and headings are stored in the database and apply to the storefront immediately."
+            : "This section has no frontend renderer yet — settings are saved for when one is built."
+        }
+      />
 
       {errorMessage && (
         <div role="alert" className="rounded-xl bg-accent-500/10 p-4 text-sm font-medium text-accent-500">
@@ -236,21 +264,28 @@ export default function SectionEditorClient({
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Section settings</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Heading"
-            value={draft.title}
-            onChange={(title) => patch({ title })}
-            hint="Shown as the section title on the storefront."
-          />
-          <TextField
-            label="Subheading"
-            value={draft.subtitle}
-            onChange={(subtitle) => patch({ subtitle })}
-          />
-        </div>
+        {definition.supportsTitle ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Heading"
+              value={title}
+              onChange={setTitle}
+              hint="Shown as the section title on the storefront. Leave empty for the default heading."
+            />
+            <TextField
+              label="Subheading"
+              value={subtitle}
+              onChange={setSubtitle}
+              hint="Shown under the heading where the section supports one."
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-ink-500">
+            This section does not render a customizable heading — its layout is fully designed.
+          </p>
+        )}
 
-        {draft.content.type === "FEATURED_CATEGORIES" && (
+        {draft?.content.type === "FEATURED_CATEGORIES" && (
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
               label="Number of categories to show"
@@ -267,33 +302,19 @@ export default function SectionEditorClient({
 
         <ToggleField
           label="Visible on homepage"
-          hint="Hidden sections stay configured but aren't rendered."
-          checked={draft.enabled}
-          onChange={(enabled) => patch({ enabled })}
+          hint={
+            definition.renderable
+              ? "Hidden sections stay configured but aren't rendered."
+              : "No frontend renderer exists yet — this is saved for future use."
+          }
+          checked={enabled}
+          onChange={setEnabled}
         />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Schedule start"
-            type="date"
-            value={draft.schedule.startAt ?? ""}
-            onChange={(startAt) =>
-              patch({ schedule: { ...draft.schedule, startAt: startAt || null } })
-            }
-            hint="Optional — when the section starts showing."
-          />
-          <TextField
-            label="Schedule end"
-            type="date"
-            value={draft.schedule.endAt ?? ""}
-            onChange={(endAt) => patch({ schedule: { ...draft.schedule, endAt: endAt || null } })}
-            hint="Optional — when it stops showing."
-          />
-        </div>
       </section>
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Content</h2>
-        {id === "sec_promo_banners" || draft.content.type === "PROMO_BANNERS" ? (
+        {id === "sec_promo_banners" || draft?.content.type === "PROMO_BANNERS" ? (
           <PromoBannersEditor
             initialConfig={
               initialPromoBannersConfig || {
@@ -321,7 +342,7 @@ export default function SectionEditorClient({
               }
             }
           />
-        ) : id === "sec_testimonials" || draft.content.type === "TESTIMONIALS" ? (
+        ) : id === "sec_testimonials" || draft?.content.type === "TESTIMONIALS" ? (
           <TestimonialsEditor
             initialConfig={
               initialTestimonialsConfig || {
@@ -341,7 +362,7 @@ export default function SectionEditorClient({
               }
             }
           />
-        ) : (
+        ) : showContentEditor && draft ? (
           <>
             {draft.content.type === "FEATURED_CATEGORIES" && (
               <p className="text-xs font-semibold text-primary-600">
@@ -350,12 +371,17 @@ export default function SectionEditorClient({
             )}
             <SectionContentEditor
               content={draft.content}
-              onChange={(content) => patch({ content })}
+              onChange={(content) => patchContent({ content })}
               productOptions={productOptions}
               categoryOptions={categoryOptions}
               brandOptions={brandOptions}
             />
           </>
+        ) : (
+          <p className="text-sm text-ink-500">
+            This section&rsquo;s content is generated automatically from live store data — there is
+            nothing to edit here.
+          </p>
         )}
       </section>
 

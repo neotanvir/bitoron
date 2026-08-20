@@ -5,7 +5,7 @@ import RatingStars from "@/components/ui/RatingStars";
 import TestimonialControls from "@/components/home/TestimonialControls";
 import { getTestimonialsConfig } from "@/lib/homepage/cmsSettings";
 
-export default async function Testimonials() {
+export default async function Testimonials({ title }: { title?: string }) {
   const scrollerId = "testimonials-scroller";
   const config = await getTestimonialsConfig();
   const activeTestimonials = config.testimonials
@@ -21,7 +21,7 @@ export default async function Testimonials() {
           id="testimonials-heading"
           className="text-center text-xl font-bold text-ink-900 sm:text-2xl"
         >
-          What Our Partners & Customers Say
+          {title ?? "What Our Partners & Customers Say"}
         </h2>
 
         <div className="relative mt-10">

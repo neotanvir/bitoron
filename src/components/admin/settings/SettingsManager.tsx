@@ -276,8 +276,9 @@ export default function SettingsManager({
       <Card title="Danger zone">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-ink-500">
-            Reset all admin data (products, categories, brands, users, homepage, settings) back to
-            the original demo content.
+            Reset admin demo data (products, categories, brands, users, homepage mock content,
+            settings) back to the original demo content. Database-backed homepage section
+            visibility &amp; order, store identity, and contact details are not affected.
           </p>
           <Button variant="secondary" onClick={() => setResetOpen(true)}>
             Reset demo data
