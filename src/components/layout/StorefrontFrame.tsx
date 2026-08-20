@@ -43,7 +43,7 @@ export default function StorefrontFrame({
       <Suspense fallback={null}>
         <TopProgressBar />
       </Suspense>
-      <AnnouncementBar />
+      <AnnouncementBar phone={footerContactInfo?.phone} />
       <SiteHeader />
       <NavBar />
       <main id="main-content">{children}</main>
