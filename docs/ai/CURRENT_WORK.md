@@ -10,18 +10,19 @@
 
 ## Status
 
-**BTR-009 — Committed on main, awaiting push/deploy + production QA.**
+**BTR-009: DONE — verified in production (2026-08-21).**
 
-- 14 files in the commit (10 implementation + 4 docs), +155/−40 code
-- Scope: `site_identity_info` SystemSetting (getter/setter), protected
-  `updateSiteIdentityAction` (validation + audit log + revalidate), admin
-  form replacing localStorage-bound fields, storefront name/tagline via the
-  server → `StorefrontFrame` → `Logo` pattern with current text as fallback
-- Verified: `tsc --noEmit` clean · `npm run lint` clean · `npm run build`
-  full pass (39/39 pages)
-- Next action: push `main` on owner command → production QA (change store
-  name/tagline in `/admin/settings`, verify header/footer Logo updates,
-  restore) → record commit hash + "Verified: Production" in TASK_BOARD
+- Commit: `ff0acfa` (includes casing fix so fallback matches the live logo),
+  pushed and deployed
+- Production QA passed: fallback identical pre-save; save → header + footer
+  logo updated instantly; reload-persistence confirmed; originals restored
+- No active task in progress
+
+## Next planned task
+
+BTR-010 — Real Logo Integration (image logo via `logoUrl`, Media Library
+upload path, wordmark fallback). Start with read-only audit; do not edit
+code before approval.
 
 ## Next planned task
 

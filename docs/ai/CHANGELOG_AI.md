@@ -67,3 +67,16 @@
   `npm run build` full pass incl. 39/39 static pages
 - **Data impact:** none at commit time — no migration, no existing row
   modified; display-only consumption with safe fallbacks until first save
+
+### Deployment & production verification (2026-08-21)
+
+- Final commit `ff0acfa` (amended pre-push: default store name cased
+  `BITORON.BD` so the no-row fallback renders exactly like the old static
+  logo); pushed `bba528f..ff0acfa`; deployed in ~2.5 min
+- QA: fallback rendering pixel-identical (BITORON + orange .BD, tagline,
+  BTR-008 helpline intact); saved test identity "BTR QA Test Shop" /
+  "QA Tagline Check" → header + footer logo updated instantly; full page
+  reload kept values (DB persistence — the localStorage bug is fixed);
+  plain names render without the two-tone suffix as designed; originals
+  restored and re-verified; admin session logged out after testing
+- Result: BTR-009 **Verified (Production)**
