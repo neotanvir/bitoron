@@ -23,6 +23,8 @@ import {
 import { uploadDepositProofImageAction } from "@/app/actions/reseller/depositProofActions";
 import ResellerOrderDetailModal from "@/components/reseller/ResellerOrderDetailModal";
 import { useRouter } from "next/navigation";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import ThemeToggle from "@/components/theme/ThemeToggle";
 
 interface CatalogProduct {
   id: string;
@@ -431,6 +433,7 @@ export default function ResellerDashboardClient({
   }
 
   return (
+    <ThemeProvider>
     <div className="py-8 sm:py-10">
       <Container className="flex flex-col gap-8">
         {/* Header */}
@@ -447,6 +450,7 @@ export default function ResellerDashboardClient({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <ThemeToggle className="bg-white/20 text-white hover:bg-white/30 hover:text-white" />
             <Button
               onClick={() => setOrderModalOpen(true)}
               variant="dark"
@@ -1033,5 +1037,6 @@ export default function ResellerDashboardClient({
         )}
       </Container>
     </div>
+    </ThemeProvider>
   );
 }

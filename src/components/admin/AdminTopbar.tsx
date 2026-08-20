@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { AccountMenuDropdown, ADMIN_ACCOUNT_LINKS } from "@/components/auth/AccountMenu";
 import { useAdminRole } from "@/components/admin/useAdminRole";
 import { ROLE_LABELS } from "@/lib/admin";
+import ThemeToggle from "@/components/theme/ThemeToggle";
 
 interface AdminTopbarProps {
   onMenuClick: () => void;
@@ -38,6 +39,8 @@ export default function AdminTopbar({ onMenuClick, unreadCount = 0 }: AdminTopba
           <ExternalLink className="size-4" aria-hidden="true" />
           View store
         </Link>
+
+        <ThemeToggle />
 
         <Link
           href="/admin/notifications"
