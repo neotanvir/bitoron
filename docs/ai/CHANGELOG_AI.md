@@ -119,3 +119,33 @@
 - Logo removed after testing (empty `logoUrl`), wordmark restored and
   re-verified; admin session logged out
 - Result: BTR-010 **Verified (Production)**
+
+---
+
+## 2026-08-21 — BTR-007.1 [ZCODE] Formalize AI agent handover protocol
+
+- **Agent:** ZCode (audit + implementation)
+- **Deliverables:**
+  - `docs/ai/PROTOCOL.md` (new) — agent roles, mandatory workflow with two
+    OWNER gates, verification requirements, max-two-commit rule, production
+    QA standard (incl. restore-after-test + deploy detection),
+    token-exhaustion checkpoint format, document responsibility matrix
+  - `docs/ai/CURRENT_WORK.md` — rewritten as single-task whole-file-rewrite
+    template (was drift-accumulated across BTR-008→010: stale BTR-008
+    header, duplicate sections)
+  - `docs/AI_HANDOVER.md` — reduced to architecture/security/decisions only
+    (stale task-status sections removed; queue ownership moved to
+    TASK_BOARD)
+  - `docs/ai/TASK_BOARD.md` — statuses normalized to canonical list
+  - `.gitignore` — `scratch/` excluded (AI QA artifacts)
+  - 19 root-level audit/plan reports relocated to `docs/ai/reports/`
+    (6 tracked via `git mv`, 13 untracked moved);
+    `Bitoron_Live_Visual_QA_Report.md` received the previously flagged
+    retraction addendum (stale-build meta-finding + VQA-001)
+- **Verification:** docs-only change — reference integrity checked (files
+  referenced by PROTOCOL.md exist); code untouched (no tsc/lint/build
+  impact); `git status` shows only the intended moves/edits
+- **Data impact:** none (documentation and file moves only)
+- **Root leftovers for OWNER decision:** `Profile_Settings_Improvement_Plan.md`,
+  `_3f5_integrity.json`, `_rbac_readonly_check.mjs` (outside approved
+  Bitoron_* move scope)

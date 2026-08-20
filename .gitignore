@@ -56,3 +56,6 @@ next-env.d.ts
 /playwright/.cache/
 
 migration_seoul_*.dump
+
+# AI QA scratch space (screenshots, throwaway evidence — see docs/ai/PROTOCOL.md)
+scratch/
