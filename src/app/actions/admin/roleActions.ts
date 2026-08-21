@@ -110,9 +110,18 @@ export async function changeUserRoleAction(input: {
 
     const currentRoleNames = target.roles.map((r) => r.role.name);
     const targetIsSuperAdmin = currentRoleNames.includes("SUPER_ADMIN");
+    const targetIsPrivileged = currentRoleNames.some(
+      (role) => role === "SUPER_ADMIN" || role === "ADMIN" || role === "MANAGER",
+    );
 
-    if (targetIsSuperAdmin && !adminIsSuperAdmin) {
-      return { success: false, error: "Only a SUPER_ADMIN can change the role of a SUPER_ADMIN." };
+    // BTR-033: Privileged account protection — SUPER_ADMIN is the sole authority
+    // authorized to modify, demote, or change the role of any account holding
+    // an administrative role (SUPER_ADMIN, ADMIN, or MANAGER).
+    if (targetIsPrivileged && !adminIsSuperAdmin) {
+      return {
+        success: false,
+        error: "Only a SUPER_ADMIN can change the role of an ADMIN, MANAGER, or SUPER_ADMIN user.",
+      };
     }
 
     if (targetIsSuperAdmin && input.newRole !== "SUPER_ADMIN") {
