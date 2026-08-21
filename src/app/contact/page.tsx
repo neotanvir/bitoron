@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Clock, Globe, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import Container from "@/components/ui/Container";
 import PageHeader from "@/components/layout/PageHeader";
+import { getSiteFooterContactInfo } from "@/lib/homepage/cmsSettings";
 
 export const metadata: Metadata = {
   title: "Contact Us | Bitoron.bd",
@@ -9,38 +10,44 @@ export const metadata: Metadata = {
     "Get in touch with the Bitoron.bd team. Reach us by phone, email, or social media for reseller support and general enquiries.",
 };
 
-const channels = [
-  {
-    icon: Phone,
-    title: "Phone",
-    lines: ["+880 1700-000000"],
-    href: "tel:+8801700000000",
-    linkLabel: "Call now",
-  },
-  {
-    icon: Mail,
-    title: "Email",
-    lines: ["support@bitoron.bd"],
-    href: "mailto:support@bitoron.bd",
-    linkLabel: "Send email",
-  },
-  {
-    icon: MessageCircle,
-    title: "WhatsApp",
-    lines: ["+880 1700-000000"],
-    href: "https://wa.me/8801700000000",
-    linkLabel: "Chat on WhatsApp",
-  },
-  {
-    icon: Globe,
-    title: "Facebook",
-    lines: ["facebook.com/bitoron.bd"],
-    href: "https://facebook.com/bitoron.bd",
-    linkLabel: "Message us",
-  },
-];
+export default async function ContactPage() {
+  const contact = await getSiteFooterContactInfo();
 
-export default function ContactPage() {
+  const channels = [
+    {
+      icon: Phone,
+      title: "Phone",
+      lines: [contact.phone],
+      href: `tel:${contact.phone.replace(/[^0-9+]/g, "")}`,
+      linkLabel: "Call now",
+    },
+    {
+      icon: Mail,
+      title: "Email",
+      lines: ["support@bitoron.bd"],
+      href: "mailto:support@bitoron.bd",
+      linkLabel: "Send email",
+    },
+    ...(contact.whatsapp
+      ? [
+          {
+            icon: MessageCircle,
+            title: "WhatsApp",
+            lines: [contact.whatsapp],
+            href: `https://wa.me/${contact.whatsapp.replace(/[^0-9]/g, "")}`,
+            linkLabel: "Chat on WhatsApp",
+          },
+        ]
+      : []),
+    {
+      icon: Globe,
+      title: "Facebook",
+      lines: ["facebook.com/bitoron.bd"],
+      href: "https://facebook.com/bitoron.bd",
+      linkLabel: "Message us",
+    },
+  ];
+
   return (
     <div className="pb-16">
       <PageHeader
@@ -84,7 +91,7 @@ export default function ContactPage() {
             <MapPin className="mt-0.5 size-5 shrink-0 text-primary-600" aria-hidden="true" />
             <div>
               <p className="font-semibold text-ink-900">Office</p>
-              <p className="text-sm text-ink-500">Dhaka, Bangladesh</p>
+              <p className="text-sm text-ink-500">{contact.address}</p>
             </div>
           </div>
           <div className="flex items-start gap-3">

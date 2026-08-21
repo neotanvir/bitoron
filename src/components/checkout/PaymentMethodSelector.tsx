@@ -68,10 +68,6 @@ export default function PaymentMethodSelector({
           );
         })}
       </fieldset>
-
-      <p className="text-xs text-ink-400">
-        This is a demo checkout — no real payment is processed.
-      </p>
     </section>
   );
 }
