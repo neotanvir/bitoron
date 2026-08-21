@@ -639,6 +639,65 @@ export class OrderService {
   }
 
   /**
+   * Re-deducts inventory for every item on an order — the symmetric counterpart
+   * to restoreInventoryForOrder, used when an order is operationally reopened
+   * from CANCELLED or RETURNED status back into an active status.
+   *
+   * BTR-026.1: Checks current available inventory before deducting. If any item
+   * has insufficient stock to re-deduct, throws an Error so the caller's
+   * transaction (and status write) rolls back cleanly without stranding negative
+   * stock or producing phantom inventory leaks.
+   */
+  public static async deductInventoryForOrder(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+    const items = await tx.orderItem.findMany({
+      where: { orderId },
+      select: { productId: true, variantId: true, quantity: true, productName: true },
+    });
+
+    const productIdsNeedingFallback = [
+      ...new Set(items.filter((item) => !item.variantId).map((item) => item.productId)),
+    ];
+    const primaryVariantByProduct = new Map<string, string>();
+    if (productIdsNeedingFallback.length > 0) {
+      const primaryVariants = await tx.productVariant.findMany({
+        where: { productId: { in: productIdsNeedingFallback } },
+        orderBy: [{ productId: "asc" }, { position: "asc" }],
+        select: { id: true, productId: true },
+      });
+      for (const variant of primaryVariants) {
+        if (!primaryVariantByProduct.has(variant.productId)) {
+          primaryVariantByProduct.set(variant.productId, variant.id);
+        }
+      }
+    }
+
+    const resolvedItems = items.map((item) => ({
+      ...item,
+      targetVariantId: item.variantId ?? primaryVariantByProduct.get(item.productId) ?? null,
+    }));
+
+    for (const item of resolvedItems) {
+      if (!item.targetVariantId) continue;
+
+      const updatedInv = await tx.inventory.updateMany({
+        where: {
+          variantId: item.targetVariantId,
+          quantity: { gte: item.quantity },
+        },
+        data: {
+          quantity: { decrement: item.quantity },
+        },
+      });
+
+      if (updatedInv.count === 0) {
+        throw new Error(
+          `Cannot reopen order: insufficient stock available for "${item.productName}". Requested: ${item.quantity}.`,
+        );
+      }
+    }
+  }
+
+  /**
    * Settles order security deposit for failed delivery / customer refusal.
    * Mandated Rule: refund = max(0, securityDeposit - failedDeliveryCharge)
    * If failedDeliveryCharge > securityDeposit: refund = 0, outstandingDue = charge - securityDeposit

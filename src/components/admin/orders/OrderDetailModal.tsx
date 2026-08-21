@@ -277,6 +277,8 @@ export default function OrderDetailModal({ order, onClose, onEdit, onSaved }: Or
                   <option value="HOLD_APPLIED">Approved (Hold Applied)</option>
                   <option value="PROCESSING">Processing</option>
                   <option value="SHIPPED">In Transit (Shipped)</option>
+                  <option value="CANCELLED">Cancelled</option>
+                  <option value="RETURNED">Delivery Failed (Returned)</option>
                 </select>
               </div>
 

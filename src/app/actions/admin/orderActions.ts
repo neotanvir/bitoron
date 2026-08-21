@@ -720,18 +720,15 @@ export async function correctOrderStatusAction(input: {
       };
     }
 
-    // BTR-026: a correction moving the order INTO CANCELLED or RETURNED
+    // BTR-026.1: a correction moving the order INTO CANCELLED or RETURNED
     // restores stock exactly like the normal transition flow in
-    // OrderService.updateOrderStatus does. This action bypasses
-    // VALID_ORDER_TRANSITIONS by design (it exists to fix misclicks outside
-    // the normal state machine), so it can't rely on that flow's terminal/
-    // no-loopback guarantees to avoid a double restore — instead it guards
-    // directly on the status read above: if the order is already CANCELLED
-    // or RETURNED, its stock was restored on that earlier transition, so
-    // correcting between the two (or re-affirming the same one) must not
-    // restore it again.
+    // OrderService.updateOrderStatus does. Conversely, a correction REOPENING
+    // an order FROM CANCELLED/RETURNED back to an active status re-deducts
+    // stock (via OrderService.deductInventoryForOrder) so subsequent returns/
+    // cancellations do not double-restore stock.
     const entersRestockableStatus = input.targetStatus === "CANCELLED" || input.targetStatus === "RETURNED";
-    const alreadyRestocked = order.status === "CANCELLED" || order.status === "RETURNED";
+    const currentlyRestocked = order.status === "CANCELLED" || order.status === "RETURNED";
+    const isReopeningFromRestocked = currentlyRestocked && !entersRestockableStatus;
 
     await prisma.$transaction(async (tx) => {
       // Conditional on the status read above (not just the id) so a status
@@ -751,7 +748,9 @@ export async function correctOrderStatusAction(input: {
         throw new Error("Order status changed concurrently — please refresh and try again.");
       }
 
-      if (entersRestockableStatus && !alreadyRestocked) {
+      if (isReopeningFromRestocked) {
+        await OrderService.deductInventoryForOrder(tx, input.orderId);
+      } else if (entersRestockableStatus && !currentlyRestocked) {
         await OrderService.restoreInventoryForOrder(tx, input.orderId);
       }
 
