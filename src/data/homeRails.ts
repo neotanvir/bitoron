@@ -1,30 +1,20 @@
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
 import type { Product } from "@/lib/types";
 
-const RAIL_SIZE = 10;
-
-/** Trending: highest sold count. */
-export async function trendingRailProducts(viewerIsReseller = false): Promise<Product[]> {
-  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
-  return [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, RAIL_SIZE);
+export interface HomepageRailsData {
+  trending: Product[];
+  newArrivals: Product[];
+  featured: Product[];
+  bestSelling: Product[];
 }
 
-/** New arrivals: lowest sold count or newest created. */
-export async function newArrivalRailProducts(viewerIsReseller = false): Promise<Product[]> {
-  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
-  return [...products].sort((a, b) => a.soldCount - b.soldCount).slice(0, RAIL_SIZE);
-}
-
-/** Featured: highest rating. */
-export async function featuredRailProducts(viewerIsReseller = false): Promise<Product[]> {
-  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
-  return [...products].sort((a, b) => b.rating - a.rating).slice(0, RAIL_SIZE);
-}
-
-/** Best selling: highest revenue. */
-export async function bestSellingRailProducts(viewerIsReseller = false): Promise<Product[]> {
-  const products = await storefrontProductService.getAllProducts(viewerIsReseller);
-  return [...products]
-    .sort((a, b) => b.price * b.soldCount - a.price * a.soldCount)
-    .slice(0, RAIL_SIZE);
+/**
+ * Fetches the catalog once and returns all four homepage rails, instead of
+ * each rail independently re-querying the full catalog. Same sort/slice
+ * logic as before (trending: sold count, new arrivals: sold count asc,
+ * featured: rating, best selling: price × sold count), delegated to the
+ * existing `getHomepageRails` service method.
+ */
+export async function getHomepageRailsData(viewerIsReseller = false): Promise<HomepageRailsData> {
+  return storefrontProductService.getHomepageRails(viewerIsReseller);
 }

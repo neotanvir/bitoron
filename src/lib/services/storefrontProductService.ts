@@ -168,15 +168,37 @@ export class StorefrontProductService {
         status: "ACTIVE",
         ...(viewerIsReseller ? { isAvailableForResellers: true } : { isAvailableForCustomers: true }),
       },
-      include: {
-        category: true,
-        brand: true,
+      // Narrowed to exactly what mapPrismaToProduct reads (verified against
+      // the Product type, which has no field this doesn't cover) — drops
+      // description and other unused scalar/relation columns to cut payload
+      // size on every caller of getAllProducts (homepage rails, /products,
+      // cart recommendations, search, related products).
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
+        price: true,
+        compareAtPrice: true,
+        cost: true,
+        resellerPrice: true,
+        minSellingPrice: true,
+        ratingAverage: true,
+        ratingCount: true,
+        category: { select: { slug: true, name: true } },
+        brand: { select: { name: true } },
         images: {
           orderBy: { position: "asc" },
-          include: { mediaAsset: { select: { publicUrl: true } } },
+          select: {
+            url: true,
+            mediaAsset: { select: { publicUrl: true } },
+          },
         },
         variants: {
-          include: { inventory: true },
+          select: {
+            sku: true,
+            inventory: { select: { quantity: true, reserved: true } },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -297,15 +319,17 @@ export class StorefrontProductService {
   }
 
   /**
-   * Homepage product rails dynamically queried from Prisma.
+   * Homepage product rails dynamically queried from Prisma. Fetches the
+   * catalog exactly once and derives all four rails from that single
+   * result, instead of each rail querying independently.
    */
-  async getHomepageRails(): Promise<{
+  async getHomepageRails(viewerIsReseller = false): Promise<{
     trending: Product[];
     newArrivals: Product[];
     featured: Product[];
     bestSelling: Product[];
   }> {
-    const products = await this.getAllProducts();
+    const products = await this.getAllProducts(viewerIsReseller);
 
     const trending = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 10);
     const newArrivals = [...products].sort((a, b) => a.soldCount - b.soldCount).slice(0, 10);

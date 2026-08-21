@@ -5,12 +5,7 @@ import Hero from "@/components/home/Hero";
 import TopCategories from "@/components/home/TopCategories";
 import PromoBanners from "@/components/home/PromoBanners";
 import ProductRail from "@/components/home/ProductRail";
-import {
-  bestSellingRailProducts,
-  featuredRailProducts,
-  newArrivalRailProducts,
-  trendingRailProducts,
-} from "@/data/homeRails";
+import { getHomepageRailsData } from "@/data/homeRails";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 import { getFeaturedCategoriesForHomepage } from "@/lib/homepage/featuredCategoriesSettings";
@@ -31,13 +26,24 @@ export default async function Home() {
   const sectionConfig = await getHomepageSectionConfig();
   const isEnabled = (id: string) => sectionConfig.sections[id]?.enabled !== false;
 
-  const [trending, newArrivals, featured, bestSelling, featuredCategoriesData] = await Promise.all([
-    isEnabled("sec_trending") ? trendingRailProducts(viewerIsReseller) : [],
-    isEnabled("sec_new_arrivals") ? newArrivalRailProducts(viewerIsReseller) : [],
-    isEnabled("sec_featured_products") ? featuredRailProducts(viewerIsReseller) : [],
-    isEnabled("sec_best_sellers") ? bestSellingRailProducts(viewerIsReseller) : [],
+  // One shared catalog fetch for all four rails (instead of one per rail) —
+  // only runs at all if some rail actually needs it; each rail below still
+  // independently renders empty when its own section is disabled.
+  const anyRailEnabled =
+    isEnabled("sec_trending") ||
+    isEnabled("sec_new_arrivals") ||
+    isEnabled("sec_featured_products") ||
+    isEnabled("sec_best_sellers");
+
+  const [rails, featuredCategoriesData] = await Promise.all([
+    anyRailEnabled ? getHomepageRailsData(viewerIsReseller) : null,
     isEnabled("sec_featured_categories") ? getFeaturedCategoriesForHomepage() : null,
   ]);
+
+  const trending = isEnabled("sec_trending") ? (rails?.trending ?? []) : [];
+  const newArrivals = isEnabled("sec_new_arrivals") ? (rails?.newArrivals ?? []) : [];
+  const featured = isEnabled("sec_featured_products") ? (rails?.featured ?? []) : [];
+  const bestSelling = isEnabled("sec_best_sellers") ? (rails?.bestSelling ?? []) : [];
 
   const titleOf = (id: string) => sectionConfig.sections[id]?.title;
   const subtitleOf = (id: string) => sectionConfig.sections[id]?.subtitle;
