@@ -1067,6 +1067,25 @@ model EmailLog {
   @@index([relatedType, relatedId])
 }
 
+model EmailTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  category    String   @default("TRANSACTIONAL")
+  subject     String   @db.Text
+  htmlBody    String   @db.Text
+  textBody    String   @db.Text
+  variables   Json?
+  isActive    Boolean  @default(true)
+  isSystem    Boolean  @default(false)
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+  @@index([category])
+}
+
 model CommissionRecord {
   id            String           @id @default(cuid())
   orderId       String
