@@ -204,7 +204,10 @@ export async function setUserStatusAction(
     }
 
     if (!canManageUser(admin.roles, existing.roles.map((r) => r.role.name))) {
-      return { success: false, error: "You don't have permission to manage this user." };
+      return {
+        success: false,
+        error: "You don't have permission to manage this user. Only a SUPER_ADMIN can suspend, reactivate, or manage ADMIN or MANAGER accounts.",
+      };
     }
 
     if (status === "SUSPENDED" && existing.roles.some((r) => r.role.name === "SUPER_ADMIN")) {

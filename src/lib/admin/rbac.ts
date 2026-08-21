@@ -68,7 +68,9 @@ export function canManageUser(actorRoles: string[], targetRoles: string[]): bool
   const targetRole = highestRoleOf(targetRoles);
 
   if (actorRole === "SUPER_ADMIN") return true;
-  if (targetRole === "SUPER_ADMIN") return false;
+  // BTR-040: Privileged account protection — only a SUPER_ADMIN caller can
+  // manage, suspend, reactivate, or modify accounts holding SUPER_ADMIN, ADMIN, or MANAGER roles.
+  if (targetRole === "SUPER_ADMIN" || targetRole === "ADMIN" || targetRole === "MANAGER") return false;
   if (actorRole === "ADMIN") return true;
   if (actorRole === "MANAGER") return targetRole === null || targetRole === "RESELLER" || targetRole === "CUSTOMER";
   return false;
