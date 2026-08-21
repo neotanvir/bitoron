@@ -662,6 +662,11 @@ export async function settleFailedDeliveryAction(input: {
  *
  * Hard-blocks correction if the order has a finalized financial settlement
  * (`financialStatus === "SETTLED" || "OUTSTANDING_DUE"`) or an existing `SettlementRecord`.
+ *
+ * BTR-026: a correction that moves the order INTO CANCELLED or RETURNED
+ * restores its inventory in the same transaction as the status write (see
+ * OrderService.restoreInventoryForOrder), guarded against double-restoring
+ * stock that an earlier CANCELLED/RETURNED transition already returned.
  */
 export async function correctOrderStatusAction(input: {
   orderId: string;
@@ -715,14 +720,40 @@ export async function correctOrderStatusAction(input: {
       };
     }
 
+    // BTR-026: a correction moving the order INTO CANCELLED or RETURNED
+    // restores stock exactly like the normal transition flow in
+    // OrderService.updateOrderStatus does. This action bypasses
+    // VALID_ORDER_TRANSITIONS by design (it exists to fix misclicks outside
+    // the normal state machine), so it can't rely on that flow's terminal/
+    // no-loopback guarantees to avoid a double restore — instead it guards
+    // directly on the status read above: if the order is already CANCELLED
+    // or RETURNED, its stock was restored on that earlier transition, so
+    // correcting between the two (or re-affirming the same one) must not
+    // restore it again.
+    const entersRestockableStatus = input.targetStatus === "CANCELLED" || input.targetStatus === "RETURNED";
+    const alreadyRestocked = order.status === "CANCELLED" || order.status === "RETURNED";
+
     await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: input.orderId },
+      // Conditional on the status read above (not just the id) so a status
+      // change racing this one — another correction, or a normal
+      // updateOrderStatusAction call — loses cleanly instead of both
+      // transactions restocking the same order. Same guarded-write pattern
+      // verifyOrderDepositProofAction uses above.
+      const claimed = await tx.order.updateMany({
+        where: { id: input.orderId, status: order.status },
         data: {
           status: input.targetStatus,
           updatedBy: admin.id,
         },
       });
+
+      if (claimed.count === 0) {
+        throw new Error("Order status changed concurrently — please refresh and try again.");
+      }
+
+      if (entersRestockableStatus && !alreadyRestocked) {
+        await OrderService.restoreInventoryForOrder(tx, input.orderId);
+      }
 
       await tx.orderTimeline.create({
         data: {

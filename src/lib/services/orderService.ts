@@ -364,23 +364,14 @@ export class OrderService {
       // previous-status guard makes this fire at most once per order:
       // CANCELLED is terminal in VALID_ORDER_TRANSITIONS, RETURNED only ever
       // exits to CLOSED/REFUNDED (neither re-enters it), and same-status
-      // no-op updates are excluded here. Legacy items saved without a
-      // variantId snapshot (pre-BTR-024) have no per-variant inventory row
-      // to restore and are skipped.
+      // no-op updates are excluded here. BTR-026: restoreInventoryForOrder
+      // also resolves a primary-variant fallback for legacy items with no
+      // variantId snapshot, and is reused (not duplicated) by the admin
+      // operational correction path in orderActions.ts.
       const isEnteringCancelled = currentStatus !== "CANCELLED" && newStatus === "CANCELLED";
       const isEnteringReturned = currentStatus !== "RETURNED" && newStatus === "RETURNED";
       if (isEnteringCancelled || isEnteringReturned) {
-        const restockItems = await tx.orderItem.findMany({
-          where: { orderId },
-          select: { variantId: true, quantity: true },
-        });
-        for (const item of restockItems) {
-          if (!item.variantId) continue;
-          await tx.inventory.updateMany({
-            where: { variantId: item.variantId },
-            data: { quantity: { increment: item.quantity } },
-          });
-        }
+        await OrderService.restoreInventoryForOrder(tx, orderId);
       }
 
       // Security deposit settlement:
@@ -595,6 +586,56 @@ export class OrderService {
     });
 
     return { order: updated, timeline };
+  }
+
+  /**
+   * Restores inventory for every item on an order — the shared restock
+   * mechanics behind the CANCELLED/RETURNED transition above, reused as-is
+   * by the admin operational status-correction path (orderActions.ts's
+   * correctOrderStatusAction, which bypasses VALID_ORDER_TRANSITIONS and so
+   * computes its own duplicate-restoration guard before calling this).
+   * Callers must run this inside the same transaction as the status write
+   * it restores stock for.
+   *
+   * BTR-026: an OrderItem saved before the primary-variant snapshot existed
+   * at order creation (see PrismaOrderRepository.createOrder) can have a
+   * null variantId. Those fall back here to the product's current primary
+   * (lowest-position) variant — the same convention used at deduction time —
+   * so their stock still gets restored. A product with no variant at all, or
+   * a variant with no Inventory row, has nothing to restore against and is
+   * safely skipped (updateMany matches zero rows instead of throwing).
+   */
+  public static async restoreInventoryForOrder(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+    const restockItems = await tx.orderItem.findMany({
+      where: { orderId },
+      select: { productId: true, variantId: true, quantity: true },
+    });
+
+    const productIdsNeedingFallback = [
+      ...new Set(restockItems.filter((item) => !item.variantId).map((item) => item.productId)),
+    ];
+    const primaryVariantByProduct = new Map<string, string>();
+    if (productIdsNeedingFallback.length > 0) {
+      const primaryVariants = await tx.productVariant.findMany({
+        where: { productId: { in: productIdsNeedingFallback } },
+        orderBy: [{ productId: "asc" }, { position: "asc" }],
+        select: { id: true, productId: true },
+      });
+      for (const variant of primaryVariants) {
+        if (!primaryVariantByProduct.has(variant.productId)) {
+          primaryVariantByProduct.set(variant.productId, variant.id);
+        }
+      }
+    }
+
+    for (const item of restockItems) {
+      const variantId = item.variantId ?? primaryVariantByProduct.get(item.productId) ?? null;
+      if (!variantId) continue;
+      await tx.inventory.updateMany({
+        where: { variantId },
+        data: { quantity: { increment: item.quantity } },
+      });
+    }
   }
 
   /**
