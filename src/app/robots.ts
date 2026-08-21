@@ -1,14 +1,26 @@
 import type { MetadataRoute } from "next";
-
-const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bitoron.bd";
+import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api", "/cart", "/checkout", "/reseller"],
+      disallow: [
+        "/admin",
+        "/api",
+        "/cart",
+        "/checkout",
+        "/reseller",
+        "/profile",
+        "/wishlist",
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/reset-password",
+        "/verify-email",
+      ],
     },
-    sitemap: `${SITE_ORIGIN}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

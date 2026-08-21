@@ -8,6 +8,7 @@ import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
+import { rootMetadata } from "@/lib/seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,11 +20,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Bitoron.bd | Grow, Sell & Earn Without Inventory",
-  description:
-    "Start your online reselling business with Bitoron.bd. Thousands of products, fast delivery, high profit, and 100% trusted support across Bangladesh.",
-};
+export const metadata: Metadata = rootMetadata();
 
 export default async function RootLayout({
   children,
