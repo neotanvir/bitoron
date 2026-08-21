@@ -140,12 +140,18 @@ export class PrismaWalletRepository {
 
   /**
    * Transition existing HELD ledger transaction to CONSUMED or RELEASED without creating duplicate hold records.
+   *
+   * BTR-025: returns null when no hold entry exists — absence is an expected
+   * state (e.g. the deposit was verified via an offline payment proof
+   * instead of a wallet hold), distinct from a genuine transition failure,
+   * which still throws. Callers no longer need blanket try/catch blocks
+   * that silently swallowed real errors along with the benign case.
    */
   public async transitionLedgerHoldStatus(
     orderId: string,
     targetStatus: "CONSUMED" | "RELEASED",
     tx?: import("@prisma/client").Prisma.TransactionClient
-  ) {
+  ): Promise<import("@prisma/client").WalletTransaction | null> {
     const client = tx ?? prisma;
     const existingHold = await client.walletTransaction.findFirst({
       where: { orderId, type: "hold" },
@@ -153,7 +159,7 @@ export class PrismaWalletRepository {
     });
 
     if (!existingHold) {
-      throw new Error(`Security hold transition failed: No hold ledger transaction found for order '${orderId}'`);
+      return null;
     }
 
     if (existingHold.status === targetStatus) {

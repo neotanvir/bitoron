@@ -646,12 +646,35 @@ export class WalletService {
    * Split out from `processOrderPlacement` (Phase 4A) because that method
    * required an `orderId` to write its hold entry, but at this point in
    * `OrderService.placeOrder` no real `Order.id` exists yet — the caller
-   * writes the actual hold via `holdAmount()` once the order has been
-   * created, referencing its real id. Blocks placement if outstanding due
-   * is uncleared or available balance can't cover the deposit — same checks
-   * `processOrderPlacement` always performed.
+   * writes the actual hold once the order has been created, referencing its
+   * real id. Blocks placement if outstanding due is uncleared or available
+   * balance can't cover the deposit.
+   *
+   * BTR-025: against a live database the checks run against the ledger
+   * projection (`WalletProjectionService`) — the authoritative balance
+   * source. The in-memory `financeRepository` wallet starts at zero in a
+   * fresh process and diverges from the real ledger, so it is only used on
+   * the no-database path (tests).
    */
-  public static validateOrderPlacement(userId: string): { securityDeposit: number } {
+  public static async validateOrderPlacement(userId: string): Promise<{ securityDeposit: number }> {
+    const settings = getFinanceSettings();
+    const securityDeposit = settings.securityDepositPerOrder;
+
+    if (isLiveDbConfigured()) {
+      const projection = await walletProjectionService.getProjectedBalance(userId);
+      if (projection.outstandingDue > 0) {
+        throw new Error(
+          `Order placement blocked: You have an uncleared Outstanding Due of BDT ${projection.outstandingDue}. Please clear it to place new orders.`,
+        );
+      }
+      if (projection.availableBalance < securityDeposit) {
+        throw new Error(
+          `Order rejected: Insufficient available balance (BDT ${projection.availableBalance}) for security deposit of BDT ${securityDeposit}`,
+        );
+      }
+      return { securityDeposit };
+    }
+
     const wallet = this.getOrCreateWallet(userId);
 
     if (wallet.outstandingDue > 0) {
@@ -659,9 +682,6 @@ export class WalletService {
         `Order placement blocked: You have an uncleared Outstanding Due of BDT ${wallet.outstandingDue}. Please clear it to place new orders.`,
       );
     }
-
-    const settings = getFinanceSettings();
-    const securityDeposit = settings.securityDepositPerOrder;
 
     if (wallet.availableBalance < securityDeposit) {
       throw new Error(

@@ -89,7 +89,7 @@ export class OrderService {
     // RELEASED transitions in updateOrderStatus).
     let securityDeposit = 0;
     if (resellerId) {
-      const result = WalletService.validateOrderPlacement(userId);
+      const result = await WalletService.validateOrderPlacement(userId);
       securityDeposit = result.securityDeposit;
     }
 
@@ -196,34 +196,29 @@ export class OrderService {
 
     // Now that the real Order.id exists, write the actual security-deposit
     // hold ledger entry against it (Phase 4A fix — see the note above).
-    // BTR-024: when running inside a caller transaction the ledger entry
-    // joins it via the append-only repository — same entry shape
-    // WalletService.holdAmount writes (type "hold", status HELD), so the
-    // later CONSUMED/RELEASED transitions in updateOrderStatus keep
-    // working — and commits or rolls back atomically with the order. The
-    // no-tx path keeps WalletService.holdAmount unchanged.
+    // BTR-024/025: the hold is always written through the append-only ledger
+    // repository — joining the caller's transaction when provided, otherwise
+    // in its own. Same entry WalletService.holdAmount produces (type "hold",
+    // status HELD), so the later CONSUMED/RELEASED transitions in
+    // updateOrderStatus keep working. The legacy in-memory holdAmount path
+    // is retired from order placement: its precondition read a per-process
+    // in-memory wallet that diverges from the real ledger — authoritative
+    // validation happened above, against the ledger projection.
     if (resellerId && securityDeposit > 0) {
-      if (tx) {
-        await walletRepository.appendLedgerEntry(
-          {
-            userId,
-            orderId: created.id,
-            type: "hold",
-            status: "HELD",
-            amount: securityDeposit,
-            referenceId: created.id,
-            remarks: `Security deposit hold for order ${created.orderNumber}`,
-            description: `Security deposit hold for order ${created.orderNumber}`,
-            createdBy: "system",
-          },
-          tx,
-        );
-      } else {
-        WalletService.holdAmount(userId, securityDeposit, {
+      await walletRepository.appendLedgerEntry(
+        {
+          userId,
           orderId: created.id,
+          type: "hold",
+          status: "HELD",
+          amount: securityDeposit,
+          referenceId: created.id,
           remarks: `Security deposit hold for order ${created.orderNumber}`,
-        });
-      }
+          description: `Security deposit hold for order ${created.orderNumber}`,
+          createdBy: "system",
+        },
+        tx,
+      );
     }
 
     const mappedTimeline: OrderTimeline = {
@@ -413,11 +408,12 @@ export class OrderService {
           );
 
           if (!alreadyRefunded) {
-            try {
-              await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
-            } catch {
-              // Ignore if no hold transaction exists (e.g. deposit was verified via offline payment proof)
-            }
+            // BTR-025: a missing hold entry (deposit verified via offline
+            // payment proof) returns null; any other failure now throws and
+            // rolls back the whole status transition instead of being
+            // silently swallowed while the ledger kept a stale HELD hold
+            // that permanently understated availableBalance.
+            await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
 
             await walletRepository.appendLedgerEntry(
               {
@@ -463,11 +459,9 @@ export class OrderService {
           }
         }
       } else if (depositAmount > 0 && existing.resellerId && newStatus === "SHIPPED") {
-        try {
-          await walletRepository.transitionLedgerHoldStatus(orderId, "CONSUMED", tx);
-        } catch {
-          // Ignore if no hold transaction exists
-        }
+        // Same BTR-025 semantics as the RELEASED transition above: null means
+        // no hold exists (offline-proof deposit), real errors propagate.
+        await walletRepository.transitionLedgerHoldStatus(orderId, "CONSUMED", tx);
       }
 
       // Reseller profit accrual — atomic with the status write. The wallet

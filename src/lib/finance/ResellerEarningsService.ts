@@ -10,6 +10,12 @@ export interface ReleaseMaturedProfitResult {
   releasedCount: number;
   totalAmount: number;
   entries: Array<{ orderId: string | null; userId: string; amount: number }>;
+  /**
+   * BTR-025: entries that failed to release — the batch continued past them
+   * (per-entry isolation is this method's documented contract), and each
+   * failure is audit-logged for follow-up instead of being silently lost.
+   */
+  failures: Array<{ orderId: string; error: string }>;
 }
 
 export class ResellerEarningsService {
@@ -46,13 +52,31 @@ export class ResellerEarningsService {
     });
 
     const entries: ReleaseMaturedProfitResult["entries"] = [];
+    const failures: ReleaseMaturedProfitResult["failures"] = [];
 
     for (const entry of matured) {
       if (!entry.orderId) continue;
 
-      await prisma.$transaction(async (tx) => {
-        await walletRepository.transitionProfitEntryStatus(entry.orderId!, "COMPLETED", tx);
-      });
+      // BTR-025: per-entry isolation, matching this method's documented
+      // contract — one bad row must not abort the rest of the batch. Before,
+      // a throw here surfaced as an unhandled failure that blocked every
+      // remaining release with no audit trail of which entries were skipped.
+      try {
+        await prisma.$transaction(async (tx) => {
+          await walletRepository.transitionProfitEntryStatus(entry.orderId!, "COMPLETED", tx);
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await AuditLogService.logAction({
+          actorId: options.releasedBy,
+          action: "RESELLER_PROFIT_RELEASE_FAILED",
+          targetType: "WalletTransaction",
+          targetId: entry.id,
+          remarks: `Failed to release BDT ${Number(entry.amount)} pending profit for order ${entry.orderId}: ${message}`,
+        });
+        failures.push({ orderId: entry.orderId, error: message });
+        continue;
+      }
 
       await AuditLogService.logAction({
         actorId: options.releasedBy,
@@ -69,6 +93,7 @@ export class ResellerEarningsService {
       releasedCount: entries.length,
       totalAmount: entries.reduce((sum, e) => sum + e.amount, 0),
       entries,
+      failures,
     };
   }
 
