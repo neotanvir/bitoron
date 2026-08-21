@@ -8,7 +8,7 @@ import { verifyEmailTemplate } from "@/lib/email/templates/verifyEmail";
 import { changeEmailConfirmationTemplate } from "@/lib/email/templates/changeEmailConfirmation";
 
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "https://bitoron.bd",
   secret: process.env.BETTER_AUTH_SECRET,
   // Static allowlist rather than deriving trust from proxy-supplied headers
   // (e.g. x-forwarded-host) — Hostinger's proxy shouldn't dictate what's
@@ -36,9 +36,20 @@ export const auth = betterAuth({
         // Phone-only customers are stored with a synthetic, non-deliverable
         // sentinel email (`{phone}@phone.bitoron.bd`, see validation.ts) —
         // never attempt to send real mail to it.
-        if (isPhoneEmail(user.email)) return;
+        if (isPhoneEmail(user.email)) {
+          console.log(`[auth] Skipping email delivery for synthetic phone account (${user.email}).`);
+          return;
+        }
 
-        const { subject, html, text } = passwordResetTemplate({ name: user.name, url });
+        // BTR-028.1: Ensure reset link points to valid production domain if
+        // Better Auth generated a localhost link due to env differences.
+        const appBase = (process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "https://bitoron.bd").replace(/\/$/, "");
+        let resetUrl = url;
+        if (resetUrl.includes("localhost:3000")) {
+          resetUrl = resetUrl.replace(/http:\/\/localhost:3000/, appBase);
+        }
+
+        const { subject, html, text } = passwordResetTemplate({ name: user.name, url: resetUrl });
         await sendEmail({
           to: user.email,
           sender: "system",

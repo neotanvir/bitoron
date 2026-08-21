@@ -156,7 +156,8 @@ export async function requirePermission(
   const { roles, permissions } = await getCurrentUserRolesAndPermissions(identity.id);
 
   const targets = Array.isArray(requiredPermissions) ? requiredPermissions : [requiredPermissions];
-  const hasPermission = permissions.some((p) => targets.includes(p));
+  const isSuperAdmin = roles.includes("SUPER_ADMIN");
+  const hasPermission = isSuperAdmin || permissions.some((p) => targets.includes(p));
 
   if (!hasPermission) {
     throw new AuthorizationError(`FORBIDDEN: Required permission [${targets.join(", ")}] not assigned`);

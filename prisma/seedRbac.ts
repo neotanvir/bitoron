@@ -34,11 +34,16 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
 
   const permissionDefs = [
     { key: "role.assign", description: "Grant, change, or revoke a user's role" },
-    { key: "withdrawal.approve", description: "Approve or reject a reseller withdrawal request (reserved for future use)" },
-    { key: "refund.issue", description: "Issue an order refund (reserved for future use)" },
-    { key: "wallet.adjust", description: "Manually credit or debit a reseller wallet (reserved for future use)" },
-    { key: "pricing.update", description: "Edit product price, cost, MSP, or reseller price (reserved for future use)" },
-    { key: "settings.financial.update", description: "Edit platform financial settings (reserved for future use)" },
+    { key: "withdrawal.approve", description: "Approve or reject a reseller withdrawal request" },
+    { key: "refund.issue", description: "Issue an order refund" },
+    { key: "wallet.adjust", description: "Manually credit or debit a reseller wallet" },
+    { key: "pricing.update", description: "Edit product price, cost, MSP, or reseller price" },
+    { key: "settings.financial.update", description: "Edit platform financial settings" },
+    // Departmental Manager Permissions
+    { key: "order.manage", description: "Order Manager: View orders, update status, and manage fulfillment" },
+    { key: "product.manage", description: "Product Manager: Product CRUD, categories, and inventory management" },
+    { key: "finance.view", description: "Finance Manager: View wallets, withdrawal requests, and sales reports" },
+    { key: "support.manage", description: "Support Manager: Manage customer accounts, reviews, and inquiries" },
   ] as const;
 
   const permissions: Record<string, { id: string }> = {};
@@ -50,15 +55,24 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
     });
   }
 
-  // role.assign -> SUPER_ADMIN and ADMIN (Phase 2C-B: ADMIN can create/manage
-  // ADMIN/MANAGER/RESELLER/CUSTOMER roles; changeUserRoleAction itself still
-  // carves out SUPER_ADMIN — only a SUPER_ADMIN caller may grant SUPER_ADMIN
-  // or modify a user who already holds it). MANAGER never receives this
-  // permission — it has no role-management capability at all.
+  // role.assign -> SUPER_ADMIN and ADMIN
   await grant(prisma, roles.SUPER_ADMIN.id, permissions["role.assign"].id);
   await grant(prisma, roles.ADMIN.id, permissions["role.assign"].id);
 
-  // Reserved-for-future keys -> ADMIN + SUPER_ADMIN (not enforced anywhere yet).
+  // Departmental Manager keys -> MANAGER, ADMIN, and SUPER_ADMIN
+  const managerKeys = [
+    "order.manage",
+    "product.manage",
+    "finance.view",
+    "support.manage",
+  ] as const;
+  for (const key of managerKeys) {
+    await grant(prisma, roles.MANAGER.id, permissions[key].id);
+    await grant(prisma, roles.ADMIN.id, permissions[key].id);
+    await grant(prisma, roles.SUPER_ADMIN.id, permissions[key].id);
+  }
+
+  // Reserved/Admin keys -> ADMIN + SUPER_ADMIN
   const reservedKeys = [
     "withdrawal.approve",
     "refund.issue",
