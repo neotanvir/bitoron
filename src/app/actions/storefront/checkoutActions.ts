@@ -355,68 +355,79 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       discountTotal = resolution.coupon.discount;
     }
 
-    const addressRecord = await prisma.address.create({
-      data: {
-        userId: resolvedUserId,
-        fullName: input.shippingAddress.fullName,
-        phone: input.shippingAddress.phone,
-        line1: input.shippingAddress.line1,
-        line2: input.shippingAddress.line2 ?? null,
-        city: input.shippingAddress.city,
-        district: input.shippingAddress.district,
-        postcode: input.shippingAddress.postcode,
-        type: "SHIPPING",
-      },
-    });
-    const shippingAddressId: string = addressRecord.id;
-
-    // Authoritative delivery fee: resolved from the address just persisted
-    // via the shared calculator, never from a client-submitted number. Any
-    // fee shown during checkout is only an estimate — this is the value
-    // that actually gets charged.
+    // Authoritative delivery fee: resolved via the shared calculator from
+    // the submitted address (the same values persisted below), never from a
+    // client-submitted number. Any fee shown during checkout is only an
+    // estimate — this is the value that actually gets charged. Kept outside
+    // the transaction below so it stays short.
     const { fee: shippingTotal } = await calculateDeliveryFee(
       input.shippingAddress.district,
       input.shippingAddress.city,
     );
 
-    const orderInput: PlaceOrderInput = {
-      userId: resolvedUserId,
-      idempotencyKey: input.idempotencyKey ?? undefined,
-      items: resolvedItems,
-      shippingAddressId: shippingAddressId,
-      contactEmail,
-      couponId,
-      discountTotal,
-      shippingTotal,
-    };
-
-    const result = await orderService.placeOrder(orderInput);
-
-    // Attribute the order — to the reseller who's themselves checking out,
-    // or to whoever referred it via code — after the fact, instead of
-    // through placeOrder's own resellerId branch (see note above). The
-    // profit basis is recalculated the same way that branch would: against
-    // what the reseller pays (resellerPrice, falling back to platform cost),
-    // not the platform's own cost — so reseller performance reports reflect
-    // the reseller's actual margin on this order.
-    if (resolvedResellerId) {
-      const resellerProfit = resolvedItems.reduce((sum, item) => {
-        const product = productMap.get(item.productId);
-        if (!product) return sum;
-        const variant = item.variantId
-          ? product.variants.find((v) => v.id === item.variantId)
-          : product.variants[0];
-        const resellerCost = Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost);
-        return sum + Math.max(0, item.unitPrice - resellerCost) * item.quantity;
-      }, 0);
-
-      await prisma.order.update({
-        where: { id: result.order.id },
-        data: { resellerId: resolvedResellerId, resellerProfit },
+    // BTR-024 unified checkout transaction: address creation, order
+    // creation (order number, coupon usage, inventory deduction, order +
+    // items + timeline), the security-deposit hold, and reseller attribution
+    // all commit atomically — one failed operation rolls back all of them
+    // (Address, Order, OrderItems, inventory, wallet ledger). Reads
+    // (identity, products, coupon resolution) stay outside the transaction.
+    const result = await prisma.$transaction(async (tx) => {
+      const addressRecord = await tx.address.create({
+        data: {
+          userId: resolvedUserId,
+          fullName: input.shippingAddress.fullName,
+          phone: input.shippingAddress.phone,
+          line1: input.shippingAddress.line1,
+          line2: input.shippingAddress.line2 ?? null,
+          city: input.shippingAddress.city,
+          district: input.shippingAddress.district,
+          postcode: input.shippingAddress.postcode,
+          type: "SHIPPING",
+        },
       });
-      result.order.resellerId = resolvedResellerId;
-      result.order.resellerProfit = resellerProfit;
-    }
+
+      const orderInput: PlaceOrderInput = {
+        userId: resolvedUserId,
+        idempotencyKey: input.idempotencyKey ?? undefined,
+        items: resolvedItems,
+        shippingAddressId: addressRecord.id,
+        contactEmail,
+        couponId,
+        discountTotal,
+        shippingTotal,
+      };
+
+      const placed = await orderService.placeOrder(orderInput, tx);
+
+      // Attribute the order — to the reseller who's themselves checking
+      // out, or to whoever referred it via code — inside the same
+      // transaction, instead of through placeOrder's own resellerId branch
+      // (see note above). The profit basis is recalculated the same way
+      // that branch would: against what the reseller pays (resellerPrice,
+      // falling back to platform cost), not the platform's own cost — so
+      // reseller performance reports reflect the reseller's actual margin
+      // on this order.
+      if (resolvedResellerId) {
+        const resellerProfit = resolvedItems.reduce((sum, item) => {
+          const product = productMap.get(item.productId);
+          if (!product) return sum;
+          const variant = item.variantId
+            ? product.variants.find((v) => v.id === item.variantId)
+            : product.variants[0];
+          const resellerCost = Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost);
+          return sum + Math.max(0, item.unitPrice - resellerCost) * item.quantity;
+        }, 0);
+
+        await tx.order.update({
+          where: { id: placed.order.id },
+          data: { resellerId: resolvedResellerId, resellerProfit },
+        });
+        placed.order.resellerId = resolvedResellerId;
+        placed.order.resellerProfit = resellerProfit;
+      }
+
+      return placed;
+    });
 
     // Notification dispatch (Phase 3B) — deferred until after the reseller
     // attribution above (if any) has been applied, so the dispatcher never

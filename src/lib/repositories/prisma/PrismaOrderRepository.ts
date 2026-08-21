@@ -1,6 +1,7 @@
 import type { Order, OrderItem, OrderStatus } from "@/lib/database";
 import type { OrderQuery, OrderRepository } from "../commerce";
 import type { PaginatedResult, Pagination } from "../base";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/orders/orderNumber";
 
@@ -91,7 +92,13 @@ export class PrismaOrderRepository implements OrderRepository {
     return records.map(this.mapOrderItem);
   }
 
-  public async createOrder(input: CreateOrderInput): Promise<Order> {
+  /**
+   * Creates an order (order number, coupon usage, inventory deduction, order
+   * + items + timeline) atomically. When `tx` is provided the whole pipeline
+   * joins the caller's transaction (BTR-024 unified checkout); otherwise it
+   * runs in a standalone transaction of its own, exactly as before.
+   */
+  public async createOrder(input: CreateOrderInput, tx?: Prisma.TransactionClient): Promise<Order> {
     const {
       orderNumber: providedOrderNumber,
       idempotencyKey,
@@ -113,28 +120,55 @@ export class PrismaOrderRepository implements OrderRepository {
       couponId,
     } = input;
 
-    const record = await prisma.$transaction(async (tx) => {
+    const run = async (db: Prisma.TransactionClient) => {
       // Generated inside this transaction (not before it) so the sequence
       // increment is atomic with — and rolls back together with — the order
       // it belongs to. See generateOrderNumber() for the concurrency-safety
       // reasoning.
-      const orderNumber = providedOrderNumber ?? (await generateOrderNumber(tx));
+      const orderNumber = providedOrderNumber ?? (await generateOrderNumber(db));
 
       if (couponId) {
-        await tx.coupon.update({
+        await db.coupon.update({
           where: { id: couponId },
           data: { usageCount: { increment: 1 } },
         });
       }
 
+      // BTR-024: resolve each item's primary variant when the caller didn't
+      // supply one — previously `!item.variantId` silently skipped the stock
+      // guard entirely (the storefront cart doesn't track variants). The
+      // resolved id is also persisted on the OrderItem so later inventory
+      // restoration in orderService.updateOrderStatus can find it. Products
+      // without any variant have no Inventory row to guard and are skipped.
+      const productsWithoutVariant = [...new Set(items.filter((i) => !i.variantId).map((i) => i.productId))];
+      const primaryVariantByProduct = new Map<string, string>();
+      if (productsWithoutVariant.length > 0) {
+        const primaryVariants = await db.productVariant.findMany({
+          where: { productId: { in: productsWithoutVariant } },
+          orderBy: [{ productId: "asc" }, { position: "asc" }],
+          select: { id: true, productId: true },
+        });
+        for (const variant of primaryVariants) {
+          if (!primaryVariantByProduct.has(variant.productId)) {
+            primaryVariantByProduct.set(variant.productId, variant.id);
+          }
+        }
+      }
+      const resolvedItems = items.map((item) => ({
+        ...item,
+        variantId: item.variantId ?? primaryVariantByProduct.get(item.productId) ?? null,
+      }));
+
       // Atomic stock deduction with oversell protection — same rule the
       // reseller panel already enforces (src/app/actions/reseller/orderActions.ts).
-      // Items with no resolvable variant (no Inventory row to guard) are left
-      // alone, matching that existing behavior.
-      for (const item of items) {
+      // The conditional updateMany is the guard: it only matches (and
+      // decrements) when quantity >= requested, so a racing buyer can never
+      // oversell. Items with no resolvable variant (no Inventory row to
+      // guard) are left alone, matching that existing behavior.
+      for (const item of resolvedItems) {
         if (!item.variantId) continue;
 
-        const updatedInv = await tx.inventory.updateMany({
+        const updatedInv = await db.inventory.updateMany({
           where: {
             variantId: item.variantId,
             quantity: { gte: item.quantity },
@@ -151,7 +185,7 @@ export class PrismaOrderRepository implements OrderRepository {
         }
       }
 
-      return tx.order.create({
+      return db.order.create({
         data: {
           orderNumber,
           idempotencyKey,
@@ -173,7 +207,7 @@ export class PrismaOrderRepository implements OrderRepository {
           status: "PENDING",
           financialStatus: "HELD",
           items: {
-            create: items.map((item) => ({
+            create: resolvedItems.map((item) => ({
               productId: item.productId,
               variantId: item.variantId ?? null,
               productName: item.productName,
@@ -201,7 +235,9 @@ export class PrismaOrderRepository implements OrderRepository {
           timeline: true,
         },
       });
-    });
+    };
+
+    const record = tx ? await run(tx) : await prisma.$transaction(run);
 
     return this.mapOrder(record);
   }

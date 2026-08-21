@@ -6,6 +6,7 @@ import type {
   CourierTracking,
   SettlementRecord,
 } from "@/lib/database";
+import type { Prisma } from "@prisma/client";
 import { WalletService } from "@/lib/finance/WalletService";
 import { PrismaWalletRepository } from "@/lib/finance/PrismaWalletRepository";
 import { ResellerEarningsService, type ProfitReversalOutcome } from "@/lib/finance/ResellerEarningsService";
@@ -33,28 +34,38 @@ export class OrderService {
    * Places an order for a reseller while checking Outstanding Due block and holding security deposit.
    * For direct storefront orders (no resellerId), wallet checks are skipped — the security deposit
    * applies only to reseller accounts.
+   *
+   * BTR-024: when `tx` is provided, order creation (order number, coupon
+   * usage, inventory deduction, order + items + timeline) AND the security
+   * deposit hold ledger entry join the caller's transaction — one failed
+   * operation rolls back all of them. Without `tx`, behavior is exactly the
+   * previous standalone-transaction flow (kept for callers that haven't
+   * migrated, e.g. admin order creation and the finance tests).
    */
-  public static async placeOrder(params: {
-    userId: string;
-    resellerId?: string;
-    items: Array<{ productId: string; variantId?: string | null; productName: string; sku?: string | null; unitPrice: number; unitCost: number; quantity: number }>;
-    shippingAddressId: string;
-    billingAddressId?: string;
-    /** Optional per-order contact email — see schema comment on `Order.contactEmail`. Independent of `User.email`, since guest checkouts share one system account. */
-    contactEmail?: string | null;
-    couponId?: string;
-    discountTotal?: number;
-    /**
-     * Delivery fee (BDT), resolved by the caller via
-     * `calculateDeliveryFee()` (`@/lib/delivery/calculator`) — the single
-     * shared delivery calculator every order-creation path must use.
-     * Required, with no fallback here, so a caller can never silently ship
-     * an order with a stale or hardcoded amount.
-     */
-    shippingTotal: number;
-    /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
-    idempotencyKey?: string;
-  }): Promise<{ order: Order; timeline: OrderTimeline; timelineEntryId: string | null }> {
+  public static async placeOrder(
+    params: {
+      userId: string;
+      resellerId?: string;
+      items: Array<{ productId: string; variantId?: string | null; productName: string; sku?: string | null; unitPrice: number; unitCost: number; quantity: number }>;
+      shippingAddressId: string;
+      billingAddressId?: string;
+      /** Optional per-order contact email — see schema comment on `Order.contactEmail`. Independent of `User.email`, since guest checkouts share one system account. */
+      contactEmail?: string | null;
+      couponId?: string;
+      discountTotal?: number;
+      /**
+       * Delivery fee (BDT), resolved by the caller via
+       * `calculateDeliveryFee()` (`@/lib/delivery/calculator`) — the single
+       * shared delivery calculator every order-creation path must use.
+       * Required, with no fallback here, so a caller can never silently ship
+       * an order with a stale or hardcoded amount.
+       */
+      shippingTotal: number;
+      /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
+      idempotencyKey?: string;
+    },
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ order: Order; timeline: OrderTimeline; timelineEntryId: string | null }> {
     const {
       userId,
       resellerId,
@@ -149,45 +160,70 @@ export class OrderService {
 
     // orderNumber is intentionally omitted here — repository.createOrder()
     // generates the real YYMMDD-NNNNN order number itself, atomically inside
-    // its own transaction (see generateOrderNumber()).
-    const created = await repository.createOrder({
-      idempotencyKey,
-      userId,
-      resellerId: resellerId ?? null,
-      shippingAddressId,
-      billingAddressId: billingAddressId ?? null,
-      contactEmail: contactEmail ?? null,
-      subtotal,
-      shippingTotal,
-      discountTotal,
-      grandTotal,
-      securityDeposit,
-      resellerProfit,
-      platformCost,
-      couponId: couponId ?? null,
-      items: itemsWithProfit.map((i) => ({
-        productId: i.productId,
-        variantId: i.variantId,
-        productName: i.productName,
-        sku: i.sku ?? null,
-        unitPrice: i.unitPrice,
-        unitCost: i.unitCost,
-        unitProfit: i.unitProfit,
-        lineProfit: i.lineProfit,
-        quantity: i.quantity,
-      })),
-    });
+    // the transaction the order row is created in (see generateOrderNumber()).
+    // BTR-024: the caller's `tx` (when present) is threaded through so this
+    // whole pipeline joins the unified checkout transaction.
+    const created = await repository.createOrder(
+      {
+        idempotencyKey,
+        userId,
+        resellerId: resellerId ?? null,
+        shippingAddressId,
+        billingAddressId: billingAddressId ?? null,
+        contactEmail: contactEmail ?? null,
+        subtotal,
+        shippingTotal,
+        discountTotal,
+        grandTotal,
+        securityDeposit,
+        resellerProfit,
+        platformCost,
+        couponId: couponId ?? null,
+        items: itemsWithProfit.map((i) => ({
+          productId: i.productId,
+          variantId: i.variantId,
+          productName: i.productName,
+          sku: i.sku ?? null,
+          unitPrice: i.unitPrice,
+          unitCost: i.unitCost,
+          unitProfit: i.unitProfit,
+          lineProfit: i.lineProfit,
+          quantity: i.quantity,
+        })),
+      },
+      tx,
+    );
 
     // Now that the real Order.id exists, write the actual security-deposit
     // hold ledger entry against it (Phase 4A fix — see the note above).
-    // Fire-and-forget-safe here since holdAmount is synchronous and its own
-    // internal ledger write already follows the same pattern every other
-    // WalletService method uses.
+    // BTR-024: when running inside a caller transaction the ledger entry
+    // joins it via the append-only repository — same entry shape
+    // WalletService.holdAmount writes (type "hold", status HELD), so the
+    // later CONSUMED/RELEASED transitions in updateOrderStatus keep
+    // working — and commits or rolls back atomically with the order. The
+    // no-tx path keeps WalletService.holdAmount unchanged.
     if (resellerId && securityDeposit > 0) {
-      WalletService.holdAmount(userId, securityDeposit, {
-        orderId: created.id,
-        remarks: `Security deposit hold for order ${created.orderNumber}`,
-      });
+      if (tx) {
+        await walletRepository.appendLedgerEntry(
+          {
+            userId,
+            orderId: created.id,
+            type: "hold",
+            status: "HELD",
+            amount: securityDeposit,
+            referenceId: created.id,
+            remarks: `Security deposit hold for order ${created.orderNumber}`,
+            description: `Security deposit hold for order ${created.orderNumber}`,
+            createdBy: "system",
+          },
+          tx,
+        );
+      } else {
+        WalletService.holdAmount(userId, securityDeposit, {
+          orderId: created.id,
+          remarks: `Security deposit hold for order ${created.orderNumber}`,
+        });
+      }
     }
 
     const mappedTimeline: OrderTimeline = {
@@ -210,7 +246,9 @@ export class OrderService {
     // notification read a stale `resellerId`. Each caller is responsible
     // for calling `dispatchOrderTimelineNotification()` once the order is
     // in its final shape — see `checkoutActions.ts` and `createAdminOrderAction`.
-    const createdTimelineEntry = await prisma.orderTimeline.findFirst({
+    // BTR-024: read through the caller's transaction when there is one, so
+    // the unified checkout flow sees its own uncommitted timeline row.
+    const createdTimelineEntry = await (tx ?? prisma).orderTimeline.findFirst({
       where: { orderId: created.id },
       orderBy: { createdAt: "desc" },
     });
@@ -325,6 +363,30 @@ export class OrderService {
           createdBy: updatedBy,
         },
       });
+
+      // BTR-024 inventory restoration — a genuine transition INTO CANCELLED
+      // or RETURNED returns the stock deducted at placement. The
+      // previous-status guard makes this fire at most once per order:
+      // CANCELLED is terminal in VALID_ORDER_TRANSITIONS, RETURNED only ever
+      // exits to CLOSED/REFUNDED (neither re-enters it), and same-status
+      // no-op updates are excluded here. Legacy items saved without a
+      // variantId snapshot (pre-BTR-024) have no per-variant inventory row
+      // to restore and are skipped.
+      const isEnteringCancelled = currentStatus !== "CANCELLED" && newStatus === "CANCELLED";
+      const isEnteringReturned = currentStatus !== "RETURNED" && newStatus === "RETURNED";
+      if (isEnteringCancelled || isEnteringReturned) {
+        const restockItems = await tx.orderItem.findMany({
+          where: { orderId },
+          select: { variantId: true, quantity: true },
+        });
+        for (const item of restockItems) {
+          if (!item.variantId) continue;
+          await tx.inventory.updateMany({
+            where: { variantId: item.variantId },
+            data: { quantity: { increment: item.quantity } },
+          });
+        }
+      }
 
       // Security deposit settlement:
       // 1. On DELIVERED: full deposit refund (depositAmount)
