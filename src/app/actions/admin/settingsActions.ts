@@ -18,6 +18,11 @@ import {
   setMembershipPricingConfig,
   type MembershipPricingConfig,
 } from "@/lib/reseller/membershipPricing";
+import {
+  getMarketingStatsConfig,
+  setMarketingStatsConfig,
+  type MarketingStatsConfig,
+} from "@/lib/marketing/marketingStats";
 import { emailError } from "@/lib/auth/validation";
 import { sendEmail } from "@/lib/email/service";
 import { testEmailTemplate } from "@/lib/email/templates/testEmail";
@@ -215,6 +220,59 @@ export async function updateMembershipPricingSettingAction(
     return { success: true, config: saved };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update membership pricing.";
+    return { success: false, error: message };
+  }
+}
+
+export async function getMarketingStatsSettingAction(): Promise<
+  { success: true; config: MarketingStatsConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const config = await getMarketingStatsConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load marketing statistics.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateMarketingStatsSettingAction(
+  config: MarketingStatsConfig,
+): Promise<{ success: true; config: MarketingStatsConfig } | { success: false; error: string }> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+
+    const fields: Array<[keyof MarketingStatsConfig, string]> = [
+      ["resellersCount", "Resellers count"],
+      ["productsCount", "Products count"],
+      ["ordersDelivered", "Orders delivered"],
+      ["averageProfit", "Average profit"],
+      ["districts", "Districts"],
+      ["payoutHours", "Payout hours"],
+      ["deliveryDays", "Delivery days"],
+    ];
+    for (const [key, label] of fields) {
+      if (!config[key]?.trim()) {
+        return { success: false, error: `${label} is required.` };
+      }
+    }
+
+    const saved = await setMarketingStatsConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "MARKETING_STATS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "site_marketing_stats",
+      remarks: `Resellers: ${saved.resellersCount}, Products: ${saved.productsCount}, Orders: ${saved.ordersDelivered}, Avg profit: ${saved.averageProfit}, Districts: ${saved.districts}, Payout: ${saved.payoutHours}h, Delivery: ${saved.deliveryDays}`,
+    });
+
+    revalidatePath("/admin/settings");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update marketing statistics.";
     return { success: false, error: message };
   }
 }

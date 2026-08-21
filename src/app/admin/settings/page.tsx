@@ -8,6 +8,7 @@ import { getResellerProfitClearanceDaysWithMeta } from "@/lib/reseller/profitSet
 import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderReceiverSettings";
 
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
+import { getMarketingStatsConfigWithMeta } from "@/lib/marketing/marketingStats";
 
 export default async function AdminSettingsPage() {
   const [
@@ -17,6 +18,7 @@ export default async function AdminSettingsPage() {
     orderNotificationReceivers,
     siteContactInfo,
     siteIdentityInfo,
+    marketingStats,
   ] = await Promise.all([
     getDeliveryChargesWithMeta(),
     getDefaultResellerSecurityDepositWithMeta(),
@@ -24,6 +26,7 @@ export default async function AdminSettingsPage() {
     getOrderNotificationReceiverEmails(),
     getSiteFooterContactInfo(),
     getSiteIdentityInfo(),
+    getMarketingStatsConfigWithMeta(),
   ]);
 
   return (
@@ -56,6 +59,8 @@ export default async function AdminSettingsPage() {
         initialOrderNotificationReceivers={orderNotificationReceivers}
         initialContactInfo={siteContactInfo}
         initialIdentityInfo={siteIdentityInfo}
+        initialMarketingStats={marketingStats.config}
+        initialMarketingStatsUpdatedAt={marketingStats.updatedAt ? marketingStats.updatedAt.toISOString() : null}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DeliveryChargesForm from "@/components/admin/settings/DeliveryChargesForm";
 import ResellerDepositForm from "@/components/admin/settings/ResellerDepositForm";
 import ProfitClearanceForm from "@/components/admin/settings/ProfitClearanceForm";
+import MarketingStatsForm from "@/components/admin/settings/MarketingStatsForm";
 import TestEmailForm from "@/components/admin/settings/TestEmailForm";
 import OrderNotificationReceiversForm from "@/components/admin/settings/OrderNotificationReceiversForm";
 import { TextField, ToggleField } from "@/components/admin/form";
@@ -27,6 +28,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 import SiteContactForm from "@/components/admin/settings/SiteContactForm";
 import SiteIdentityForm from "@/components/admin/settings/SiteIdentityForm";
 import type { SiteFooterContactInfo, SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
+import type { MarketingStatsConfig } from "@/lib/marketing/marketingStats";
 
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
@@ -38,6 +40,8 @@ interface SettingsManagerProps {
   initialOrderNotificationReceivers: string[];
   initialContactInfo: SiteFooterContactInfo;
   initialIdentityInfo: SiteIdentityInfo;
+  initialMarketingStats: MarketingStatsConfig;
+  initialMarketingStatsUpdatedAt: string | null;
 }
 
 export default function SettingsManager({
@@ -50,6 +54,8 @@ export default function SettingsManager({
   initialOrderNotificationReceivers,
   initialContactInfo,
   initialIdentityInfo,
+  initialMarketingStats,
+  initialMarketingStatsUpdatedAt,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -257,6 +263,14 @@ export default function SettingsManager({
         <ProfitClearanceForm
           initialDays={initialProfitClearanceDays}
           initialUpdatedAt={initialProfitClearanceUpdatedAt}
+          embedded
+        />
+      </Card>
+
+      <Card title="Marketing Statistics">
+        <MarketingStatsForm
+          initialConfig={initialMarketingStats}
+          initialUpdatedAt={initialMarketingStatsUpdatedAt}
           embedded
         />
       </Card>
