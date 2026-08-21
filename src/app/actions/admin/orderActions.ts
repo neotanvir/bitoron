@@ -699,6 +699,22 @@ export async function correctOrderStatusAction(input: {
       };
     }
 
+    // BTR-027: manual correction must not bypass the deposit-proof gate the
+    // normal workflow enforces (OrderService.updateOrderStatus blocks
+    // PROCESSING for unverified deposits) — a reseller order whose deposit
+    // proof is pending can't be pushed to PROCESSING/SHIPPED via correction
+    // either.
+    if (
+      order.resellerId &&
+      (input.targetStatus === "PROCESSING" || input.targetStatus === "SHIPPED") &&
+      (order.depositProofStatus === "PENDING_SUBMISSION" || order.depositProofStatus === "SUBMITTED")
+    ) {
+      return {
+        success: false,
+        error: "Deposit verification required before processing reseller order.",
+      };
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.order.update({
         where: { id: input.orderId },

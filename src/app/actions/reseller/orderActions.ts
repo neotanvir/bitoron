@@ -142,6 +142,17 @@ export async function createResellerOrderAction(
       };
     }
 
+    // BTR-027: block new orders while the reseller carries uncleared
+    // outstanding due. Checked against the real ledger projection — the
+    // same source the admin deposit gates read — not an in-memory wallet.
+    const walletProjection = await walletProjectionService.getProjectedBalance(user.id);
+    if (walletProjection.outstandingDue > 0) {
+      return {
+        success: false,
+        error: "Order placement blocked: Please clear your outstanding due before placing new orders.",
+      };
+    }
+
     if (!input.customerName?.trim() || !input.customerPhone?.trim()) {
       return { success: false, error: "Customer name and phone number are required." };
     }
