@@ -20,6 +20,8 @@ import type { AdminOrder } from "@/lib/admin/store";
 import { getAdminOrdersAction, updateOrderStatusAction } from "@/app/actions/admin/orderActions";
 import { useToast } from "@/components/ui/ToastProvider";
 
+import { BANGLADESH_DISTRICTS } from "@/data/bangladeshLocations";
+
 const PAGE_SIZE = 8;
 
 const SOURCE_FILTERS = ["WEBSITE", "RESELLER"];
@@ -54,6 +56,8 @@ export default function OrdersManager({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<AdminOrder | null>(null);
@@ -61,8 +65,20 @@ export default function OrdersManager({
   const [cancelTarget, setCancelTarget] = useState<AdminOrder | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
+  const availableCities = useMemo(() => {
+    if (!districtFilter) return [];
+    const match = BANGLADESH_DISTRICTS.find(
+      (d) => d.name.toLowerCase() === districtFilter.toLowerCase(),
+    );
+    return match ? match.upazilas : [];
+  }, [districtFilter]);
+
   async function refreshOrders() {
-    const fresh = await getAdminOrdersAction();
+    const fresh = await getAdminOrdersAction({
+      status: statusFilter || undefined,
+      district: districtFilter || undefined,
+      city: cityFilter || undefined,
+    });
     setOrders(fresh);
     // Keep the currently open detail/edit view in sync with the refetch.
     setViewing((prev) => (prev ? fresh.find((o) => o.id === prev.id) ?? null : prev));
@@ -79,18 +95,23 @@ export default function OrdersManager({
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const dQuery = districtFilter.trim().toLowerCase();
+    const cQuery = cityFilter.trim().toLowerCase();
+
     return [...orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .filter((order) => {
         if (statusFilter && order.status !== statusFilter) return false;
         if (sourceFilter && order.source !== sourceFilter) return false;
+        if (dQuery && !order.address.toLowerCase().includes(dQuery)) return false;
+        if (cQuery && !order.address.toLowerCase().includes(cQuery)) return false;
         if (query) {
-          const haystack = `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase();
+          const haystack = `${order.orderNumber} ${order.customerName} ${order.phone} ${order.address}`.toLowerCase();
           if (!haystack.includes(query)) return false;
         }
         return true;
       });
-  }, [orders, search, statusFilter, sourceFilter]);
+  }, [orders, search, statusFilter, sourceFilter, districtFilter, cityFilter]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -226,6 +247,41 @@ export default function OrdersManager({
             {SOURCE_FILTERS.map((source) => (
               <option key={source} value={source}>
                 {humanizeStatus(source)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by district"
+            value={districtFilter}
+            onChange={(event) => {
+              const val = event.target.value;
+              setDistrictFilter(val);
+              setCityFilter("");
+              setPage(1);
+            }}
+            className={selectClass}
+          >
+            <option value="">All districts</option>
+            {BANGLADESH_DISTRICTS.map((d) => (
+              <option key={d.name} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by city or upazila"
+            value={cityFilter}
+            disabled={!districtFilter}
+            onChange={(event) => {
+              setCityFilter(event.target.value);
+              setPage(1);
+            }}
+            className={`${selectClass} disabled:bg-gray-50 disabled:text-ink-400`}
+          >
+            <option value="">{districtFilter ? "All cities / upazilas" : "Select district first"}</option>
+            {availableCities.map((city) => (
+              <option key={city} value={city}>
+                {city}
               </option>
             ))}
           </select>

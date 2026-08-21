@@ -119,6 +119,8 @@ export async function getAdminOrdersAction(filter?: {
   resellerId?: string;
   customerId?: string;
   status?: string;
+  district?: string;
+  city?: string;
 }): Promise<AdminOrder[]> {
   const requester = await requireRole(["ADMIN", "SUPER_ADMIN", "MANAGER", "RESELLER", "CUSTOMER"]);
   const isAdmin =
@@ -141,6 +143,17 @@ export async function getAdminOrdersAction(filter?: {
     where.userId = requester.id;
   }
   if (filter?.status) where.status = filter.status;
+
+  if (filter?.district || filter?.city) {
+    const addressWhere: Record<string, unknown> = {};
+    if (filter?.district) {
+      addressWhere.district = { equals: filter.district, mode: "insensitive" };
+    }
+    if (filter?.city) {
+      addressWhere.city = { equals: filter.city, mode: "insensitive" };
+    }
+    where.shippingAddress = addressWhere;
+  }
 
   const dbOrders = await prisma.order.findMany({
     where,
