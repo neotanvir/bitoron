@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getSmtpTransport, senderAddress, type EmailSender } from "./smtpClient";
+import { renderEmailTemplate } from "./templateRenderer";
 
 export interface SendEmailInput {
   to: string;
@@ -10,6 +11,8 @@ export interface SendEmailInput {
   subject: string;
   html: string;
   text: string;
+  /** Optional key-value dictionary for dynamic database template token substitution (BTR-038.2). */
+  variables?: Record<string, unknown>;
   relatedType?: string;
   relatedId?: string;
 }
@@ -28,24 +31,34 @@ export interface SendEmailResult {
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const from = senderAddress(input.sender);
 
+  // BTR-038.2: Resolve dynamic email content from DB template if available,
+  // falling back seamlessly to caller's TypeScript template on missing/disabled.
+  const rendered = await renderEmailTemplate(
+    input.template,
+    input.variables || {},
+    input.subject,
+    input.html,
+    input.text,
+  );
+
   try {
     const transport = getSmtpTransport(input.sender);
     await transport.sendMail({
       from: `"Bitoron.bd" <${from}>`,
       to: input.to,
-      subject: input.subject,
-      html: input.html,
-      text: input.text,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
     });
 
-    await logEmailAttempt({ ...input, from, status: "SENT" });
+    await logEmailAttempt({ ...input, subject: rendered.subject, from, status: "SENT" });
     return { success: true };
   } catch (error) {
     // Never log the SMTP password — only the transport's own error message,
     // which nodemailer does not include credentials in.
     const message = error instanceof Error ? error.message : "Failed to send email.";
     console.error(`[email] Failed to send "${input.template}" to ${input.to}:`, message);
-    await logEmailAttempt({ ...input, from, status: "FAILED", error: message });
+    await logEmailAttempt({ ...input, subject: rendered.subject, from, status: "FAILED", error: message });
     return { success: false, error: message };
   }
 }
