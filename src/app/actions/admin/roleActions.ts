@@ -2,8 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth/serverAuth";
-import { ROLE_VALUES, type Role } from "@/lib/admin/rbac";
+import { ROLE_VALUES, ROLE_LABELS, type Role } from "@/lib/admin/rbac";
 import { revalidatePath } from "next/cache";
+import { isPhoneEmail } from "@/lib/auth/validation";
+import { sendEmail } from "@/lib/email/service";
+import { roleChangedTemplate } from "@/lib/email/templates/roleChanged";
+import { formatDate } from "@/lib/admin";
 
 export interface RoleAssignableUserRow {
   id: string;
@@ -163,6 +167,34 @@ export async function changeUserRoleAction(input: {
         },
       }),
     ]);
+
+    // BTR-037: Notify the target user by email if they have a real email address.
+    // Fire-and-forget: email dispatch must never block or delay the server action response.
+    if (target.email && !isPhoneEmail(target.email)) {
+      const oldRoleLabel = currentRoleNames.map((r) => ROLE_LABELS[r as Role] || r).join(", ") || "No role";
+      const newRoleLabel = ROLE_LABELS[input.newRole] || input.newRole;
+
+      const { subject, html, text } = roleChangedTemplate({
+        name: target.name,
+        oldRole: oldRoleLabel,
+        newRole: newRoleLabel,
+        changedBy: admin.name || "Administrator",
+        date: formatDate(new Date()),
+      });
+
+      sendEmail({
+        to: target.email,
+        sender: "system",
+        template: "role-changed",
+        subject,
+        html,
+        text,
+        relatedType: "User",
+        relatedId: target.id,
+      }).catch((emailErr) => {
+        console.error(`[roleActions] Role change email failed for ${target.email}:`, emailErr);
+      });
+    }
 
     revalidatePath("/admin/settings/roles");
     revalidatePath("/admin/users");
