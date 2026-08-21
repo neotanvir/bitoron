@@ -87,9 +87,25 @@ export class OrderService {
     // before the order was created, permanently disconnecting the ledger
     // entry from the order it belonged to and breaking later CONSUMED/
     // RELEASED transitions in updateOrderStatus).
+    // BTR-025.1: Resolve wallet target user ID. For storefront/reseller panel
+    // orders, userId is the buyer/reseller's own account. For admin-created
+    // reseller orders, userId is the recipient customer, but wallet validation
+    // and deposit hold creation MUST target the reseller's account (reseller.userId).
+    let walletUserId = userId;
+    if (resellerId) {
+      const reseller = await (tx ?? prisma).reseller.findUnique({
+        where: { id: resellerId },
+        select: { userId: true },
+      });
+      if (!reseller) {
+        throw new Error(`Order placement rejected: Attributed reseller (ID ${resellerId}) not found.`);
+      }
+      walletUserId = reseller.userId;
+    }
+
     let securityDeposit = 0;
     if (resellerId) {
-      const result = await WalletService.validateOrderPlacement(userId);
+      const result = await WalletService.validateOrderPlacement(walletUserId);
       securityDeposit = result.securityDeposit;
     }
 
@@ -207,7 +223,7 @@ export class OrderService {
     if (resellerId && securityDeposit > 0) {
       await walletRepository.appendLedgerEntry(
         {
-          userId,
+          userId: walletUserId,
           orderId: created.id,
           type: "hold",
           status: "HELD",
@@ -399,31 +415,39 @@ export class OrderService {
           );
 
           if (!alreadyRefunded) {
-            // BTR-025: a missing hold entry (deposit verified via offline
-            // payment proof) returns null; any other failure now throws and
-            // rolls back the whole status transition instead of being
-            // silently swallowed while the ledger kept a stale HELD hold
-            // that permanently understated availableBalance.
-            await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
+            // BTR-025.2: A missing hold entry (offline payment proof deposit) returns null.
+            const releasedHold = await walletRepository.transitionLedgerHoldStatus(orderId, "RELEASED", tx);
 
-            await walletRepository.appendLedgerEntry(
-              {
-                userId: reseller.userId,
-                orderId,
-                type: "deposit_refund",
-                status: "COMPLETED",
-                amount: depositAmount,
-                referenceId: orderId,
-                remarks: isEnteringDelivered
-                  ? `Security deposit refund on delivery of order #${existing.orderNumber}`
-                  : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
-                description: isEnteringDelivered
-                  ? `Security deposit refund on delivery of order #${existing.orderNumber}`
-                  : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
-                createdBy: updatedBy,
-              },
-              tx,
-            );
+            // Appending a deposit_refund entry adds +amount to totalBalance.
+            // For pre-shipment cancellations WITH an active hold, releasing the hold (HELD -> RELEASED)
+            // ALREADY reduces heldBalance to 0, which restores availableBalance back to 100% of baseline.
+            // Appending deposit_refund on pre-shipment cancellation with a hold creates a double-credit!
+            // Therefore, deposit_refund is ONLY created when:
+            // 1. Order is entering DELIVERED (the hold was CONSUMED at SHIPPED, so deposit needs refunding), OR
+            // 2. Order is CANCELLED but NO ledger hold existed (releasedHold === null, e.g. offline deposit proof).
+            const shouldAppendRefundEntry = isEnteringDelivered || (isPreShipmentCancel && releasedHold === null);
+            const depositRefundAmount = shouldAppendRefundEntry ? depositAmount : 0;
+
+            if (shouldAppendRefundEntry) {
+              await walletRepository.appendLedgerEntry(
+                {
+                  userId: reseller.userId,
+                  orderId,
+                  type: "deposit_refund",
+                  status: "COMPLETED",
+                  amount: depositAmount,
+                  referenceId: orderId,
+                  remarks: isEnteringDelivered
+                    ? `Security deposit refund on delivery of order #${existing.orderNumber}`
+                    : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
+                  description: isEnteringDelivered
+                    ? `Security deposit refund on delivery of order #${existing.orderNumber}`
+                    : `Security deposit refund for pre-shipment cancelled order #${existing.orderNumber}`,
+                  createdBy: updatedBy,
+                },
+                tx,
+              );
+            }
 
             await tx.settlementRecord.create({
               data: {
@@ -431,7 +455,7 @@ export class OrderService {
                 resellerId: existing.resellerId,
                 securityDeposit: depositAmount,
                 deliveryCost: 0,
-                depositRefund: depositAmount,
+                depositRefund: depositRefundAmount,
                 outstandingDueIncurred: 0,
                 settledBy: updatedBy,
               },
@@ -440,7 +464,7 @@ export class OrderService {
             await tx.order.update({
               where: { id: orderId },
               data: {
-                depositRefund: depositAmount,
+                depositRefund: depositRefundAmount,
                 deliveryCost: 0,
                 financialStatus: "SETTLED",
                 settledAt: new Date(),
