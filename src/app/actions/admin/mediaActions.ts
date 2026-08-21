@@ -24,8 +24,10 @@ export interface AdminMediaAssetItem {
 
 export interface GetAdminMediaAssetsInput {
   folder?: string;
-  /** MediaFolder id — filters to that registered folder's cloudinaryFolder. Takes precedence over `folder`. */
+  /** MediaFolder id — filters to that registered folder's product attachments (folder path as fallback). Takes precedence over `folder`. */
   folderId?: string;
+  /** Product id — filters to that product's attachments (folder path as fallback). Used by synthesized `product:{id}` tree entries. */
+  productId?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -33,15 +35,17 @@ export interface GetAdminMediaAssetsInput {
 
 /** One entry in the Media Library folder tree (Stage 3F display layer). */
 export interface MediaFolderTreeItem {
-  /** Selection key: MediaFolder.id for registered folders, `raw:{path}` otherwise. */
+  /** Selection key: MediaFolder.id for registered folders, `product:{productId}` for synthesized product entries, `raw:{path}` otherwise. */
   id: string;
   /** Human-friendly label ("RGB Sunset Projection Lamp", "General Uploads", …). */
   label: string;
   /** The underlying Cloudinary folder path (filter value). */
   folder: string;
   assetCount: number;
-  /** Owning product for registered product folders. */
+  /** Owning product for product folders. */
   productId?: string;
+  /** Dropdown grouping hint: PRODUCT entries group under "Products", RAW under "Other Folders". */
+  kind?: "PRODUCT" | "RAW";
 }
 
 /**
@@ -151,7 +155,11 @@ export async function uploadProductImageAction(
 
 /**
  * Fetches server-backed MediaAssets from PostgreSQL Prisma DB for the Admin Media Library.
- * Supports filtering by folder, live search, and pagination.
+ * Product folders derive from the ProductImage → Product relationship (the source of truth —
+ * legacy assets physically stored in the flat `bitoron/products` folder still group under
+ * their product), with the physical folder path kept as a fallback for uploads not yet
+ * saved onto a product. Also supports filtering by raw folder path, live search, and
+ * pagination.
  */
 import { Prisma } from "@prisma/client";
 
@@ -164,41 +172,81 @@ export async function getAdminMediaAssetsAction(
   try {
     await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
-    const where: Prisma.MediaAssetWhereInput = {};
+    // Conditions are AND-composed so the folder/product filter never
+    // collides with the search filter's OR clause.
+    const conditions: Prisma.MediaAssetWhereInput[] = [];
 
-    if (input.folderId) {
-      // Registered-folder filter — resolves the immutable cloudinaryFolder
-      // server-side; the client never handles raw paths for these.
-      const registered = await prisma.mediaFolder.findUnique({
-        where: { id: input.folderId },
+    if (input.productId) {
+      // Product-folder filter (synthesized `product:{id}` entries): the
+      // ProductImage relationship is the source of truth; the physical
+      // folder path stays in the union so uploads made into the folder
+      // before the product is saved remain visible.
+      const registration = await prisma.mediaFolder.findUnique({
+        where: { productId: input.productId },
         select: { cloudinaryFolder: true },
       });
-      where.folder = registered?.cloudinaryFolder ?? "__none__";
+      conditions.push({
+        OR: [
+          { productImages: { some: { productId: input.productId } } },
+          { folder: registration?.cloudinaryFolder ?? `bitoron/products/${input.productId}` },
+        ],
+      });
+    } else if (input.folderId) {
+      // Registered-folder filter — resolves the registration server-side.
+      // Product registrations filter by attachment (folder path as
+      // fallback); the client never handles raw paths for these.
+      const registered = await prisma.mediaFolder.findUnique({
+        where: { id: input.folderId },
+        select: { cloudinaryFolder: true, productId: true },
+      });
+      if (registered?.productId) {
+        conditions.push({
+          OR: [
+            { productImages: { some: { productId: registered.productId } } },
+            { folder: registered.cloudinaryFolder },
+          ],
+        });
+      } else {
+        conditions.push({ folder: registered?.cloudinaryFolder ?? "__none__" });
+      }
     } else if (input.folder) {
       const trimmedFolder = input.folder.trim();
-      if (trimmedFolder.endsWith("/*")) {
-        const prefix = trimmedFolder.slice(0, -2);
-        where.folder = { startsWith: prefix };
+      if (trimmedFolder === "bitoron/products/*") {
+        // "All Products" pseudo-view: everything stored under product paths
+        // plus every attached asset, wherever it physically lives (images
+        // picked from the general library count as product images too).
+        conditions.push({
+          OR: [
+            { folder: { startsWith: "bitoron/products" } },
+            { productImages: { some: {} } },
+          ],
+        });
+      } else if (trimmedFolder.endsWith("/*")) {
+        conditions.push({ folder: { startsWith: trimmedFolder.slice(0, -2) } });
       } else {
-        where.folder = trimmedFolder;
+        conditions.push({ folder: trimmedFolder });
       }
     }
 
     if (input.search) {
       const search = input.search.trim();
-      where.OR = [
-        { providerId: { contains: search, mode: "insensitive" } },
-        { folder: { contains: search, mode: "insensitive" } },
-        { publicUrl: { contains: search, mode: "insensitive" } },
-        { productImages: { some: { product: { name: { contains: search, mode: "insensitive" } } } } },
-      ];
+      conditions.push({
+        OR: [
+          { providerId: { contains: search, mode: "insensitive" } },
+          { folder: { contains: search, mode: "insensitive" } },
+          { publicUrl: { contains: search, mode: "insensitive" } },
+          { productImages: { some: { product: { name: { contains: search, mode: "insensitive" } } } } },
+        ],
+      });
     }
+
+    const where: Prisma.MediaAssetWhereInput = conditions.length > 0 ? { AND: conditions } : {};
 
     const page = Math.max(1, input.page || 1);
     const limit = Math.min(500, Math.max(1, input.limit || 200));
     const skip = (page - 1) * limit;
 
-    const [rawAssets, totalCount, folderGroups, registeredFolders, folderCounts] = await Promise.all([
+    const [rawAssets, totalCount, folderGroups, registeredFolders, folderCounts, productImageLinks] = await Promise.all([
       prisma.mediaAsset.findMany({
         where,
         include: {
@@ -225,36 +273,80 @@ export async function getAdminMediaAssetsAction(
         orderBy: { displayName: "asc" },
       }),
       prisma.mediaAsset.groupBy({ by: ["folder"], _count: { _all: true } }),
+      prisma.productImage.findMany({
+        select: { productId: true, product: { select: { name: true } } },
+      }),
     ]);
 
-    // Stage 3F display layer: registered MediaFolders are the source of truth
-    // for labels; raw folders without a registration (flat legacy folders,
-    // orphaned draft uploads) fall back to static friendly labels.
+    // Display layer: product folders are derived from ProductImage
+    // attachments (the relationship is the source of truth — legacy assets
+    // in the flat `bitoron/products` folder group under their product).
+    // Registered MediaFolders supply label/id/path via their productId;
+    // attached products without a registration get UI-only entries (no
+    // MediaFolder row is ever created). Raw buckets cover non-product media
+    // and orphaned draft uploads.
     const FLAT_LABELS: Record<string, string> = {
       "bitoron/media": "General Uploads",
-      "bitoron/products": "Legacy Product Uploads",
       "bitoron/deposit-proofs": "Deposit Proofs",
     };
     const countByFolder = new Map(folderCounts.map((g) => [g.folder, g._count._all]));
-    const registeredByPath = new Map(registeredFolders.map((f) => [f.cloudinaryFolder, f]));
 
-    const tree: MediaFolderTreeItem[] = registeredFolders.map((f) => ({
-      id: f.id,
-      label: f.displayName,
-      folder: f.cloudinaryFolder,
-      assetCount: countByFolder.get(f.cloudinaryFolder) ?? 0,
-      productId: f.productId ?? undefined,
-    }));
+    const attachmentsByProduct = new Map<string, { name: string; count: number }>();
+    for (const link of productImageLinks) {
+      const existing = attachmentsByProduct.get(link.productId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        attachmentsByProduct.set(link.productId, { name: link.product.name, count: 1 });
+      }
+    }
+    const registeredByProduct = new Map(
+      registeredFolders.filter((f) => f.productId).map((f) => [f.productId as string, f]),
+    );
 
+    const tree: MediaFolderTreeItem[] = [];
+
+    for (const [productId, { name, count }] of attachmentsByProduct) {
+      const registered = registeredByProduct.get(productId);
+      tree.push({
+        id: registered?.id ?? `product:${productId}`,
+        label: registered?.displayName ?? name,
+        folder: registered?.cloudinaryFolder ?? `bitoron/products/${productId}`,
+        assetCount: count,
+        productId,
+        kind: "PRODUCT",
+      });
+    }
+
+    for (const f of registeredFolders) {
+      // Registrations whose product currently has no attachments stay
+      // listed (folder-count fallback keeps their uploads reachable);
+      // registrations without a product owner keep their exact-path entry.
+      if (f.productId && attachmentsByProduct.has(f.productId)) continue;
+      tree.push({
+        id: f.id,
+        label: f.displayName,
+        folder: f.cloudinaryFolder,
+        assetCount: countByFolder.get(f.cloudinaryFolder) ?? 0,
+        productId: f.productId ?? undefined,
+        kind: f.productId ? "PRODUCT" : "RAW",
+      });
+    }
+
+    const productOwnedPaths = new Set(tree.filter((t) => t.kind === "PRODUCT").map((t) => t.folder));
     for (const g of folderGroups) {
       const path = g.folder;
-      if (!path || registeredByPath.has(path)) continue;
+      // Skip the flat legacy `bitoron/products` bucket — every asset in it
+      // is attached and covered by its product entry — and any path already
+      // owned by a product entry (registered path or synthesized bare path).
+      if (!path || path === "bitoron/products" || productOwnedPaths.has(path)) continue;
       const base = path.split("/").pop() || path;
       tree.push({
         id: `raw:${path}`,
         label: FLAT_LABELS[path] ?? (path.startsWith("bitoron/products/") ? `Unlinked (${base})` : base),
         folder: path,
         assetCount: countByFolder.get(path) ?? 0,
+        kind: "RAW",
       });
     }
     tree.sort((a, b) => a.label.localeCompare(b.label));

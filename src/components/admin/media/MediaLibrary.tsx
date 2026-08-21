@@ -71,15 +71,29 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Derive the request filter + display path from the selection key.
+  // Product folders filter by the ProductImage → Product relationship
+  // (`productId`); raw folders keep filtering by path / registered id.
   const selectedEntry = folders.find((f) => f.id === folderSelection);
-  const requestFilter =
-    folderSelection === "" || folderSelection === "all-products"
-      ? { folder: folderSelection === "all-products" ? "bitoron/products/*" : undefined }
-      : folderSelection.startsWith("raw:")
-        ? { folder: folderSelection.slice(4) }
-        : { folderId: folderSelection };
+  const requestFilter: { folder?: string; folderId?: string; productId?: string } =
+    folderSelection === "all-products"
+      ? { folder: "bitoron/products/*" }
+      : folderSelection === ""
+        ? {}
+        : folderSelection.startsWith("raw:")
+          ? { folder: folderSelection.slice(4) }
+          : folderSelection.startsWith("product:")
+            ? { productId: folderSelection.slice("product:".length) }
+            : selectedEntry?.productId
+              ? { productId: selectedEntry.productId }
+              : selectedEntry
+                ? { folderId: selectedEntry.id }
+                : // Selection made before the folder tree loaded (e.g. the
+                  // modal's raw-path lock) — pass the path through as a filter.
+                  { folder: fixedFolder || undefined };
   // Raw path for the upload-to-folder heuristic and toasts.
   const activeFolder = folderSelection === "all-products" ? "" : selectedEntry?.folder ?? (folderSelection.startsWith("raw:") ? folderSelection.slice(4) : fixedFolder || "");
+  const productFolderOptions = folders.filter((f) => f.kind === "PRODUCT");
+  const otherFolderOptions = folders.filter((f) => f.kind !== "PRODUCT");
 
   const fetchAssets = useCallback(async () => {
     setLoading(true);
@@ -87,6 +101,7 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
       const res = await getAdminMediaAssetsAction({
         folder: fixedFolderId ? undefined : requestFilter.folder,
         folderId: fixedFolderId ?? requestFilter.folderId,
+        productId: fixedFolderId ? undefined : requestFilter.productId,
         search: search || undefined,
         limit: 300,
       });
@@ -116,7 +131,7 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
     } finally {
       setLoading(false);
     }
-  }, [requestFilter.folder, requestFilter.folderId, fixedFolderId, search, notify]);
+  }, [requestFilter.folder, requestFilter.folderId, requestFilter.productId, fixedFolderId, search, notify]);
 
   useEffect(() => {
     fetchAssets();
@@ -127,13 +142,21 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
     setUploading(true);
 
     let successCount = 0;
+    // Product folders upload through the product action (correct folder
+    // registration); raw product-ish folders keep the path-derived routing,
+    // and everything else goes to the generic upload folder.
+    const selectedProductId =
+      selectedEntry?.productId ??
+      (folderSelection.startsWith("product:") ? folderSelection.slice("product:".length) : undefined);
     for (const file of Array.from(files)) {
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = activeFolder.startsWith("bitoron/products/")
-        ? await uploadProductImageAction(formData, activeFolder.replace("bitoron/products/", ""))
-        : await uploadMediaFileAction(formData);
+      const res = selectedProductId
+        ? await uploadProductImageAction(formData, selectedProductId)
+        : activeFolder.startsWith("bitoron/products/")
+          ? await uploadProductImageAction(formData, activeFolder.replace("bitoron/products/", ""))
+          : await uploadMediaFileAction(formData);
 
       if (res.success) successCount++;
       else notify(`Upload failed: ${res.error}`, "info");
@@ -205,11 +228,24 @@ export default function MediaLibrary({ onSelect, onSelectMultiple, multiple, fol
             >
               <option value="">All Folders (All Media)</option>
               <option value="all-products">📁 All Products</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  📁 {f.label} ({f.assetCount})
-                </option>
-              ))}
+              {productFolderOptions.length > 0 && (
+                <optgroup label="Products">
+                  {productFolderOptions.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      📁 {f.label} ({f.assetCount})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {otherFolderOptions.length > 0 && (
+                <optgroup label="Other Folders">
+                  {otherFolderOptions.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      📁 {f.label} ({f.assetCount})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           )}
 
