@@ -586,7 +586,9 @@ export async function verifyOrderDepositProofAction(input: {
           ? depositApprovedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber })
           : depositRejectedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber, remarks: input.remarks });
 
-        await sendEmail({
+        // Fire-and-forget: email dispatch must never block the admin action response
+        // or delay the UI toast (sendEmail logs attempt to EmailLog automatically).
+        sendEmail({
           to: reseller.user.email,
           sender: "system",
           template: input.approve ? "deposit-approved" : "deposit-rejected",
@@ -595,6 +597,11 @@ export async function verifyOrderDepositProofAction(input: {
           text,
           relatedType: "Order",
           relatedId: input.orderId,
+        }).catch((emailError) => {
+          console.error(
+            `[orderActions] Deposit proof notification email failed for order ${order.orderNumber}:`,
+            emailError,
+          );
         });
       }
     }
