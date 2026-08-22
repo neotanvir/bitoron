@@ -57,6 +57,10 @@ export const auth = betterAuth({
           subject,
           html,
           text,
+          variables: {
+            name: user.name,
+            url: resetUrl,
+          },
           relatedType: "User",
           relatedId: user.id,
         });
