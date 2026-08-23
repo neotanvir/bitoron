@@ -9,6 +9,9 @@ import { runOrderServiceRulesTests } from "../src/lib/services/orderService.test
 import { runIdempotencyUnitTests } from "../src/lib/orders/idempotency.test";
 import { runTemplateRendererUnitTests } from "../src/lib/email/templateRenderer.test";
 import { runEmailServiceUnitTests } from "../src/lib/email/service.test";
+import { runImageSyncUnitTests } from "../src/lib/admin/products/imageSync.test";
+import { runMediaResolverUnitTests } from "../src/lib/media/resolver.test";
+import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -56,6 +59,27 @@ async function main() {
     runIdempotencyUnitTests();
   } catch (error) {
     console.error("❌ Idempotency Conflict Helper suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runImageSyncUnitTests();
+  } catch (error) {
+    console.error("❌ Product Image Sync Planner suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runMediaResolverUnitTests();
+  } catch (error) {
+    console.error("❌ Media URL Resolver suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runProductFolderUnitTests();
+  } catch (error) {
+    console.error("❌ Product Cloudinary Folder suite failed:", error);
     hasErrors = true;
   }
 
