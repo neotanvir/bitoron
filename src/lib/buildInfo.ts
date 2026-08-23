@@ -9,6 +9,17 @@ import path from "node:path";
  * touch the filesystem at runtime.
  */
 export function getBuildCommit(): string {
+  if (process.env.BITORON_BUILD_COMMIT) {
+    return process.env.BITORON_BUILD_COMMIT;
+  }
+  const envCommit =
+    process.env.GITHUB_SHA ??
+    process.env.VERCEL_GIT_COMMIT_SHA ??
+    process.env.CF_PAGES_COMMIT_SHA;
+  if (envCommit) {
+    return envCommit.slice(0, 7);
+  }
+
   try {
     const sha = execSync("git rev-parse --short HEAD", {
       cwd: process.cwd(),
