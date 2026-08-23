@@ -7,6 +7,8 @@ import { runUserActionsRulesTests } from "../src/app/actions/admin/userActions.t
 import { runOrderLifecycleUnitTests } from "../src/lib/admin/orderLifecycle.test";
 import { runOrderServiceRulesTests } from "../src/lib/services/orderService.test";
 import { runIdempotencyUnitTests } from "../src/lib/orders/idempotency.test";
+import { runTemplateRendererUnitTests } from "../src/lib/email/templateRenderer.test";
+import { runEmailServiceUnitTests } from "../src/lib/email/service.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -54,6 +56,20 @@ async function main() {
     runIdempotencyUnitTests();
   } catch (error) {
     console.error("❌ Idempotency Conflict Helper suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runTemplateRendererUnitTests();
+  } catch (error) {
+    console.error("❌ Template Renderer & Interpolation suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runEmailServiceUnitTests();
+  } catch (error) {
+    console.error("❌ Email Service Error Safety suite failed:", error);
     hasErrors = true;
   }
 
