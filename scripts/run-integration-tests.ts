@@ -139,6 +139,13 @@ async function runConcurrentInventoryOversellTest(prisma: PrismaClient) {
     },
   });
 
+  const currentYear = new Date().getFullYear();
+  await prisma.orderSequence.upsert({
+    where: { year: currentYear },
+    create: { id: String(currentYear), year: currentYear, current: 0 },
+    update: {},
+  });
+
   console.log("  Seeded 1 unit of stock for variant:", variant.id);
 
   // 5. Launch TWO independent concurrent order placement transactions
