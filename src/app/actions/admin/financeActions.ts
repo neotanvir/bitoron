@@ -396,7 +396,7 @@ export async function approveWithdrawalAction(input: {
       await tx.notification.create({
         data: {
           userId: withdrawal.wallet.userId,
-          type: "WITHDRAWAL_PAID",
+          type: withdrawal.isEarlySettlement ? "WITHDRAWAL_APPROVED" : "WITHDRAWAL_PAID",
           title: withdrawal.isEarlySettlement ? "Early Settlement Approved" : "Withdrawal Request Approved",
           body: withdrawal.isEarlySettlement
             ? `Your early profit settlement of BDT ${Number(withdrawal.amount)} has been approved.`

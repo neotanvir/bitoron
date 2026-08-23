@@ -168,7 +168,7 @@ export default function WithdrawalsManager({
         <div className="flex flex-col gap-1">
           <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge>
           {w.isEarlySettlement && (
-            <Badge tone="info" size="sm">Early Settlement</Badge>
+            <Badge tone="blue">Early Settlement</Badge>
           )}
         </div>
       ),
