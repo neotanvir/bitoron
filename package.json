@@ -7,7 +7,8 @@
     "build": "next build --turbopack",
     "start": "next start -H 0.0.0.0",
     "lint": "eslint",
-    "test:regression": "npx tsx -r ./scripts/mock-server-only.js scripts/run-regression-tests.ts"
+    "test:regression": "npx tsx -r ./scripts/mock-server-only.js scripts/run-regression-tests.ts",
+    "test:integration": "npx tsx -r ./scripts/mock-server-only.js scripts/run-integration-tests.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
