@@ -164,7 +164,14 @@ export default function WithdrawalsManager({
     },
     {
       header: "Status",
-      cell: (w) => <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge>,
+      cell: (w) => (
+        <div className="flex flex-col gap-1">
+          <Badge tone={statusTone(w.status)}>{humanizeStatus(w.status)}</Badge>
+          {w.isEarlySettlement && (
+            <Badge tone="info" size="sm">Early Settlement</Badge>
+          )}
+        </div>
+      ),
     },
     {
       header: "Actions",

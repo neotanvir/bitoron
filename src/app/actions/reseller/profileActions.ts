@@ -220,8 +220,12 @@ export interface ResellerDashboardData {
     outstandingDue: number;
     totalWithdrawn: number;
     currency: string;
-    /** Reseller profit accrued on delivered orders but still inside its clearance window — real, but never withdrawable until an admin releases it. */
+    /** Reseller profit accrued on delivered orders but still inside its clearance window — real, but never withdrawable until released or approved for early settlement. */
     pendingProfit: number;
+    /** Reseller profit currently locked in an active early settlement request awaiting admin review. */
+    requestedPendingProfit: number;
+    /** Reseller profit inside clearance window available for early settlement request. */
+    withdrawablePendingProfit: number;
     /** Total reseller profit ever accrued (pending + released), unaffected by later withdrawals — "how much I've earned, ever." */
     lifetimeEarnings: number;
   } | null;
@@ -367,6 +371,8 @@ export async function getResellerDashboardDataAction(): Promise<{
           totalWithdrawn,
           currency: walletProjection.currency,
           pendingProfit: walletProjection.pendingProfit,
+          requestedPendingProfit: walletProjection.requestedPendingProfit,
+          withdrawablePendingProfit: walletProjection.withdrawablePendingProfit,
           lifetimeEarnings: walletProjection.lifetimeEarnings,
         },
         depositStatus,

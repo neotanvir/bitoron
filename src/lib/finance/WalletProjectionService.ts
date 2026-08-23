@@ -9,6 +9,10 @@ export interface WalletProjection {
   currency: string;
   /** Reseller profit accrued on delivered orders but still inside its clearance window — real, but not yet spendable/withdrawable. Never counted in availableBalance. */
   pendingProfit: number;
+  /** Reseller profit currently locked in an active early settlement request awaiting admin review. */
+  requestedPendingProfit: number;
+  /** Reseller profit inside clearance window that is not locked in any early settlement request and can be requested for early withdrawal. */
+  withdrawablePendingProfit: number;
   /** Total reseller profit ever accrued (PENDING + COMPLETED, excluding REVERSED) — monotonically increasing, unaffected by later withdrawals. A "how much have I earned, ever" figure, distinct from totalBalance. */
   lifetimeEarnings: number;
 }
@@ -52,6 +56,8 @@ export class WalletProjectionService {
         outstandingDue: 0,
         currency: "BDT",
         pendingProfit: 0,
+        requestedPendingProfit: 0,
+        withdrawablePendingProfit: 0,
         lifetimeEarnings: 0,
       };
     }
@@ -59,6 +65,8 @@ export class WalletProjectionService {
     let totalBalance = 0;
     let heldBalance = 0;
     let pendingProfit = 0;
+    let requestedPendingProfit = 0;
+    let withdrawablePendingProfit = 0;
     let lifetimeEarnings = 0;
 
     for (const tx of wallet.transactions) {
@@ -91,6 +99,11 @@ export class WalletProjectionService {
           if (status === "PENDING") {
             pendingProfit += amount;
             lifetimeEarnings += amount;
+            if (tx.withdrawalRequestId) {
+              requestedPendingProfit += amount;
+            } else {
+              withdrawablePendingProfit += amount;
+            }
           } else if (status === "COMPLETED") {
             totalBalance += amount;
             lifetimeEarnings += amount;
@@ -113,6 +126,8 @@ export class WalletProjectionService {
       outstandingDue: Number(wallet.outstandingDue),
       currency: wallet.currency,
       pendingProfit,
+      requestedPendingProfit,
+      withdrawablePendingProfit,
       lifetimeEarnings,
     };
   }

@@ -12,6 +12,7 @@ import { runEmailServiceUnitTests } from "../src/lib/email/service.test";
 import { runImageSyncUnitTests } from "../src/lib/admin/products/imageSync.test";
 import { runMediaResolverUnitTests } from "../src/lib/media/resolver.test";
 import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
+import { runEarlySettlementUnitTests } from "../src/lib/finance/earlySettlement.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -19,6 +20,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    await runEarlySettlementUnitTests();
+  } catch (error) {
+    console.error("❌ Reseller Early Settlement suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     runRbacUnitTests();

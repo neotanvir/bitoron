@@ -69,6 +69,7 @@ export interface AdminWithdrawalRow {
   accountNumber: string;
   paymentDetails?: WithdrawalPaymentDetailsPayload | null;
   status: string;
+  isEarlySettlement?: boolean;
   remarks: string | null;
   requestedAt: string;
   processedAt: string | null;
@@ -279,6 +280,7 @@ export async function getAdminWithdrawalsAction(params?: {
       accountNumber: w.accountNumber,
       paymentDetails: w.paymentDetails ? (w.paymentDetails as WithdrawalPaymentDetailsPayload) : null,
       status: w.status,
+      isEarlySettlement: w.isEarlySettlement,
       remarks: w.remarks,
       requestedAt: w.requestedAt.toISOString(),
       processedAt: w.processedAt?.toISOString() ?? null,
@@ -322,23 +324,25 @@ export async function approveWithdrawalAction(input: {
         throw new Error("Withdrawal request not found.");
       }
 
-      const amount = Number(withdrawal.amount);
+      if (!withdrawal.isEarlySettlement) {
+        const amount = Number(withdrawal.amount);
 
-      // Compute real-time available balance via ledger projection inside the
-      // transaction boundary. Excludes this withdrawal's own Pending
-      // reservation — it's still Pending at this point, so without the
-      // exclusion its amount would be reserved against itself and even an
-      // exact-balance withdrawal would fail its own approval check.
-      const projection = await walletProjectionService.getProjectedBalance(
-        withdrawal.wallet.userId,
-        tx,
-        withdrawal.id,
-      );
-
-      if (projection.availableBalance < amount) {
-        throw new Error(
-          `Insufficient available balance (৳${projection.availableBalance.toFixed(2)}) to approve payout of ৳${amount.toFixed(2)}.`,
+        // Compute real-time available balance via ledger projection inside the
+        // transaction boundary. Excludes this withdrawal's own Pending
+        // reservation — it's still Pending at this point, so without the
+        // exclusion its amount would be reserved against itself and even an
+        // exact-balance withdrawal would fail its own approval check.
+        const projection = await walletProjectionService.getProjectedBalance(
+          withdrawal.wallet.userId,
+          tx,
+          withdrawal.id,
         );
+
+        if (projection.availableBalance < amount) {
+          throw new Error(
+            `Insufficient available balance (৳${projection.availableBalance.toFixed(2)}) to approve payout of ৳${amount.toFixed(2)}.`,
+          );
+        }
       }
 
       // Atomically claim the request — see function doc for why this must
@@ -359,19 +363,45 @@ export async function approveWithdrawalAction(input: {
         );
       }
 
-      // Append an immutable withdrawal ledger entry
-      await tx.walletTransaction.create({
+      if (withdrawal.isEarlySettlement) {
+        // Early settlement of pending profit: transition the linked reseller_profit entry to COMPLETED
+        await tx.walletTransaction.updateMany({
+          where: { withdrawalRequestId: withdrawal.id, type: "reseller_profit", status: "PENDING" },
+          data: { status: "COMPLETED" },
+        });
+      } else {
+        // Append an immutable withdrawal ledger entry for standard balance withdrawals
+        const projection = await walletProjectionService.getProjectedBalance(
+          withdrawal.wallet.userId,
+          tx,
+          withdrawal.id,
+        );
+        await tx.walletTransaction.create({
+          data: {
+            walletId: withdrawal.walletId,
+            type: "withdrawal",
+            status: "COMPLETED",
+            amount: withdrawal.amount,
+            balanceBefore: projection.availableBalance,
+            balanceAfter: Math.max(0, projection.availableBalance - Number(withdrawal.amount)),
+            referenceId: withdrawal.id,
+            remarks: input.notes ?? `Withdrawal payout via ${withdrawal.paymentMethod}`,
+            description: `Withdrawal payout approved by admin (${withdrawal.paymentMethod})`,
+            createdBy: admin.id,
+          },
+        });
+      }
+
+      // In-app Notification for reseller
+      await tx.notification.create({
         data: {
-          walletId: withdrawal.walletId,
-          type: "withdrawal",
-          status: "COMPLETED",
-          amount: withdrawal.amount,
-          balanceBefore: projection.availableBalance,
-          balanceAfter: Math.max(0, projection.availableBalance - amount),
-          referenceId: withdrawal.id,
-          remarks: input.notes ?? `Withdrawal payout via ${withdrawal.paymentMethod}`,
-          description: `Withdrawal payout approved by admin (${withdrawal.paymentMethod})`,
-          createdBy: admin.id,
+          userId: withdrawal.wallet.userId,
+          type: "WITHDRAWAL_PAID",
+          title: withdrawal.isEarlySettlement ? "Early Settlement Approved" : "Withdrawal Request Approved",
+          body: withdrawal.isEarlySettlement
+            ? `Your early profit settlement of BDT ${Number(withdrawal.amount)} has been approved.`
+            : `Your withdrawal request of BDT ${Number(withdrawal.amount)} via ${withdrawal.paymentMethod} has been approved.`,
+          data: { withdrawalRequestId: withdrawal.id, amount: Number(withdrawal.amount), isEarlySettlement: withdrawal.isEarlySettlement },
         },
       });
 
@@ -379,13 +409,14 @@ export async function approveWithdrawalAction(input: {
       await tx.auditLog.create({
         data: {
           userId: admin.id,
-          action: "WITHDRAWAL_APPROVED",
+          action: withdrawal.isEarlySettlement ? "EARLY_SETTLEMENT_APPROVED" : "WITHDRAWAL_APPROVED",
           entityType: "WithdrawalRequest",
           entityId: withdrawal.id,
           details: {
             remarks: input.notes ?? "Approved by admin",
-            amount,
+            amount: Number(withdrawal.amount),
             paymentMethod: withdrawal.paymentMethod,
+            isEarlySettlement: withdrawal.isEarlySettlement,
           },
         },
       });
@@ -417,6 +448,7 @@ export async function rejectWithdrawalAction(input: {
     await prisma.$transaction(async (tx) => {
       const withdrawal = await tx.withdrawalRequest.findUnique({
         where: { id: input.withdrawalId },
+        include: { wallet: true },
       });
 
       if (!withdrawal) {
@@ -439,13 +471,34 @@ export async function rejectWithdrawalAction(input: {
         );
       }
 
+      if (withdrawal.isEarlySettlement) {
+        // Unlock the pending reseller_profit transaction by clearing its withdrawalRequestId
+        await tx.walletTransaction.updateMany({
+          where: { withdrawalRequestId: withdrawal.id },
+          data: { withdrawalRequestId: null },
+        });
+      }
+
+      // In-app Notification for reseller
+      await tx.notification.create({
+        data: {
+          userId: withdrawal.wallet.userId,
+          type: "WITHDRAWAL_REJECTED",
+          title: withdrawal.isEarlySettlement ? "Early Settlement Rejected" : "Withdrawal Request Rejected",
+          body: withdrawal.isEarlySettlement
+            ? `Your early profit settlement request of BDT ${Number(withdrawal.amount)} was rejected. Reason: ${input.reason ?? "Rejected by admin"}`
+            : `Your withdrawal request of BDT ${Number(withdrawal.amount)} was rejected. Reason: ${input.reason ?? "Rejected by admin"}`,
+          data: { withdrawalRequestId: withdrawal.id, amount: Number(withdrawal.amount), isEarlySettlement: withdrawal.isEarlySettlement },
+        },
+      });
+
       await tx.auditLog.create({
         data: {
           userId: admin.id,
-          action: "WITHDRAWAL_REJECTED",
+          action: withdrawal.isEarlySettlement ? "EARLY_SETTLEMENT_REJECTED" : "WITHDRAWAL_REJECTED",
           entityType: "WithdrawalRequest",
           entityId: withdrawal.id,
-          details: { remarks: input.reason ?? "Rejected by admin" },
+          details: { remarks: input.reason ?? "Rejected by admin", isEarlySettlement: withdrawal.isEarlySettlement },
         },
       });
     });

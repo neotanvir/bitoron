@@ -45,6 +45,7 @@ export class ResellerEarningsService {
       where: {
         type: "reseller_profit",
         status: "PENDING",
+        withdrawalRequestId: null,
         createdAt: { lte: cutoff },
       },
       include: { wallet: { select: { userId: true } } },
