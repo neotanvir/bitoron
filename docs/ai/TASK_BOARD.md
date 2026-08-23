@@ -26,8 +26,8 @@
 | BTR-038.3 | Admin Email Template Panel | Deployed | AG | Commit `2cc70f2`; Admin portal at `/admin/settings/email-templates` |
 | BTR-PWDFIX | Password Reset URL Token Injection | Deployed | AG | Commit `5c61991`; Passed `variables: { name, url }` payload to `sendEmail` |
 | BTR-012 | Version Endpoint Fix | Deployed | AG | Commit `4875f7a`; Environment fallback chain for `getBuildCommit()` |
-| BTR-AUDIT-001 | Same-Day Delivery Setting Ignored | Queued | — | Storefront `DeliveryInfo.tsx` hardcodes `DEFAULT_DELIVERY_CONFIG` |
-| BTR-AUDIT-002 | Missing Back Button in Email Templates | Queued | — | Add `backHref="/admin/settings"` to `AdminPageHeader` |
+| BTR-AUDIT-001 | Same-Day Delivery Setting Fix | Deployed | AG | Commit `e98093d`; Dynamically bound sameDayAvailable toggle to buy box |
+| BTR-AUDIT-002 | Email Templates Back Button | Deployed | AG | Commit `347f2da`; Added Back to Settings link to /admin/settings/email-templates |
 
 ## Follow-ups (unscheduled)
 

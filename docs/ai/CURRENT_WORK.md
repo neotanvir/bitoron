@@ -5,19 +5,18 @@
 > no architecture (→ AI_HANDOVER.md).
 
 **Date:** 2026-08-23
-**Branch:** main (synced with origin, HEAD `4875f7a`)
+**Branch:** main (synced with origin, HEAD `347f2da`)
 
 ```text
-Task:            Bitoron Backlog Completion & Verification
-Status:          All Queue Items Verified & Deployed
+Task:            Final Production Readiness & Confirmed Bug Fixes
+Status:          Committed & Pushed to main — Hostinger auto-deploy active
 Last checkpoint: 2026-08-23
 Owner:           Antigravity (AG)
 
-Completed Backlog Audit & Reconciliation Summary:
-1. BTR-011 (Homepage CMS Metadata): Verified deployed in commit a90e30b.
-2. BTR-013 (Admin Products Table Layout): Verified deployed in commit 7b3f01b.
-3. BTR-014 (Category Sidebar Limit 8): Verified deployed in commit 66d2be2.
-4. BTR-015 (Order Number Hyphen Removal): Verified deployed in commit 759d8de.
-5. BTR-012 (Version Endpoint Fix): Committed in 4875f7a & pushed to origin/main.
-6. BTR-007.2 (Repository Cleanup): Root audit files cataloged; documentation reconciled.
+Completed Bug Fixes Summary:
+1. BTR-AUDIT-001 (High): Dynamically bound same-day delivery setting to storefront buy box (DeliveryInfo.tsx). When admin toggles same-day delivery OFF, storefront correctly hides same-day delivery line. (Commit e98093d)
+2. BTR-AUDIT-002 (Low): Added "Back to Settings" navigation link on /admin/settings/email-templates page. (Commit 347f2da)
+
+Version Endpoint (/api/version):
+- Resolved commit SHA via environment fallback chain in src/lib/buildInfo.ts.
 ```

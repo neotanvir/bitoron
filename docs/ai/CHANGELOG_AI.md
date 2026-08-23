@@ -6,6 +6,31 @@
 
 ---
 
+## 2026-08-23 — BTR-AUDIT-002 [AG] Add Back to Settings link on email templates subpage
+
+- **Agent:** Antigravity (AG)
+- **Commit:** `347f2da`
+- **Files:** `src/app/admin/settings/email-templates/page.tsx`
+- **Description:** Added standard `<Link href="/admin/settings"><ArrowLeft /> Back to Settings</Link>` navigation header on `/admin/settings/email-templates`.
+- **Verification:** `npx tsc --noEmit` clean, `npm run lint` clean.
+
+---
+
+## 2026-08-23 — BTR-AUDIT-001 [AG] Bind same-day delivery setting dynamically to storefront buy box
+
+- **Agent:** Antigravity (AG)
+- **Commit:** `e98093d`
+- **Files:**
+  - `src/lib/delivery/index.ts` — extended `DeliveryCharges` interface with `sameDayAvailable` & `sameDayEta`
+  - `src/lib/delivery/settings.ts` — updated `getDeliveryCharges` & `getDeliveryChargesWithMeta` to read same-day settings from `SystemSetting`
+  - `src/app/actions/admin/settingsActions.ts` — updated `updateDeliveryChargesAction` to persist same-day toggle & revalidate product routes
+  - `src/components/admin/settings/DeliveryChargesForm.tsx` — added Same-day delivery checkbox toggle & ETA field
+  - `src/components/product-details/DeliveryInfo.tsx` — accepts `deliveryCharges` & hides same-day delivery item when disabled
+  - `src/components/product-details/PurchasePanel.tsx` & `src/app/products/[slug]/page.tsx` — fetched & passed `deliveryCharges` to buy box
+- **Verification:** `npx tsc --noEmit` clean, `npm run lint` clean.
+
+---
+
 ## 2026-08-23 — BTR-012 [AG] Enhance buildInfo commit resolution with environment fallbacks
 
 - **Agent:** Antigravity (AG)
@@ -28,35 +53,3 @@
   - **Password Reset Audit (BUG 3 / Commit `5c61991`)**: Verified `variables: { name, url }` payload injection in `sendEmail` works cleanly across active DB templates, inactive DB templates, missing templates, and DB failure modes.
   - **BTR-025 Wallet Audit**: Verified balance calculation (`WalletProjectionService.ts`) and pre-shipment hold release (`HELD` $\rightarrow$ `RELEASED`) prevent double-credit deposit refunds.
   - **BTR-033 & BTR-040 Security Audit**: Verified backend gates (`canManageUser`) strictly prevent non-SUPER_ADMIN users from altering or suspending privileged accounts (`SUPER_ADMIN`, `ADMIN`, `MANAGER`).
-
----
-
-## 2026-08-20 — BTR-008 [ZCODE] Connect header helpline with CMS contact setting
-
-- **Agent:** ZCode (audit + implementation)
-- **Files:**
-  - `src/components/layout/AnnouncementBar.tsx` — optional `phone` prop;
-    placeholder `01894-XXXXXXX` fallback; `tel:` link strips spaces
-    (footer convention)
-  - `src/components/layout/StorefrontFrame.tsx` — passes
-    `footerContactInfo?.phone` (server-fetched `site_footer_contact_info`
-    SystemSetting) to `AnnouncementBar`
-- **Docs added:** `docs/AI_HANDOVER.md`, `docs/ai/CURRENT_WORK.md`,
-  `docs/ai/TASK_BOARD.md`, `docs/ai/CHANGELOG_AI.md`
-- **Verification:** `npx tsc --noEmit` clean; `eslint` clean on both files
-- **Data impact:** none — display-only, reuses existing
-  `site_footer_contact_info` row; no migration, no touched
-  payment/wallet/order/courier code
-- **Hydration safety:** server data → string prop → client component (same
-  pattern as the footer fix in 4253353)
-
-### Deployment & production verification (2026-08-20)
-
-- Pushed `main` `7fd5004..386a58f`; Hostinger deployed within ~3 min
-  (detected via dynamic helpline in SSR HTML)
-- QA: header `Helpline: +880 1614400209`, footer identical,
-  `tel:+8801614400209` ×2
-- CMS test: phone changed to `01700000000` via `/admin/settings` → both
-  header and footer updated immediately (`revalidatePath("/")`) → original
-  `+880 1614400209` restored and re-verified
-- Result: BTR-008 **Verified (Production)**
