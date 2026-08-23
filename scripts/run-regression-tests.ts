@@ -4,6 +4,9 @@ import { runDeliveryZoneRegressionTests } from "../src/lib/delivery/deliveryZone
 import { runRbacUnitTests } from "../src/lib/admin/rbac.test";
 import { runRoleActionsRulesTests } from "../src/app/actions/admin/roleActions.test";
 import { runUserActionsRulesTests } from "../src/app/actions/admin/userActions.test";
+import { runOrderLifecycleUnitTests } from "../src/lib/admin/orderLifecycle.test";
+import { runOrderServiceRulesTests } from "../src/lib/services/orderService.test";
+import { runIdempotencyUnitTests } from "../src/lib/orders/idempotency.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -30,6 +33,27 @@ async function main() {
     runUserActionsRulesTests();
   } catch (error) {
     console.error("❌ User Actions Privilege Boundary suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runOrderLifecycleUnitTests();
+  } catch (error) {
+    console.error("❌ Order Lifecycle Matrix suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runOrderServiceRulesTests();
+  } catch (error) {
+    console.error("❌ Order Service Status Rules suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runIdempotencyUnitTests();
+  } catch (error) {
+    console.error("❌ Idempotency Conflict Helper suite failed:", error);
     hasErrors = true;
   }
 
