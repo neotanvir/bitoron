@@ -38,7 +38,7 @@ async function runFinanceTests() {
         paymentMethod: "bKash",
         transactionId: "TXN12345678",
       }),
-    /Duplicate transaction ID/i,
+    /already been submitted/i,
     "Duplicate deposit transaction ID rejected",
   );
   console.log("✅ PASS: Duplicate transaction ID rejection");
