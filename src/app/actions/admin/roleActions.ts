@@ -189,6 +189,13 @@ export async function changeUserRoleAction(input: {
         subject,
         html,
         text,
+        variables: {
+          name: target.name,
+          oldRole: oldRoleLabel,
+          newRole: newRoleLabel,
+          changedBy: admin.name || "Administrator",
+          date: formatDate(new Date()),
+        },
         relatedType: "User",
         relatedId: target.id,
       }).catch((emailErr) => {

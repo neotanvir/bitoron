@@ -4,32 +4,23 @@
 > active task. No history (→ CHANGELOG_AI.md), no queue (→ TASK_BOARD.md),
 > no architecture (→ AI_HANDOVER.md).
 
-**Date:** 2026-08-21
-**Branch:** main (synced with origin, HEAD `f98794d`; BTR-011 + BTR-013 both uncommitted)
+**Date:** 2026-08-23
+**Branch:** main (uncommitted local fixes)
 
 ```
-Task:            BTR-011 — Homepage CMS Section Metadata → SystemSetting
-Status:          Committed on main — awaiting OWNER push/deploy command,
-                 then production QA. NOT pushed.
-Last checkpoint: 2026-08-21
-Owner:           ZCode
+Task:            Order Email Template Variable Bug Fix & Audit
+Status:          Investigated, Fixed & Verified (Zero tsc/build errors).
+                 Ready for review & commit.
+Last checkpoint: 2026-08-23
+Report:          docs/ai/reports/Bitoron_Order_Email_Template_Audit_2026-08-23.md
 
-GATE 2 verifications passed:
-1. Hidden sections skip data fetching (page.tsx gates rail/category
-   fetches on config; below-the-fold sections self-fetch only if rendered)
-2. Storefront + admin read ONLY the DB config — zero references to
-   bitoron.admin.v5 outside admin content editors
-3. Danger Zone reset = localStorage clear + mock re-seed only; DB rows
-   untouched (copy updated to say so)
-4. Commit file set contains no forbidden-zone files
-
-PARKED at their own GATE 2 (uncommitted, keep as separate commits):
-- BTR-013 (ProductTable.tsx + DataTable.tsx additions — deviation flagged)
-- BTR-014 (CategorySidebar.tsx display limit)
-- BTR-015 (orderNumber.ts hyphen removal)
-
-Next agent: After OWNER push command → deploy → QA (no-config fallback
-byte-identical; toggle/reorder/title live; unsupported badge; restore —
-NO homepage_section_config row exists in production yet, keep it that way
-after QA).
+Summary of Fix:
+- Added missing `variables` dictionary to sendEmail() calls across:
+  * OrderNotificationService.ts (order-status-update, internal-order-notification)
+  * orderActions.ts (deposit-approved, deposit-rejected)
+  * roleActions.ts (role-changed)
+  * settingsActions.ts (test-email)
+  * betterAuth.ts (verify-email, change-email-confirmation)
+- All dynamic {{orderNumber}}, {{customerName}}, {{customerPhone}}, {{grandTotal}}, {{itemsSummary}}, {{resellerName}} tokens now interpolate correctly into database email templates.
+- Verification: scripts/test-email-rendering.ts passed, npx tsc --noEmit passed cleanly (0 errors).
 ```

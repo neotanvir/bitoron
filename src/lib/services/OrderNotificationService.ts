@@ -135,6 +135,12 @@ async function sendOrderStatusEmail(params: {
     subject,
     html,
     text,
+    variables: {
+      name,
+      orderNumber,
+      statusTitle: copy.title,
+      statusBody: copy.body(orderNumber),
+    },
     relatedType: "Order",
     relatedId: orderId,
   });
@@ -240,6 +246,16 @@ async function notifyOrderReceiverEmails(params: {
     resellerName: params.resellerName,
   });
 
+  const variables = {
+    orderNumber: params.orderNumber,
+    statusTitle: params.copy.title,
+    customerName: params.customerName,
+    customerPhone: params.customerPhone,
+    grandTotal: formatTaka(params.grandTotal),
+    itemsSummary: params.itemsSummary,
+    resellerName: params.resellerName ?? "Direct / N/A",
+  };
+
   // Sent in parallel, not sequentially — one receiver's SMTP failure (a bad
   // address, a slow/unreachable mailbox) must not delay or block delivery to
   // the others. `allSettled` (not `all`) so a rejection never turns into an
@@ -253,6 +269,7 @@ async function notifyOrderReceiverEmails(params: {
         subject,
         html,
         text,
+        variables,
         relatedType: "Order",
         relatedId: params.orderId,
       }),

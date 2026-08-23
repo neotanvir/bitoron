@@ -299,10 +299,14 @@ export async function sendTestEmailAction(
     const result = await sendEmail({
       to: trimmed,
       sender: "system",
-      template: "admin-test-email",
+      template: "test-email",
       subject,
       html,
       text,
+      variables: {
+        name: admin.name || "Admin",
+        timestamp: new Date().toISOString(),
+      },
       relatedType: "User",
       relatedId: admin.id,
     });

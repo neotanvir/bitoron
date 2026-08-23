@@ -7,6 +7,7 @@
 
 | ID | Task | Status | Agent | Notes |
 |---|---|---|---|---|
+| BTR-039 | Order Email Template Variable Bug Fix | Verified | Antigravity | Added variables dict to sendEmail() calls across OrderNotificationService, orderActions, roleActions, settingsActions, betterAuth; all order email fields populated. |
 | BTR-008 | Dynamic Header Helpline | Verified | ZCODE | Commit `70322e4`; header+footer from `site_footer_contact_info` |
 | BTR-009 | Store Identity CMS | Verified | ZCODE | Commit `ff0acfa`; `site_identity_info` SystemSetting |
 | BTR-010 | Real Logo Integration | Verified | ZCODE | Commit `63277b9`; Media Library picker + fallbacks |

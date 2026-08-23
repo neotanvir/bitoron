@@ -599,6 +599,10 @@ export async function verifyOrderDepositProofAction(input: {
           ? depositApprovedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber })
           : depositRejectedTemplate({ name: reseller.user.name, orderNumber: order.orderNumber, remarks: input.remarks });
 
+        const variables = input.approve
+          ? { name: reseller.user.name, orderNumber: order.orderNumber }
+          : { name: reseller.user.name, orderNumber: order.orderNumber, remarks: input.remarks || "N/A" };
+
         // Fire-and-forget: email dispatch must never block the admin action response
         // or delay the UI toast (sendEmail logs attempt to EmailLog automatically).
         sendEmail({
@@ -608,6 +612,7 @@ export async function verifyOrderDepositProofAction(input: {
           subject,
           html,
           text,
+          variables,
           relatedType: "Order",
           relatedId: input.orderId,
         }).catch((emailError) => {

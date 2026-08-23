@@ -84,10 +84,14 @@ export const auth = betterAuth({
         await sendEmail({
           to: user.email,
           sender: "system",
-          template: "email-verification",
+          template: "verify-email",
           subject,
           html,
           text,
+          variables: {
+            name: user.name,
+            url,
+          },
           relatedType: "User",
           relatedId: user.id,
         });
@@ -144,6 +148,11 @@ export const auth = betterAuth({
             subject,
             html,
             text,
+            variables: {
+              name: user.name,
+              newEmail,
+              url,
+            },
             relatedType: "User",
             relatedId: user.id,
           });
