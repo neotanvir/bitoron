@@ -97,6 +97,37 @@ export default function DeliveryChargesForm({
         />
       </div>
 
+      <div className="mt-2 border-t border-gray-100 pt-4">
+        <div className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            id="sameDayAvailable"
+            checked={draft.sameDayAvailable !== false}
+            onChange={(e) =>
+              setDraft((prev) => ({ ...prev, sameDayAvailable: e.target.checked }))
+            }
+            className="size-4 rounded border-gray-300 text-primary-600 focus:ring-primary-600"
+          />
+          <label htmlFor="sameDayAvailable" className="text-sm font-semibold text-ink-800">
+            Enable Same-Day Delivery (Dhaka)
+          </label>
+        </div>
+        <p className="mt-1 text-xs text-ink-500">
+          When enabled, storefront product buy boxes display same-day delivery availability for Dhaka customers.
+        </p>
+
+        {draft.sameDayAvailable !== false && (
+          <div className="mt-3 max-w-sm">
+            <TextField
+              label="Same-Day ETA Text"
+              value={draft.sameDayEta ?? "Today (order before 12 PM)"}
+              onChange={(v) => setDraft((prev) => ({ ...prev, sameDayEta: v }))}
+              hint="e.g. Today (order before 12 PM)"
+            />
+          </div>
+        )}
+      </div>
+
       <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">
         <Button onClick={handleSave} disabled={saving}>
           {saving ? (

@@ -120,6 +120,8 @@ export interface DeliveryCharges {
   insideDhaka: number;
   dhakaPeripheral: number;
   outsideDhaka: number;
+  sameDayAvailable?: boolean;
+  sameDayEta?: string;
 }
 
 export const DEFAULT_DELIVERY_CHARGES: DeliveryCharges = {

@@ -1,12 +1,13 @@
 import { CheckCircle2, Truck, Wallet, Zap, AlertTriangle, MapPin } from "lucide-react";
 import { formatTaka } from "@/lib/format";
-import { DEFAULT_DELIVERY_CONFIG } from "@/lib/delivery/config";
+import { DEFAULT_DELIVERY_CONFIG, type DeliveryCharges } from "@/lib/delivery";
 import type { DeliveryInfo as DeliveryInfoContent } from "@/lib/productDetail";
 
 interface DeliveryInfoProps {
   delivery: DeliveryInfoContent;
   inStock: boolean;
   stock: number;
+  deliveryCharges?: DeliveryCharges;
 }
 
 /**
@@ -15,8 +16,11 @@ interface DeliveryInfoProps {
  * same-day delivery only when eligible (configurable). Replaces the old
  * single-estimate "Nationwide Express Delivery" line.
  */
-export default function DeliveryInfo({ delivery, inStock, stock }: DeliveryInfoProps) {
-  const config = DEFAULT_DELIVERY_CONFIG;
+export default function DeliveryInfo({ delivery, inStock, stock, deliveryCharges }: DeliveryInfoProps) {
+  const insideCharge = deliveryCharges?.insideDhaka ?? DEFAULT_DELIVERY_CONFIG.insideDhaka.charge;
+  const outsideCharge = deliveryCharges?.outsideDhaka ?? DEFAULT_DELIVERY_CONFIG.outsideDhaka.charge;
+  const sameDayAvailable = deliveryCharges?.sameDayAvailable ?? DEFAULT_DELIVERY_CONFIG.sameDayAvailable;
+  const sameDayEta = deliveryCharges?.sameDayEta ?? DEFAULT_DELIVERY_CONFIG.sameDayEta;
   const lowStock = inStock && stock <= delivery.lowStockThreshold;
 
   return (
@@ -37,19 +41,19 @@ export default function DeliveryInfo({ delivery, inStock, stock }: DeliveryInfoP
           Inside Dhaka
         </span>
         <span className="flex items-center gap-1.5 text-right">
-          <span className="font-semibold text-ink-800">{formatTaka(config.insideDhaka.charge)}</span>
-          <span className="text-xs text-ink-400">· {config.insideDhaka.eta}</span>
+          <span className="font-semibold text-ink-800">{formatTaka(insideCharge)}</span>
+          <span className="text-xs text-ink-400">· {DEFAULT_DELIVERY_CONFIG.insideDhaka.eta}</span>
         </span>
       </div>
 
-      {/* Same-day (only when eligible) */}
-      {config.sameDayAvailable && (
+      {/* Same-day (only when eligible & enabled in admin settings) */}
+      {sameDayAvailable && (
         <div className="flex items-center justify-between gap-2 text-ink-600">
           <span className="flex items-center gap-2">
             <Zap className="size-4 shrink-0 text-primary-600" aria-hidden="true" />
             Same-day (Dhaka)
           </span>
-          <span className="text-right text-xs text-ink-500">{config.sameDayEta}</span>
+          <span className="text-right text-xs text-ink-500">{sameDayEta}</span>
         </div>
       )}
 
@@ -60,8 +64,8 @@ export default function DeliveryInfo({ delivery, inStock, stock }: DeliveryInfoP
           Outside Dhaka
         </span>
         <span className="flex items-center gap-1.5 text-right">
-          <span className="font-semibold text-ink-800">{formatTaka(config.outsideDhaka.charge)}</span>
-          <span className="text-xs text-ink-400">· {config.outsideDhaka.eta}</span>
+          <span className="font-semibold text-ink-800">{formatTaka(outsideCharge)}</span>
+          <span className="text-xs text-ink-400">· {DEFAULT_DELIVERY_CONFIG.outsideDhaka.eta}</span>
         </span>
       </div>
 

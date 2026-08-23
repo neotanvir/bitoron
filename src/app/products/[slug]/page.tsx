@@ -17,6 +17,7 @@ import { storefrontProductService } from "@/lib/services/storefrontProductServic
 import { getRelatedProducts } from "@/lib/productDetail";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
+import { getDeliveryCharges } from "@/lib/delivery/settings";
 import { cache } from "react";
 
 interface ProductDetailPageProps {
@@ -74,7 +75,10 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     redirect(`/products/${product.slug}`);
   }
 
-  const allProducts = await storefrontProductService.getAllProducts(viewerIsReseller);
+  const [allProducts, deliveryCharges] = await Promise.all([
+    storefrontProductService.getAllProducts(viewerIsReseller),
+    getDeliveryCharges(),
+  ]);
   const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const relatedProducts = getRelatedProducts(allProducts, product);
   const productUrl = `${SITE_ORIGIN}/products/${product.slug}`;
@@ -143,7 +147,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                 soldCount={product.soldCount}
               />
 
-              <PurchasePanel product={product} productUrl={productUrl} />
+              <PurchasePanel product={product} productUrl={productUrl} deliveryCharges={deliveryCharges} />
             </div>
           </div>
         </div>

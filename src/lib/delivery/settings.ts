@@ -1,6 +1,6 @@
 import "server-only";
 import { PrismaSystemSettingRepository } from "@/lib/repositories/prisma";
-import { DEFAULT_DELIVERY_CHARGES, type DeliveryCharges } from "./index";
+import { DEFAULT_DELIVERY_CHARGES, DEFAULT_DELIVERY_CONFIG, type DeliveryCharges } from "./index";
 
 export const DELIVERY_CHARGES_SETTING_KEY = "delivery_charges";
 
@@ -24,6 +24,8 @@ export async function getDeliveryCharges(): Promise<DeliveryCharges> {
     insideDhaka: Number(stored.insideDhaka ?? DEFAULT_DELIVERY_CHARGES.insideDhaka),
     dhakaPeripheral: Number(stored.dhakaPeripheral ?? DEFAULT_DELIVERY_CHARGES.dhakaPeripheral),
     outsideDhaka: Number(stored.outsideDhaka ?? DEFAULT_DELIVERY_CHARGES.outsideDhaka),
+    sameDayAvailable: typeof stored.sameDayAvailable === "boolean" ? stored.sameDayAvailable : DEFAULT_DELIVERY_CONFIG.sameDayAvailable,
+    sameDayEta: typeof stored.sameDayEta === "string" ? stored.sameDayEta : DEFAULT_DELIVERY_CONFIG.sameDayEta,
   };
 }
 
@@ -40,6 +42,8 @@ export async function getDeliveryChargesWithMeta(): Promise<{
       insideDhaka: Number(stored.insideDhaka ?? DEFAULT_DELIVERY_CHARGES.insideDhaka),
       dhakaPeripheral: Number(stored.dhakaPeripheral ?? DEFAULT_DELIVERY_CHARGES.dhakaPeripheral),
       outsideDhaka: Number(stored.outsideDhaka ?? DEFAULT_DELIVERY_CHARGES.outsideDhaka),
+      sameDayAvailable: typeof stored.sameDayAvailable === "boolean" ? stored.sameDayAvailable : DEFAULT_DELIVERY_CONFIG.sameDayAvailable,
+      sameDayEta: typeof stored.sameDayEta === "string" ? stored.sameDayEta : DEFAULT_DELIVERY_CONFIG.sameDayEta,
     },
     updatedAt: setting?.updatedAt ?? null,
   };

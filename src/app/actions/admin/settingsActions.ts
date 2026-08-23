@@ -66,6 +66,8 @@ export async function updateDeliveryChargesAction(
       insideDhaka: Math.round(input.insideDhaka),
       dhakaPeripheral: Math.round(input.dhakaPeripheral),
       outsideDhaka: Math.round(input.outsideDhaka),
+      sameDayAvailable: input.sameDayAvailable !== false,
+      sameDayEta: input.sameDayEta?.trim() || "Today (order before 12 PM)",
     });
 
     await AuditLogService.logAction({
@@ -73,12 +75,15 @@ export async function updateDeliveryChargesAction(
       action: "DELIVERY_CHARGES_UPDATED",
       targetType: "SystemSetting",
       targetId: "delivery_charges",
-      remarks: `Inside Dhaka: ${charges.insideDhaka}, Dhaka Peripheral: ${charges.dhakaPeripheral}, Outside Dhaka: ${charges.outsideDhaka}`,
+      remarks: `Inside Dhaka: ${charges.insideDhaka}, Dhaka Peripheral: ${charges.dhakaPeripheral}, Outside Dhaka: ${charges.outsideDhaka}, Same-day: ${charges.sameDayAvailable ? "ON" : "OFF"}`,
     });
 
     revalidatePath("/admin/settings/delivery");
     revalidatePath("/admin/settings");
     revalidatePath("/checkout");
+    revalidatePath("/products/[slug]", "page");
+    revalidatePath("/products");
+    revalidatePath("/");
 
     return { success: true, charges };
   } catch (error) {

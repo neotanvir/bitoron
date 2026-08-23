@@ -16,10 +16,13 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { MIN_QUANTITY } from "@/lib/productDetail";
 import type { ProductDetail } from "@/lib/productDetail";
 
+import type { DeliveryCharges } from "@/lib/delivery";
+
 interface PurchasePanelProps {
   product: ProductDetail;
   /** Absolute product URL for share actions (server-derived). */
   productUrl: string;
+  deliveryCharges?: DeliveryCharges;
 }
 
 /**
@@ -75,7 +78,7 @@ function clearSelectedQuantity(productId: string): void {
  * Adds the selected quantity to the cart via the cart provider. Derived money
  * values come from the pure helpers in `@/lib/productDetail`.
  */
-export default function PurchasePanel({ product, productUrl }: PurchasePanelProps) {
+export default function PurchasePanel({ product, productUrl, deliveryCharges }: PurchasePanelProps) {
   const router = useRouter();
   const [quantity, setQuantity] = useState(MIN_QUANTITY);
   const [selections, setSelections] = useState<Record<string, string>>({});
@@ -150,6 +153,7 @@ export default function PurchasePanel({ product, productUrl }: PurchasePanelProp
         delivery={product.content.delivery}
         inStock={product.inStock}
         stock={product.stock}
+        deliveryCharges={deliveryCharges}
       />
 
       <QuantitySelector
