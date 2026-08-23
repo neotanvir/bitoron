@@ -1,6 +1,9 @@
 import { runWalletProjectionTests } from "../src/lib/finance/WalletProjectionService.test";
 import { runSecurityDepositTests } from "../src/lib/finance/securityDeposit.test";
 import { runDeliveryZoneRegressionTests } from "../src/lib/delivery/deliveryZone.test";
+import { runRbacUnitTests } from "../src/lib/admin/rbac.test";
+import { runRoleActionsRulesTests } from "../src/app/actions/admin/roleActions.test";
+import { runUserActionsRulesTests } from "../src/app/actions/admin/userActions.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -8,6 +11,27 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    runRbacUnitTests();
+  } catch (error) {
+    console.error("❌ RBAC Hierarchy suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runRoleActionsRulesTests();
+  } catch (error) {
+    console.error("❌ Role Actions Privilege Boundary suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runUserActionsRulesTests();
+  } catch (error) {
+    console.error("❌ User Actions Privilege Boundary suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     await runWalletProjectionTests();
