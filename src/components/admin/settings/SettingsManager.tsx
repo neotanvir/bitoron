@@ -241,21 +241,6 @@ export default function SettingsManager({
             }
           />
         </div>
-        <ToggleField
-          label="Same-day delivery (Dhaka)"
-          hint="Show same-day delivery for eligible Dhaka areas."
-          checked={draft.delivery.sameDayAvailable}
-          onChange={(sameDayAvailable) =>
-            patch({ delivery: { ...draft.delivery, sameDayAvailable } })
-          }
-        />
-        {draft.delivery.sameDayAvailable && (
-          <TextField
-            label="Same-day ETA"
-            value={draft.delivery.sameDayEta}
-            onChange={(v) => patch({ delivery: { ...draft.delivery, sameDayEta: v } })}
-          />
-        )}
       </Card>
 
       <Card title="Reseller security deposit">
