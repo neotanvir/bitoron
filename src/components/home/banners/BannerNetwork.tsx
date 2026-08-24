@@ -18,7 +18,7 @@ import {
  */
 export default function BannerNetwork() {
   return (
-    <div className="relative flex size-full flex-col justify-between overflow-hidden bg-gradient-to-br from-primary-500 via-rose-500 to-rose-600 p-7 text-white sm:p-10">
+    <div className="relative flex size-full flex-col justify-between overflow-hidden bg-gradient-to-br from-primary-500 via-primary-600 to-primary-700 p-7 text-white sm:p-10">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-12 top-10 size-72 rounded-full bg-white/10 blur-3xl"

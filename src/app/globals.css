@@ -40,15 +40,23 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  --color-primary-50: var(--color-primary-50);
-  --color-primary-100: var(--color-primary-100);
-  --color-primary-200: var(--color-primary-200);
-  --color-primary-400: var(--color-primary-400);
-  --color-primary-500: var(--color-primary-500);
-  --color-primary-600: var(--color-primary-600);
-  --color-primary-700: var(--color-primary-700);
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-light: var(--color-primary-light);
+  --color-secondary: var(--color-secondary);
+  --color-accent: var(--color-accent);
+  --color-hero: var(--color-hero);
+  --color-on-primary: var(--color-on-primary);
 
-  --color-accent-500: var(--color-accent-500);
+  --color-primary-50: var(--color-primary-light);
+  --color-primary-100: var(--color-primary-light);
+  --color-primary-200: #fed7aa;
+  --color-primary-400: var(--color-primary);
+  --color-primary-500: var(--color-primary);
+  --color-primary-600: var(--color-primary-hover);
+  --color-primary-700: var(--color-primary-hover);
+
+  --color-accent-500: var(--color-accent);
 
   --color-success-500: var(--color-success-500);
   --color-success-600: var(--color-success-600);
