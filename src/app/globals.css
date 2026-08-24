@@ -6,15 +6,24 @@
   --background: #ffffff;
   --foreground: #1f2937;
 
-  --color-primary-50: #fff7ed;
-  --color-primary-100: #ffedd5;
-  --color-primary-200: #fed7aa;
-  --color-primary-400: #fb923c;
-  --color-primary-500: #f2711d;
-  --color-primary-600: #d9600f;
-  --color-primary-700: #b34c0b;
+  /* Theme & Branding Custom Properties */
+  --color-primary: #FD8C23;
+  --color-primary-hover: #E87916;
+  --color-primary-light: #FFF3E6;
+  --color-secondary: #4B5563;
+  --color-accent: #FD8C23;
+  --color-hero: #FD8C23;
+  --color-on-primary: #FFFFFF;
 
-  --color-accent-500: #f2542d;
+  --color-primary-50: var(--color-primary-light);
+  --color-primary-100: var(--color-primary-light);
+  --color-primary-200: #fed7aa;
+  --color-primary-400: var(--color-primary);
+  --color-primary-500: var(--color-primary);
+  --color-primary-600: var(--color-primary-hover);
+  --color-primary-700: var(--color-primary-hover);
+
+  --color-accent-500: var(--color-accent);
 
   --color-success-500: #16a34a;
   --color-success-600: #15803d;

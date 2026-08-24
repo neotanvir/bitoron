@@ -544,3 +544,62 @@ export async function updateSeoAndTrackingSettingsAction(
     return { success: false, error: message };
   }
 }
+
+export async function getThemeSettingsAction(): Promise<
+  { success: true; config: import("@/lib/theme/themeSettings").ThemeConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getThemeConfig } = await import("@/lib/theme/themeSettings");
+    const config = await getThemeConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load theme settings.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateThemeSettingsAction(
+  input: import("@/lib/theme/themeSettings").ThemeConfig,
+): Promise<
+  { success: true; config: import("@/lib/theme/themeSettings").ThemeConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setThemeConfig, isValidHexColor } = await import("@/lib/theme/themeSettings");
+
+    const fields: (keyof import("@/lib/theme/themeSettings").ThemeConfig)[] = [
+      "primaryColor",
+      "primaryHoverColor",
+      "primaryLightColor",
+      "secondaryColor",
+      "accentColor",
+      "heroBackgroundColor",
+      "textOnPrimaryColor",
+    ];
+
+    for (const field of fields) {
+      if (!input[field] || !isValidHexColor(input[field])) {
+        return { success: false, error: `Invalid HEX color code for ${field}.` };
+      }
+    }
+
+    const saved = await setThemeConfig(input);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "THEME_SETTINGS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "site_theme_config",
+      remarks: `Updated theme colors (Primary: ${saved.primaryColor}, Hover: ${saved.primaryHoverColor})`,
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/admin/settings");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update theme settings.";
+    return { success: false, error: message };
+  }
+}

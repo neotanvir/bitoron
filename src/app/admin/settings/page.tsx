@@ -10,6 +10,7 @@ import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderRec
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { getMarketingStatsConfigWithMeta } from "@/lib/marketing/marketingStats";
 import { getSeoAndTrackingConfigWithMeta } from "@/lib/seo/trackingSettings";
+import { getThemeConfigWithMeta } from "@/lib/theme/themeSettings";
 
 export default async function AdminSettingsPage() {
   const [
@@ -21,6 +22,7 @@ export default async function AdminSettingsPage() {
     siteIdentityInfo,
     marketingStats,
     seoTracking,
+    themeConfig,
   ] = await Promise.all([
     getDeliveryChargesWithMeta(),
     getDefaultResellerSecurityDepositWithMeta(),
@@ -30,6 +32,7 @@ export default async function AdminSettingsPage() {
     getSiteIdentityInfo(),
     getMarketingStatsConfigWithMeta(),
     getSeoAndTrackingConfigWithMeta(),
+    getThemeConfigWithMeta(),
   ]);
 
   return (
@@ -82,6 +85,8 @@ export default async function AdminSettingsPage() {
         initialMarketingStatsUpdatedAt={marketingStats.updatedAt ? marketingStats.updatedAt.toISOString() : null}
         initialSeoTrackingConfig={seoTracking.config}
         initialSeoTrackingUpdatedAt={seoTracking.updatedAt ? seoTracking.updatedAt.toISOString() : null}
+        initialThemeConfig={themeConfig.config}
+        initialThemeUpdatedAt={themeConfig.updatedAt ? themeConfig.updatedAt.toISOString() : null}
       />
     </div>
   );

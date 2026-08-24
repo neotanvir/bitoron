@@ -10,6 +10,7 @@ import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { rootMetadata } from "@/lib/seo";
 import { getSeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
+import { getThemeConfig, generateThemeCssVariables } from "@/lib/theme/themeSettings";
 import GlobalTrackingScripts from "@/components/seo/GlobalTrackingScripts";
 
 const geistSans = Geist({
@@ -32,15 +33,22 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [initialUser, footerContactInfo, siteIdentity, seoConfig] = await Promise.all([
+  const [initialUser, footerContactInfo, siteIdentity, seoConfig, themeConfig] = await Promise.all([
     tryGetAuthenticatedUser(),
     getSiteFooterContactInfo(),
     getSiteIdentityInfo(),
     getSeoAndTrackingConfig(),
+    getThemeConfig(),
   ]);
 
   return (
     <html lang="en">
+      <head>
+        <style
+          id="bitoron-theme-variables"
+          dangerouslySetInnerHTML={{ __html: generateThemeCssVariables(themeConfig) }}
+        />
+      </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <GlobalTrackingScripts config={seoConfig} />
         <AuthProvider initialUser={initialUser}>

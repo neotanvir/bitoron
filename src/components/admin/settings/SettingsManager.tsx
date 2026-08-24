@@ -28,9 +28,11 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 import SiteContactForm from "@/components/admin/settings/SiteContactForm";
 import SiteIdentityForm from "@/components/admin/settings/SiteIdentityForm";
 import SeoTrackingForm from "@/components/admin/settings/SeoTrackingForm";
+import ThemeSettingsForm from "@/components/admin/settings/ThemeSettingsForm";
 import type { SiteFooterContactInfo, SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import type { MarketingStatsConfig } from "@/lib/marketing/marketingStats";
 import type { SeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
+import type { ThemeConfig } from "@/lib/theme/themeSettings";
 
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
@@ -46,6 +48,8 @@ interface SettingsManagerProps {
   initialMarketingStatsUpdatedAt: string | null;
   initialSeoTrackingConfig: SeoAndTrackingConfig;
   initialSeoTrackingUpdatedAt: string | null;
+  initialThemeConfig: ThemeConfig;
+  initialThemeUpdatedAt: string | null;
 }
 
 export default function SettingsManager({
@@ -62,6 +66,8 @@ export default function SettingsManager({
   initialMarketingStatsUpdatedAt,
   initialSeoTrackingConfig,
   initialSeoTrackingUpdatedAt,
+  initialThemeConfig,
+  initialThemeUpdatedAt,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -292,6 +298,11 @@ export default function SettingsManager({
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
         <Button onClick={save}>Save Settings</Button>
       </div>
+
+      <ThemeSettingsForm
+        initialConfig={initialThemeConfig}
+        initialUpdatedAt={initialThemeUpdatedAt}
+      />
 
       <SeoTrackingForm
         initialConfig={initialSeoTrackingConfig}
