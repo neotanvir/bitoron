@@ -18,10 +18,14 @@
   --color-primary-50: var(--color-primary-light);
   --color-primary-100: var(--color-primary-light);
   --color-primary-200: #fed7aa;
+  --color-primary-300: color-mix(in srgb, var(--color-primary) 35%, var(--color-primary-light) 65%);
   --color-primary-400: var(--color-primary);
   --color-primary-500: var(--color-primary);
   --color-primary-600: var(--color-primary-hover);
   --color-primary-700: var(--color-primary-hover);
+  --color-primary-800: color-mix(in srgb, var(--color-primary-hover) 75%, black 25%);
+  --color-primary-900: color-mix(in srgb, var(--color-primary-hover) 60%, black 40%);
+  --color-primary-950: color-mix(in srgb, var(--color-primary-hover) 45%, black 55%);
 
   --color-accent-500: var(--color-accent);
 
@@ -32,6 +36,7 @@
   --color-ink-800: #1f2937;
   --color-ink-600: #4b5563;
   --color-ink-400: #9ca3af;
+  --color-ink-950: #0b0e13;
 }
 
 @theme inline {
@@ -51,10 +56,14 @@
   --color-primary-50: var(--color-primary-light);
   --color-primary-100: var(--color-primary-light);
   --color-primary-200: #fed7aa;
+  --color-primary-300: var(--color-primary-300);
   --color-primary-400: var(--color-primary);
   --color-primary-500: var(--color-primary);
   --color-primary-600: var(--color-primary-hover);
   --color-primary-700: var(--color-primary-hover);
+  --color-primary-800: var(--color-primary-800);
+  --color-primary-900: var(--color-primary-900);
+  --color-primary-950: var(--color-primary-950);
 
   --color-accent-500: var(--color-accent);
 
@@ -65,6 +74,7 @@
   --color-ink-800: var(--color-ink-800);
   --color-ink-600: var(--color-ink-600);
   --color-ink-400: var(--color-ink-400);
+  --color-ink-950: var(--color-ink-950);
 
   --breakpoint-xs: 480px;
 }
