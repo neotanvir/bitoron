@@ -32,18 +32,18 @@ export default async function StatsBanner() {
   if (activeStats.length === 0) return null;
 
   return (
-    <section className="bg-primary-600 py-12 sm:py-14" aria-label="Platform statistics">
+    <section className="bg-hero py-12 sm:py-14" aria-label="Platform statistics">
       <Container>
         <ul className="grid grid-cols-2 gap-y-8 text-center sm:grid-cols-5">
           {activeStats.map((stat) => {
             const IconComponent = ICON_MAP[stat.iconName || "Users"] || Users;
             return (
               <li key={stat.id} className="flex flex-col items-center gap-2">
-                <IconComponent className="size-6 text-white/80" aria-hidden="true" />
-                <span className="text-2xl font-extrabold text-white sm:text-3xl">
+                <IconComponent className="size-6 text-on-primary/80" aria-hidden="true" />
+                <span className="text-2xl font-extrabold text-on-primary sm:text-3xl">
                   {stat.value}
                 </span>
-                <span className="text-xs font-medium text-white/80 sm:text-sm">
+                <span className="text-xs font-medium text-on-primary/80 sm:text-sm">
                   {stat.title}
                 </span>
               </li>

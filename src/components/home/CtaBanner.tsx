@@ -6,9 +6,9 @@ export default function CtaBanner() {
   return (
     <section className="py-14 sm:py-16">
       <Container>
-        <div className="relative overflow-hidden rounded-3xl bg-primary-600 px-6 py-10 sm:px-10 sm:py-14">
+        <div className="relative overflow-hidden rounded-3xl bg-hero px-6 py-10 sm:px-10 sm:py-14">
           <div className="relative z-10 max-w-xl">
-            <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
+            <h2 className="text-2xl font-extrabold text-on-primary sm:text-3xl">
               Ready to Start Your Journey?
             </h2>
             <p className="mt-2 text-primary-50">

@@ -12,7 +12,7 @@ const variantClasses: Record<Variant, string> = {
   // narrower than a bordered sibling, since the border is added on top of an
   // otherwise-equal flex-basis-0 distribution.
   primary:
-    "border border-transparent bg-primary-600 text-white hover:bg-primary-700 shadow-sm hover:shadow-md focus-visible:ring-primary-600",
+    "border border-transparent bg-primary-600 text-on-primary hover:bg-primary-700 shadow-sm hover:shadow-md focus-visible:ring-primary-600",
   secondary:
     "bg-white text-ink-800 border border-gray-200 hover:bg-gray-50 shadow-2xs hover:shadow-sm focus-visible:ring-primary-600",
   outline:
