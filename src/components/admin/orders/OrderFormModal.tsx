@@ -10,6 +10,7 @@ import { getAdminUsersAction, type AdminUserRow } from "@/app/actions/admin/user
 import { getAdminProductsAction, type AdminProductListItem } from "@/app/actions/admin/catalogActions";
 import { getAdminResellersAction, type AdminResellerListItem } from "@/app/actions/admin/resellerAdminActions";
 import { useToast } from "@/components/ui/ToastProvider";
+import BangladeshLocationSelect from "@/components/checkout/BangladeshLocationSelect";
 
 interface DraftItem {
   key: string;
@@ -135,8 +136,8 @@ export default function OrderFormModal({ onClose, onCreated }: OrderFormModalPro
       setError("Customer name and phone are required.");
       return;
     }
-    if (!line1.trim() || !district.trim()) {
-      setError("Shipping address and district are required.");
+    if (!line1.trim() || !district.trim() || !city.trim()) {
+      setError("Shipping address, district, and city/upazila are required.");
       return;
     }
     if (items.some((item) => !item.productId)) {
@@ -219,14 +220,18 @@ export default function OrderFormModal({ onClose, onCreated }: OrderFormModalPro
           <TextField label="Email (optional)" type="email" value={email} onChange={setEmail} />
         </section>
 
-        <section className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <TextField label="Address" required value={line1} onChange={setLine1} placeholder="House, road, area" />
-          </div>
-          <TextField label="Address line 2 (optional)" value={line2} onChange={setLine2} />
-          <TextField label="City" value={city} onChange={setCity} />
-          <TextField label="District" required value={district} onChange={setDistrict} />
-          <TextField label="Postcode" value={postcode} onChange={setPostcode} />
+        <section className="flex flex-col gap-4">
+          <TextField label="Address" required value={line1} onChange={setLine1} placeholder="House, road, area" />
+          <TextField label="Address line 2 (optional)" value={line2} onChange={setLine2} placeholder="Apartment, landmark" />
+          <BangladeshLocationSelect
+            districtValue={district}
+            cityValue={city}
+            districtError={error && !district ? "District is required" : undefined}
+            cityError={error && !city ? "City / Upazila is required" : undefined}
+            onDistrictChange={setDistrict}
+            onCityChange={setCity}
+          />
+          <TextField label="Postcode (optional)" value={postcode} onChange={setPostcode} placeholder="1000" />
         </section>
 
         <section className="flex flex-col gap-3">

@@ -271,8 +271,12 @@ export async function createAdminOrderAction(
     if (!input.customerName?.trim() || !input.phone?.trim()) {
       return { success: false, error: "Customer name and phone are required." };
     }
-    if (!input.shippingAddress?.line1?.trim() || !input.shippingAddress?.district?.trim()) {
-      return { success: false, error: "Shipping address and district are required." };
+    if (
+      !input.shippingAddress?.line1?.trim() ||
+      !input.shippingAddress?.district?.trim() ||
+      !input.shippingAddress?.city?.trim()
+    ) {
+      return { success: false, error: "Shipping address, district, and city/upazila are required." };
     }
     if (!input.items || input.items.length === 0) {
       return { success: false, error: "At least one item is required." };
@@ -310,7 +314,7 @@ export async function createAdminOrderAction(
         phone: input.phone.trim(),
         line1: input.shippingAddress.line1.trim(),
         line2: input.shippingAddress.line2?.trim() || null,
-        city: input.shippingAddress.city.trim() || input.shippingAddress.district.trim(),
+        city: input.shippingAddress.city.trim(),
         district: input.shippingAddress.district.trim(),
         postcode: input.shippingAddress.postcode?.trim() || "1000",
         type: "SHIPPING",
