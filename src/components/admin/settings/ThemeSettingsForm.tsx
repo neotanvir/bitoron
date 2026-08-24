@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { updateThemeSettingsAction } from "@/app/actions/admin/settingsActions";
 import { useToast } from "@/components/ui/ToastProvider";
-import { isValidHexColor, normalizeHexColor, type ThemeConfig } from "@/lib/theme/themeConfig";
+import {
+  DEFAULT_THEME_CONFIG,
+  isValidHexColor,
+  normalizeHexColor,
+  type ThemeConfig,
+} from "@/lib/theme/themeConfig";
 
 interface ThemeSettingsFormProps {
   initialConfig: ThemeConfig;
@@ -62,6 +68,7 @@ export default function ThemeSettingsForm({ initialConfig, initialUpdatedAt }: T
   const [updatedAt, setUpdatedAt] = useState<string | null>(initialUpdatedAt);
   const [errors, setErrors] = useState<Partial<Record<keyof ThemeConfig, string>>>({});
   const [saving, setSaving] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
 
   function patchConfig(patch: Partial<ThemeConfig>) {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -242,14 +249,32 @@ export default function ThemeSettingsForm({ initialConfig, initialUpdatedAt }: T
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-gray-100 pt-4">
+      <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-xs text-ink-400">
           {updatedAt ? `Last saved: ${new Date(updatedAt).toLocaleString()}` : "Using default Bitoron theme"}
         </span>
-        <Button onClick={handleSave} disabled={saving}>
-          {saving ? "Saving…" : "Save Theme & Branding Colors"}
-        </Button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Button type="button" variant="secondary" onClick={() => setResetOpen(true)} disabled={saving}>
+            Reset to Default Colors
+          </Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? "Saving…" : "Save Theme & Branding Colors"}
+          </Button>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={resetOpen}
+        title="Reset all theme colors to Bitoron default branding colors?"
+        description="This won't be saved until you click “Save Theme & Branding Colors”."
+        confirmLabel="Reset Colors"
+        onConfirm={() => {
+          setConfig({ ...DEFAULT_THEME_CONFIG });
+          setErrors({});
+          setResetOpen(false);
+        }}
+        onCancel={() => setResetOpen(false)}
+      />
     </section>
   );
 }
