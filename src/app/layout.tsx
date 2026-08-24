@@ -9,6 +9,8 @@ import { ToastProvider } from "@/components/ui/ToastProvider";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { rootMetadata } from "@/lib/seo";
+import { getSeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
+import GlobalTrackingScripts from "@/components/seo/GlobalTrackingScripts";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,29 +22,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = rootMetadata();
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSeoAndTrackingConfig();
+  return rootMetadata(config);
+}
 
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [initialUser, footerContactInfo, siteIdentity] = await Promise.all([
+  const [initialUser, footerContactInfo, siteIdentity, seoConfig] = await Promise.all([
     tryGetAuthenticatedUser(),
     getSiteFooterContactInfo(),
     getSiteIdentityInfo(),
+    getSeoAndTrackingConfig(),
   ]);
 
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <GlobalTrackingScripts config={seoConfig} />
         <AuthProvider initialUser={initialUser}>
           <ToastProvider>
             <CartProvider>
               <WishlistProvider>
-                <StorefrontFrame footerContactInfo={footerContactInfo} siteIdentity={siteIdentity}>{children}</StorefrontFrame>
+                <StorefrontFrame footerContactInfo={footerContactInfo} siteIdentity={siteIdentity}>
+                  {children}
+                </StorefrontFrame>
               </WishlistProvider>
             </CartProvider>
           </ToastProvider>

@@ -27,8 +27,10 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 import SiteContactForm from "@/components/admin/settings/SiteContactForm";
 import SiteIdentityForm from "@/components/admin/settings/SiteIdentityForm";
+import SeoTrackingForm from "@/components/admin/settings/SeoTrackingForm";
 import type { SiteFooterContactInfo, SiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import type { MarketingStatsConfig } from "@/lib/marketing/marketingStats";
+import type { SeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
 
 interface SettingsManagerProps {
   initialDeliveryCharges: DeliveryCharges;
@@ -42,6 +44,8 @@ interface SettingsManagerProps {
   initialIdentityInfo: SiteIdentityInfo;
   initialMarketingStats: MarketingStatsConfig;
   initialMarketingStatsUpdatedAt: string | null;
+  initialSeoTrackingConfig: SeoAndTrackingConfig;
+  initialSeoTrackingUpdatedAt: string | null;
 }
 
 export default function SettingsManager({
@@ -56,6 +60,8 @@ export default function SettingsManager({
   initialIdentityInfo,
   initialMarketingStats,
   initialMarketingStatsUpdatedAt,
+  initialSeoTrackingConfig,
+  initialSeoTrackingUpdatedAt,
 }: SettingsManagerProps) {
   const settings = useSettings();
   const hydrated = useAdminHydrated();
@@ -286,6 +292,11 @@ export default function SettingsManager({
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
         <Button onClick={save}>Save Settings</Button>
       </div>
+
+      <SeoTrackingForm
+        initialConfig={initialSeoTrackingConfig}
+        initialUpdatedAt={initialSeoTrackingUpdatedAt}
+      />
 
       <Card title="Danger zone">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

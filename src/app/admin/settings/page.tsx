@@ -9,6 +9,7 @@ import { getOrderNotificationReceiverEmails } from "@/lib/notifications/orderRec
 
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { getMarketingStatsConfigWithMeta } from "@/lib/marketing/marketingStats";
+import { getSeoAndTrackingConfigWithMeta } from "@/lib/seo/trackingSettings";
 
 export default async function AdminSettingsPage() {
   const [
@@ -19,6 +20,7 @@ export default async function AdminSettingsPage() {
     siteContactInfo,
     siteIdentityInfo,
     marketingStats,
+    seoTracking,
   ] = await Promise.all([
     getDeliveryChargesWithMeta(),
     getDefaultResellerSecurityDepositWithMeta(),
@@ -27,6 +29,7 @@ export default async function AdminSettingsPage() {
     getSiteFooterContactInfo(),
     getSiteIdentityInfo(),
     getMarketingStatsConfigWithMeta(),
+    getSeoAndTrackingConfigWithMeta(),
   ]);
 
   return (
@@ -77,6 +80,8 @@ export default async function AdminSettingsPage() {
         initialIdentityInfo={siteIdentityInfo}
         initialMarketingStats={marketingStats.config}
         initialMarketingStatsUpdatedAt={marketingStats.updatedAt ? marketingStats.updatedAt.toISOString() : null}
+        initialSeoTrackingConfig={seoTracking.config}
+        initialSeoTrackingUpdatedAt={seoTracking.updatedAt ? seoTracking.updatedAt.toISOString() : null}
       />
     </div>
   );

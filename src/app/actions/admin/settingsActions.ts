@@ -474,3 +474,73 @@ export async function updateSiteIdentityAction(
     return { success: false, error: message };
   }
 }
+
+export async function getSeoAndTrackingSettingsAction(): Promise<
+  { success: true; config: import("@/lib/seo/trackingSettings").SeoAndTrackingConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getSeoAndTrackingConfig } = await import("@/lib/seo/trackingSettings");
+    const config = await getSeoAndTrackingConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load SEO and tracking settings.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateSeoAndTrackingSettingsAction(
+  input: import("@/lib/seo/trackingSettings").SeoAndTrackingConfig,
+): Promise<
+  { success: true; config: import("@/lib/seo/trackingSettings").SeoAndTrackingConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setSeoAndTrackingConfig } = await import("@/lib/seo/trackingSettings");
+
+    const saved = await setSeoAndTrackingConfig({
+      siteTitle: input.siteTitle?.trim() || "",
+      metaDescription: input.metaDescription?.trim() || "",
+      metaKeywords: input.metaKeywords?.trim() || "",
+      canonicalUrl: input.canonicalUrl?.trim() || "",
+      robotsIndexing: input.robotsIndexing === "noindex_nofollow" ? "noindex_nofollow" : "index_follow",
+
+      ogTitle: input.ogTitle?.trim() || "",
+      ogDescription: input.ogDescription?.trim() || "",
+      ogImage: input.ogImage?.trim() || "",
+
+      twitterTitle: input.twitterTitle?.trim() || "",
+      twitterDescription: input.twitterDescription?.trim() || "",
+      twitterImage: input.twitterImage?.trim() || "",
+
+      googleSearchConsoleVerification: input.googleSearchConsoleVerification?.trim() || "",
+      bingWebmasterVerification: input.bingWebmasterVerification?.trim() || "",
+      customVerificationName: input.customVerificationName?.trim() || "",
+      customVerificationContent: input.customVerificationContent?.trim() || "",
+
+      googleAnalyticsId: input.googleAnalyticsId?.trim() || "",
+      googleTagManagerId: input.googleTagManagerId?.trim() || "",
+
+      metaPixelId: input.metaPixelId?.trim() || "",
+      googleAdsConversionId: input.googleAdsConversionId?.trim() || "",
+      googleAdsConversionLabel: input.googleAdsConversionLabel?.trim() || "",
+      tikTokPixelId: input.tikTokPixelId?.trim() || "",
+    });
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "SEO_TRACKING_SETTINGS_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "site_seo_tracking_config",
+      remarks: `Updated SEO & Tracking settings (Title: ${saved.siteTitle})`,
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/admin/settings");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update SEO and tracking settings.";
+    return { success: false, error: message };
+  }
+}

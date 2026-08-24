@@ -13,6 +13,7 @@ import { runImageSyncUnitTests } from "../src/lib/admin/products/imageSync.test"
 import { runMediaResolverUnitTests } from "../src/lib/media/resolver.test";
 import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
 import { runEarlySettlementUnitTests } from "../src/lib/finance/earlySettlement.test";
+import { runSeoUnitTests } from "../src/lib/seo.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -123,6 +124,13 @@ async function main() {
     runDeliveryZoneRegressionTests();
   } catch (error) {
     console.error("❌ DeliveryZone suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runSeoUnitTests();
+  } catch (error) {
+    console.error("❌ SEO & Tracking Settings suite failed:", error);
     hasErrors = true;
   }
 
