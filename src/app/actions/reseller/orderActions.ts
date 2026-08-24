@@ -157,8 +157,12 @@ export async function createResellerOrderAction(
       return { success: false, error: "Customer name and phone number are required." };
     }
 
-    if (!input.shippingAddress?.line1?.trim() || !input.shippingAddress?.district?.trim()) {
-      return { success: false, error: "Complete shipping address and district are required." };
+    if (
+      !input.shippingAddress?.line1?.trim() ||
+      !input.shippingAddress?.district?.trim() ||
+      !input.shippingAddress?.city?.trim()
+    ) {
+      return { success: false, error: "Complete shipping address, district, and city/upazila are required." };
     }
 
     if (!input.items || input.items.length === 0) {

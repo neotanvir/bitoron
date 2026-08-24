@@ -22,6 +22,7 @@ import {
 } from "@/app/actions/reseller/orderActions";
 import { uploadDepositProofImageAction } from "@/app/actions/reseller/depositProofActions";
 import ResellerOrderDetailModal from "@/components/reseller/ResellerOrderDetailModal";
+import BangladeshLocationSelect from "@/components/checkout/BangladeshLocationSelect";
 import { useRouter } from "next/navigation";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import ThemeToggle from "@/components/theme/ThemeToggle";
@@ -73,6 +74,7 @@ export default function ResellerDashboardClient({
   const [customerPhone, setCustomerPhone] = useState("");
   const [addressLine, setAddressLine] = useState("");
   const [district, setDistrict] = useState("");
+  const [city, setCity] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -347,8 +349,8 @@ export default function ResellerDashboardClient({
       return;
     }
 
-    if (!addressLine.trim() || !district.trim()) {
-      setOrderError("Complete delivery address and district are required.");
+    if (!addressLine.trim() || !district.trim() || !city.trim()) {
+      setOrderError("Complete delivery address, district, and city/upazila are required.");
       return;
     }
 
@@ -370,7 +372,7 @@ export default function ResellerDashboardClient({
         shippingAddress: {
           line1: addressLine.trim(),
           district: district.trim(),
-          city: district.trim(),
+          city: city.trim(),
         },
         items: [
           {
@@ -396,6 +398,7 @@ export default function ResellerDashboardClient({
       setCustomerPhone("");
       setAddressLine("");
       setDistrict("");
+      setCity("");
       router.refresh();
     });
   }
@@ -725,22 +728,22 @@ export default function ResellerDashboardClient({
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  label="Delivery Address"
-                  value={addressLine}
-                  onChange={setAddressLine}
-                  placeholder="House 12, Road 4, Sector 7"
-                  required
-                />
-                <TextField
-                  label="District / City"
-                  value={district}
-                  onChange={setDistrict}
-                  placeholder="e.g. Dhaka, Chittagong..."
-                  required
-                />
-              </div>
+              <TextField
+                label="Delivery Address"
+                value={addressLine}
+                onChange={setAddressLine}
+                placeholder="House 12, Road 4, Sector 7"
+                required
+              />
+
+              <BangladeshLocationSelect
+                districtValue={district}
+                cityValue={city}
+                districtError={orderError && !district ? "District is required" : undefined}
+                cityError={orderError && !city ? "City / Upazila is required" : undefined}
+                onDistrictChange={setDistrict}
+                onCityChange={setCity}
+              />
 
               {/* Product Selection */}
               <div className="flex flex-col gap-1.5">
