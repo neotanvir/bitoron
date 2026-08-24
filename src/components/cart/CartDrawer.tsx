@@ -32,7 +32,7 @@ export default function CartDrawer() {
     }
     let isMounted = true;
     validateCartInventoryAction(
-      items.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+      items.map((i) => ({ productId: i.product.id, variantId: i.product.variantId ?? null, quantity: i.quantity }))
     )
       .then((res) => {
         if (isMounted && res.success) {
@@ -111,14 +111,14 @@ export default function CartDrawer() {
 
               <ul className="flex flex-col gap-5">
                 {items.map((item) => (
-                  <li key={item.product.id}>
+                  <li key={item.product.id + (item.product.variantId ? `::${item.product.variantId}` : "")}>
                     <CartLineItem
                       item={item}
                       compact
                       onQuantityChange={(quantity) =>
-                        updateQuantity(item.product.id, quantity)
+                        updateQuantity(item.product.id, quantity, item.product.variantId)
                       }
-                      onRemove={() => removeItem(item.product.id)}
+                      onRemove={() => removeItem(item.product.id, item.product.variantId)}
                       onNavigate={closeCart}
                     />
                   </li>

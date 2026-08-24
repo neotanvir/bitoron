@@ -11,10 +11,10 @@ interface OrderSummaryProps {
   items: CartItem[];
   totals: OrderSummaryTotals;
   deliveryLabel: string;
-  /** When provided, each line item gets a remove control (checkout only — omit on read-only summaries like the order-success page). */
-  onRemove?: (productId: string) => void;
-  /** When provided, each line item gets a [-] qty [+] stepper (checkout only — omit on read-only summaries like the order-success page). */
-  onQuantityChange?: (productId: string, quantity: number) => void;
+  /** When provided, each line item gets a remove control (checkout only — omit on read-only summaries like the order-success page). Addressed by product+variant so variant lines are independent. */
+  onRemove?: (productId: string, variantId?: string) => void;
+  /** When provided, each line item gets a [-] qty [+] stepper (checkout only — omit on read-only summaries like the order-success page). Addressed by product+variant. */
+  onQuantityChange?: (productId: string, quantity: number, variantId?: string) => void;
 }
 
 export default function OrderSummary({ items, totals, deliveryLabel, onRemove, onQuantityChange }: OrderSummaryProps) {
@@ -24,7 +24,7 @@ export default function OrderSummary({ items, totals, deliveryLabel, onRemove, o
 
       <ul className="flex flex-col gap-4">
         {items.map(({ product, quantity }) => (
-          <li key={product.id} className="flex flex-col gap-2">
+          <li key={product.id + (product.variantId ? `::${product.variantId}` : "")} className="flex flex-col gap-2">
             <div className="flex items-start gap-3">
               <ProductImage
                 src={product.image}
@@ -34,12 +34,15 @@ export default function OrderSummary({ items, totals, deliveryLabel, onRemove, o
               />
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-1 text-sm font-medium text-ink-900">{product.name}</p>
-                <p className="text-xs text-ink-400">{product.brand}</p>
+                <p className="text-xs text-ink-400">
+                  {product.brand}
+                  {product.variantLabel ? ` · ${product.variantLabel}` : ""}
+                </p>
               </div>
               {onRemove && (
                 <button
                   type="button"
-                  onClick={() => onRemove(product.id)}
+                  onClick={() => onRemove(product.id, product.variantId)}
                   aria-label={`Remove ${product.name} from order`}
                   className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-400 transition-colors hover:bg-red-50 hover:text-accent-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
                 >
@@ -51,7 +54,7 @@ export default function OrderSummary({ items, totals, deliveryLabel, onRemove, o
               {onQuantityChange ? (
                 <QuantitySelector
                   quantity={quantity}
-                  onChange={(next) => onQuantityChange(product.id, next)}
+                  onChange={(next) => onQuantityChange(product.id, next, product.variantId)}
                   min={CART_MIN_QUANTITY}
                   max={CART_MAX_QUANTITY}
                   showLabel={false}

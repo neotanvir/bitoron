@@ -15,6 +15,11 @@ import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
 import { runEarlySettlementUnitTests } from "../src/lib/finance/earlySettlement.test";
 import { runSeoUnitTests } from "../src/lib/seo.test";
 import { runThemeUnitTests } from "../src/lib/theme/themeSettings.test";
+import { runCartVariantOperationTests } from "../src/lib/cart/operations.test";
+import { runCheckoutServerValidationTests } from "../src/lib/checkout/validationServer.test";
+import { runCouponPerUserLimitTests } from "../src/lib/checkout/couponRules.test";
+import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontPricing.test";
+import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -139,6 +144,41 @@ async function main() {
     runThemeUnitTests();
   } catch (error) {
     console.error("❌ Theme & Branding Settings suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCartVariantOperationTests();
+  } catch (error) {
+    console.error("❌ Cart Variant Operations suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCheckoutServerValidationTests();
+  } catch (error) {
+    console.error("❌ Checkout Server-Side Validation suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCouponPerUserLimitTests();
+  } catch (error) {
+    console.error("❌ Coupon Per-User Limit suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runStorefrontViewerPricingTests();
+  } catch (error) {
+    console.error("❌ Storefront Viewer Pricing suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runAuthConfigGuardTests();
+  } catch (error) {
+    console.error("❌ Auth Config Guard suite failed:", error);
     hasErrors = true;
   }
 

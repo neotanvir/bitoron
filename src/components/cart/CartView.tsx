@@ -35,7 +35,7 @@ export default function CartView({ recommendations = [] }: CartViewProps) {
     }
     let isMounted = true;
     validateCartInventoryAction(
-      items.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+      items.map((i) => ({ productId: i.product.id, variantId: i.product.variantId ?? null, quantity: i.quantity }))
     )
       .then((res) => {
         if (isMounted && res.success) {
@@ -99,12 +99,14 @@ export default function CartView({ recommendations = [] }: CartViewProps) {
 
             <ul className="flex flex-col divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-white">
               {items.map((item) => (
-                <li key={item.product.id} className="p-4 sm:p-5">
+                <li key={item.product.id + (item.product.variantId ? `::${item.product.variantId}` : "")} className="p-4 sm:p-5">
                   <CartLineItem
                     item={item}
-                    onQuantityChange={(quantity) => updateQuantity(item.product.id, quantity)}
+                    onQuantityChange={(quantity) =>
+                      updateQuantity(item.product.id, quantity, item.product.variantId)
+                    }
                     onRemove={() => {
-                      removeItem(item.product.id);
+                      removeItem(item.product.id, item.product.variantId);
                       success(`Removed "${item.product.name}" from cart`);
                     }}
                   />

@@ -6,7 +6,7 @@ import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { formatTaka } from "@/lib/format";
 import { MIN_QUANTITY } from "@/lib/productDetail";
-import { getSelectedQuantity, getSelectedSellingPrice, subscribeSelectedQuantity } from "@/components/product-details/PurchasePanel";
+import { getSelectedQuantity, getSelectedSellingPrice, getSelectedVariant, subscribeSelectedQuantity } from "@/components/product-details/PurchasePanel";
 import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
 import type { Product } from "@/lib/types";
 
@@ -42,14 +42,14 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
 
   function handleAddToCart() {
     const customPrice = canSeeResellerInfo ? getSelectedSellingPrice(product.id) : undefined;
-    addItem(product, quantity, customPrice);
+    addItem(product, quantity, customPrice, getSelectedVariant(product.id));
     openCart();
   }
 
   function handleBuyNow() {
     setBusy(true);
     const customPrice = canSeeResellerInfo ? getSelectedSellingPrice(product.id) : undefined;
-    addItem(product, quantity, customPrice);
+    addItem(product, quantity, customPrice, getSelectedVariant(product.id));
     window.location.href = "/checkout";
   }
 

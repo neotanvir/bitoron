@@ -13,8 +13,8 @@ import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { useCanSeeResellerInfo } from "@/lib/auth/resellerAccess";
 import { useToast } from "@/components/ui/ToastProvider";
-import { MIN_QUANTITY } from "@/lib/productDetail";
-import type { ProductDetail } from "@/lib/productDetail";
+import { MIN_QUANTITY, resolveSelectedVariant } from "@/lib/productDetail";
+import type { ProductDetail, ResolvedVariantSelection } from "@/lib/productDetail";
 
 import type { DeliveryCharges } from "@/lib/delivery";
 
@@ -38,6 +38,7 @@ type QuantityListener = (quantity: number) => void;
 const quantityListeners = new Map<string, Set<QuantityListener>>();
 const quantityValues = new Map<string, number>();
 const sellingPriceValues = new Map<string, number>();
+const variantValues = new Map<string, ResolvedVariantSelection | undefined>();
 
 export function getSelectedQuantity(productId: string, fallback: number): number {
   return quantityValues.get(productId) ?? fallback;
@@ -45,6 +46,16 @@ export function getSelectedQuantity(productId: string, fallback: number): number
 
 export function getSelectedSellingPrice(productId: string): number | undefined {
   return sellingPriceValues.get(productId);
+}
+
+/**
+ * The DB-backed variant currently selected in this panel's VariantSelector
+ * (undefined when the product has no DB variants or the shown groups are
+ * authored display content that can't resolve to one) — consumed by
+ * `MobilePurchaseBar` so both buy paths add the exact same line.
+ */
+export function getSelectedVariant(productId: string): ResolvedVariantSelection | undefined {
+  return variantValues.get(productId);
 }
 
 export function subscribeSelectedQuantity(productId: string, listener: QuantityListener): () => void {
@@ -66,6 +77,7 @@ function clearSelectedQuantity(productId: string): void {
   quantityValues.delete(productId);
   quantityListeners.delete(productId);
   sellingPriceValues.delete(productId);
+  variantValues.delete(productId);
 }
 
 /**
@@ -101,17 +113,23 @@ export default function PurchasePanel({ product, productUrl, deliveryCharges }: 
       sellingPriceValues.set(product.id, resellerSellingPrice);
     }
   }, [product.id, resellerSellingPrice]);
+  // The selected variant is derived from the same groups/selections the
+  // VariantSelector renders — including its default (first option), so the
+  // mobile bar can never add a different line than this panel would.
+  useEffect(() => {
+    variantValues.set(product.id, resolveSelectedVariant(product.content.variants, selections));
+  }, [product.id, product.content.variants, selections]);
   useEffect(() => () => clearSelectedQuantity(product.id), [product.id]);
 
   function handleAddToCart() {
     const customPrice = canSeeResellerInfo ? resellerSellingPrice : undefined;
-    addItem(product, quantity, customPrice);
+    addItem(product, quantity, customPrice, variantValues.get(product.id));
     openCart();
   }
 
   function handleBuyNow() {
     const customPrice = canSeeResellerInfo ? resellerSellingPrice : undefined;
-    addItem(product, quantity, customPrice);
+    addItem(product, quantity, customPrice, variantValues.get(product.id));
     // Client-side navigation keeps the CartProvider mounted, so the item just
     // added is guaranteed to be in the cart when checkout renders. A full
     // `window.location` reload would race the provider's persist effect and

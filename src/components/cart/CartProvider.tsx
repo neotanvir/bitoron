@@ -21,6 +21,7 @@ import {
   updateItemQuantity as updateItemQuantityOp,
   type CartItem,
   type CartTotals,
+  type SelectedCartVariant,
 } from "@/lib/cart";
 
 interface CartContextValue {
@@ -30,9 +31,14 @@ interface CartContextValue {
   isOpen: boolean;
   /** True once the persisted cart has been loaded on the client. Lets pages avoid an empty-state flash during hydration. */
   hydrated: boolean;
-  addItem: (product: Product, quantity?: number, resellerSellingPrice?: number) => void;
-  removeItem: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  addItem: (
+    product: Product,
+    quantity?: number,
+    resellerSellingPrice?: number,
+    variant?: SelectedCartVariant,
+  ) => void;
+  removeItem: (productId: string, variantId?: string) => void;
+  updateQuantity: (productId: string, quantity: number, variantId?: string) => void;
   clear: () => void;
   openCart: () => void;
   closeCart: () => void;
@@ -65,16 +71,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     storageRef.current.save(items);
   }, [items, hydrated]);
 
-  const addItem = useCallback((product: Product, quantity: number = 1, resellerSellingPrice?: number) => {
-    setItems((prev) => addItemOp(prev, toCartProduct(product, resellerSellingPrice), quantity));
+  const addItem = useCallback(
+    (product: Product, quantity: number = 1, resellerSellingPrice?: number, variant?: SelectedCartVariant) => {
+      setItems((prev) => addItemOp(prev, toCartProduct(product, resellerSellingPrice, variant), quantity));
+    },
+    [],
+  );
+
+  const removeItem = useCallback((productId: string, variantId?: string) => {
+    setItems((prev) => removeItemOp(prev, productId, variantId));
   }, []);
 
-  const removeItem = useCallback((productId: string) => {
-    setItems((prev) => removeItemOp(prev, productId));
-  }, []);
-
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
-    setItems((prev) => updateItemQuantityOp(prev, productId, quantity));
+  const updateQuantity = useCallback((productId: string, quantity: number, variantId?: string) => {
+    setItems((prev) => updateItemQuantityOp(prev, productId, quantity, variantId));
   }, []);
 
   const clear = useCallback(() => setItems(clearItems()), []);

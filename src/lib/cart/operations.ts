@@ -14,18 +14,45 @@ export function clampCartQuantity(
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
+/** A DB-backed variant selected on the product page. */
+export interface SelectedCartVariant {
+  /** `ProductVariant.id` — sent to checkout so the exact variant is charged. */
+  id: string;
+  /** Display label, e.g. "Red" or "XL". */
+  label?: string;
+  /** Variant's own price, when it differs from the product-level price. */
+  price?: number;
+}
+
+/**
+ * True when a cart line is the same purchasable entity the caller is addressing
+ * — same product AND same variant. A missing `variantId` (pre-variant carts and
+ * variant-less products) only matches another missing one, so legacy lines keep
+ * behaving exactly as before.
+ */
+function lineMatches(item: CartItem, productId: string, variantId?: string): boolean {
+  return item.product.id === productId && (item.product.variantId ?? undefined) === variantId;
+}
+
 /**
  * Adapts a catalog `Product` into the denormalized `CartProduct` snapshot the
- * cart stores. Keeps the cart decoupled from the catalog's full shape.
+ * cart stores. Keeps the cart decoupled from the catalog's full shape. When a
+ * DB-backed variant was selected, its id/label/price are frozen into the
+ * snapshot alongside the product data.
  */
-export function toCartProduct(product: Product, resellerSellingPrice?: number): CartProduct {
-  const mspFloor = product.minSellingPrice || product.price;
+export function toCartProduct(
+  product: Product,
+  resellerSellingPrice?: number,
+  variant?: SelectedCartVariant,
+): CartProduct {
+  const basePrice = variant?.price ?? product.price;
+  const mspFloor = product.minSellingPrice || basePrice;
   const isCustomResellerPrice =
     typeof resellerSellingPrice === "number" &&
     !Number.isNaN(resellerSellingPrice) &&
     resellerSellingPrice >= mspFloor;
 
-  const effectivePrice = isCustomResellerPrice ? resellerSellingPrice : product.price;
+  const effectivePrice = isCustomResellerPrice ? resellerSellingPrice : basePrice;
   const resellerCost = product.resellerCost ?? Math.max(0, product.price - product.profit);
   const effectiveProfit = isCustomResellerPrice
     ? Math.max(0, resellerSellingPrice - resellerCost)
@@ -43,13 +70,16 @@ export function toCartProduct(product: Product, resellerSellingPrice?: number): 
     tone: product.tone,
     inStock: product.inStock,
     resellerSellingPrice: isCustomResellerPrice ? resellerSellingPrice : undefined,
+    variantId: variant?.id,
+    variantLabel: variant?.label,
   };
 }
 
 /**
- * Adds a product to the cart. If the line already exists, its quantity is
- * increased (clamped to the max); otherwise a new line is appended. Returns a
- * new array — inputs are never mutated.
+ * Adds a product to the cart. If a line for the same product+variant already
+ * exists, its quantity is increased (clamped to the max); otherwise a new line
+ * is appended — so the same product in two variants is two separate lines.
+ * Returns a new array — inputs are never mutated.
  */
 export function addItem(
   items: CartItem[],
@@ -57,11 +87,11 @@ export function addItem(
   quantity: number = 1,
 ): CartItem[] {
   const qty = clampCartQuantity(quantity);
-  const existing = items.find((item) => item.product.id === product.id);
+  const existing = items.find((item) => lineMatches(item, product.id, product.variantId));
 
   if (existing) {
     return items.map((item) =>
-      item.product.id === product.id
+      lineMatches(item, product.id, product.variantId)
         ? { ...item, quantity: clampCartQuantity(item.quantity + qty) }
         : item,
     );
@@ -70,20 +100,21 @@ export function addItem(
   return [...items, { product, quantity: qty }];
 }
 
-/** Removes a line by product id. */
-export function removeItem(items: CartItem[], productId: string): CartItem[] {
-  return items.filter((item) => item.product.id !== productId);
+/** Removes a line by product id (and variant id, when the line carries one). */
+export function removeItem(items: CartItem[], productId: string, variantId?: string): CartItem[] {
+  return items.filter((item) => !lineMatches(item, productId, variantId));
 }
 
-/** Sets an exact quantity for a line (clamped). */
+/** Sets an exact quantity for a line (clamped), addressed by product+variant. */
 export function updateItemQuantity(
   items: CartItem[],
   productId: string,
   quantity: number,
+  variantId?: string,
 ): CartItem[] {
   const qty = clampCartQuantity(quantity);
   return items.map((item) =>
-    item.product.id === productId ? { ...item, quantity: qty } : item,
+    lineMatches(item, productId, variantId) ? { ...item, quantity: qty } : item,
   );
 }
 

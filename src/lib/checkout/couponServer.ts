@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { couponPerUserLimitError } from "./couponRules";
 import type { CouponType } from "./types";
 
 export interface ResolvedCoupon {
@@ -18,8 +19,18 @@ export type CouponResolution = { ok: true; coupon: ResolvedCoupon } | { ok: fals
  * both when the customer applies a code at checkout and again when the order
  * is actually created, so a code that "applies" is guaranteed to still be
  * honored at submit time.
+ *
+ * `userId` (H6) enables the per-user redemption limit (`Coupon.perUserLimit`),
+ * counted from the buyer's prior orders. Callers pass it only for
+ * session-authenticated buyers — guest checkouts omit it, keeping guest
+ * behavior unchanged (the anonymous fallback account is shared, so its order
+ * history must not count against any individual guest).
  */
-export async function resolveCoupon(codeInput: string, subtotal: number): Promise<CouponResolution> {
+export async function resolveCoupon(
+  codeInput: string,
+  subtotal: number,
+  userId?: string | null,
+): Promise<CouponResolution> {
   const code = codeInput.trim().toUpperCase();
   if (!code) {
     return { ok: false, error: "Enter a coupon code." };
@@ -40,6 +51,16 @@ export async function resolveCoupon(codeInput: string, subtotal: number): Promis
       ok: false,
       error: coupon ? "This coupon is no longer valid." : "This coupon code is not valid.",
     };
+  }
+
+  if (userId && coupon.perUserLimit != null) {
+    const priorRedemptions = await prisma.order.count({
+      where: { couponId: coupon.id, userId },
+    });
+    const perUserError = couponPerUserLimitError(coupon.perUserLimit, priorRedemptions);
+    if (perUserError) {
+      return { ok: false, error: perUserError };
+    }
   }
 
   const rawDiscount =

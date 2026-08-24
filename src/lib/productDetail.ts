@@ -43,6 +43,14 @@ export interface VariantOption {
   swatch?: SwatchColor;
   /** On-hand units for this option; shown as "Stock: N" under the selector. */
   stock?: number;
+  /**
+   * Real `ProductVariant.id` this option maps to. Only set for DB-built groups
+   * (see `buildVariantGroups`); authored content options stay display-only and
+   * leave it unset, so checkout falls back to the product's primary variant.
+   */
+  variantId?: string;
+  /** The variant's own price, when it differs from the product-level price. */
+  price?: number;
 }
 
 /** A group of mutually exclusive options, e.g. "Color" or "Size". */
@@ -53,6 +61,37 @@ export interface VariantGroup {
   /** How the options render: swatches for color, pills otherwise. */
   type: "color" | "size" | "option";
   options: VariantOption[];
+}
+
+/** A DB-backed variant resolved from the selector state, ready for the cart. */
+export interface ResolvedVariantSelection {
+  /** `ProductVariant.id` — frozen into the cart line and sent to checkout. */
+  id: string;
+  /** Display label, e.g. "Red" or "XL". */
+  label: string;
+  /** The variant's own price, when it differs from the product-level price. */
+  price?: number;
+}
+
+/**
+ * Resolves the currently selected option into a DB-backed variant. DB-built
+ * groups (from `buildVariantGroups`) put the real `ProductVariant.id` on each
+ * option; authored display groups don't, and yield undefined — in that case
+ * checkout keeps its existing primary-variant fallback. The default (first)
+ * option counts as selected, matching what the selector renders.
+ */
+export function resolveSelectedVariant(
+  groups: VariantGroup[],
+  selections: Record<string, string>,
+): ResolvedVariantSelection | undefined {
+  for (const group of groups) {
+    const selectedId = selections[group.id] ?? group.options[0]?.id;
+    const option = group.options.find((o) => o.id === selectedId);
+    if (option?.variantId) {
+      return { id: option.variantId, label: option.label, price: option.price };
+    }
+  }
+  return undefined;
 }
 
 /** A question/answer pair shown in the FAQ tab. */

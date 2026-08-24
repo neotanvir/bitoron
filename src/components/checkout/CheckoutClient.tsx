@@ -94,7 +94,7 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
     }
     let isMounted = true;
     validateCartInventoryAction(
-      items.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+      items.map((i) => ({ productId: i.product.id, variantId: i.product.variantId ?? null, quantity: i.quantity }))
     )
       .then((res) => {
         if (isMounted && res.success) {
@@ -168,15 +168,19 @@ export default function CheckoutClient({ deliveryCharges }: CheckoutClientProps)
 
 
       // 1. Submit to Server Action to persist in PostgreSQL & execute atomic inventory reservation.
-      // Product IDs, quantities, and an optional reseller selling price are
-      // sent — the server resolves who's buying (from the session), the real
-      // price/cost floors (from the database), and rejects below-MSP reseller
-      // prices. Cost/profit are never accepted from the client.
+      // Product IDs, variant IDs, quantities, and an optional reseller selling
+      // price are sent — the server resolves who's buying (from the session),
+      // the real price/cost floors (from the database), and rejects below-MSP
+      // reseller prices. Cost/profit are never accepted from the client. The
+      // variantId pins each line to the exact DB variant the customer selected,
+      // so the right variant's price/SKU/stock is used — never a silent
+      // `variants[0]` fallback for carts that carry one.
       const serverResult = await submitStorefrontOrderAction({
         idempotencyKey: idempotencyKeyRef.current,
         createAccount,
         items: items.map((item) => ({
           productId: item.product.id,
+          variantId: item.product.variantId ?? null,
           quantity: item.quantity,
           resellerSellingPrice: item.product.resellerSellingPrice || item.product.price,
         })),

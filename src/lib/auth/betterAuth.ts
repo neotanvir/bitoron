@@ -25,6 +25,13 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
+    // H8: a successful password reset must invalidate every OTHER session on
+    // the account — otherwise a session stolen before the reset (the "I've been
+    // hacked" scenario) stays signed in after the owner reclaims the account.
+    // Better Auth only revokes sessions when this is explicitly true. The
+    // session performing the reset is exempt by the library itself, so the
+    // normal reset → set-new-password → sign-in flow is unaffected.
+    revokeSessionsOnPasswordReset: true,
     // Called by Better Auth's own /request-password-reset endpoint with a
     // pre-built, working reset URL (already pointed at our /reset-password
     // page — see `redirectTo` passed from betterAuthClient.ts). Swallow any

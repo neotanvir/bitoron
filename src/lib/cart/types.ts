@@ -20,6 +20,16 @@ export interface CartProduct {
   inStock: boolean;
   /** Custom selling price set by an authorized reseller on the product page. */
   resellerSellingPrice?: number;
+  /**
+   * Selected DB variant (`ProductVariant.id`) captured at add-to-cart time, so
+   * checkout charges/deducts the exact variant the customer chose. Absent for
+   * carts saved before variant threading and for variant-less products — the
+   * server then resolves the product's primary variant, the pre-variant
+   * behavior.
+   */
+  variantId?: string;
+  /** Display label of the selected variant, e.g. "Red" or "XL". */
+  variantLabel?: string;
 }
 
 export interface CartItem {

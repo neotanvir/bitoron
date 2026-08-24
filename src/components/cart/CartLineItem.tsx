@@ -58,6 +58,9 @@ export default function CartLineItem({
             >
               {product.name}
             </Link>
+            {product.variantLabel && (
+              <span className="text-xs font-medium text-ink-500">{product.variantLabel}</span>
+            )}
           </div>
 
           <button

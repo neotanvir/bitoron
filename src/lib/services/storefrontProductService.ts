@@ -45,6 +45,7 @@ interface PrismaVariantWithInventory {
   id: string;
   sku: string;
   name: string;
+  price?: number | object | null;
   inventory?: {
     quantity: number;
     reserved: number;
@@ -90,8 +91,18 @@ interface PrismaProductWithRelations {
 export class StorefrontProductService {
   /**
    * Transforms a Prisma Product record into a storefront `Product` object.
+   *
+   * `includeResellerPricing` (H2): reseller-only money fields — `profit`,
+   * `resellerCost`, `minSellingPrice` — are business-sensitive wholesale data.
+   * They are zeroed for non-reseller viewers so they never reach the client
+   * payload (RSC/Flight data in page HTML), where any visitor could read them.
+   * Every UI surface that displays them is already reseller-gated, so this only
+   * affects the serialized payload, and reseller viewers still get real values.
    */
-  public mapPrismaToProduct(p: PrismaProductWithRelations): Product {
+  public mapPrismaToProduct(
+    p: PrismaProductWithRelations,
+    includeResellerPricing = false,
+  ): Product {
     const categorySlug = p.category?.slug ?? "general";
     const brandName = p.brand?.name ?? "Bitoron";
 
@@ -137,9 +148,12 @@ export class StorefrontProductService {
       price,
       originalPrice: compareAtPrice,
       discountPercent,
-      profit,
-      resellerCost,
-      minSellingPrice: Number(p.minSellingPrice ?? 0),
+      // Zeroed for non-reseller viewers — see the `includeResellerPricing`
+      // note on this method. `ResellerProfitPill` and every other consumer
+      // already treat 0/absent as "nothing to show".
+      profit: includeResellerPricing ? profit : 0,
+      resellerCost: includeResellerPricing ? resellerCost : 0,
+      minSellingPrice: includeResellerPricing ? Number(p.minSellingPrice ?? 0) : 0,
       rating: Number(p.ratingAverage || 4.5),
       reviewCount: Number(p.ratingCount || 12),
       soldCount: 15 + Number(p.ratingCount || 0) * 4,
@@ -204,7 +218,9 @@ export class StorefrontProductService {
       orderBy: { createdAt: "desc" },
     });
 
-    return records.map((r) => this.mapPrismaToProduct(r as unknown as PrismaProductWithRelations));
+    return records.map((r) =>
+      this.mapPrismaToProduct(r as unknown as PrismaProductWithRelations, viewerIsReseller),
+    );
   }
 
   /**
@@ -247,7 +263,7 @@ export class StorefrontProductService {
       category: { name: string; slug: string };
     };
 
-    const baseProduct = this.mapPrismaToProduct(typedRecord);
+    const baseProduct = this.mapPrismaToProduct(typedRecord, viewerIsReseller);
 
     // Build Gallery
     const gallery: GalleryImage[] = baseProduct.images.map((src, index) => ({
@@ -302,9 +318,15 @@ export class StorefrontProductService {
 
   private buildVariantGroups(variants?: PrismaVariantWithInventory[]): VariantGroup[] {
     if (!variants || variants.length === 0) return [];
+    // `variantId` marks these options as DB-backed: the option id IS the
+    // ProductVariant.id, so the buy box can freeze the exact variant into the
+    // cart line and checkout charges/deducts that variant instead of silently
+    // falling back to `variants[0]`.
     const options = variants.map((v) => ({
       id: v.id,
       label: v.name,
+      variantId: v.id,
+      price: v.price != null ? Number(v.price) : undefined,
       stock: v.inventory ? Math.max(0, v.inventory.quantity - v.inventory.reserved) : 0,
     }));
 

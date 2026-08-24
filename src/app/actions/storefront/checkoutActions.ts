@@ -16,6 +16,7 @@ import { lookupResellerByCodeAction } from "@/app/actions/reseller/profileAction
 import { createHash, randomBytes } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { createPhoneEmail, normalizePhone, optionalEmailError } from "@/lib/auth/validation";
+import { validateStorefrontShipping } from "@/lib/checkout/validationServer";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -100,6 +101,25 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     if (!input.items || input.items.length === 0) {
       return { success: false as const, error: "Your cart is empty." };
+    }
+
+    // Server-side guard (H1): this action is a public callable endpoint, so
+    // the shipping/contact fields are validated here — mirroring the client
+    // form's rules — BEFORE any database read or write. A tampered request can
+    // no longer write empty names / non-BD phones / unbounded strings into
+    // Address or User, or crash on a missing shippingAddress object.
+    const shippingValidationError = validateStorefrontShipping({
+      fullName: input.shippingAddress?.fullName,
+      phone: input.shippingAddress?.phone,
+      line1: input.shippingAddress?.line1,
+      line2: input.shippingAddress?.line2,
+      city: input.shippingAddress?.city,
+      district: input.shippingAddress?.district,
+      postcode: input.shippingAddress?.postcode,
+      contactEmail: input.contactEmail,
+    });
+    if (shippingValidationError) {
+      return { success: false as const, error: shippingValidationError.error };
     }
 
     // Resolve a real, persisted User.id for this checkout. Order.userId and
@@ -346,7 +366,14 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     if (input.couponCode) {
       const subtotal = resolvedItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-      const resolution = await resolveCoupon(input.couponCode, subtotal);
+      // Per-user limit only applies to session-authenticated buyers; guests
+      // (existingUser-linked, newly created, or shared-guest) pass undefined so
+      // their checkout behavior is unchanged (see resolveCoupon).
+      const resolution = await resolveCoupon(
+        input.couponCode,
+        subtotal,
+        identity ? resolvedUserId : undefined,
+      );
       if (!resolution.ok) {
         await rollbackCreatedUser();
         return { success: false as const, error: resolution.error };
@@ -618,7 +645,11 @@ export async function setCheckoutAccountPasswordAction(
 
 /** Validates a coupon against the real Coupon table for the current cart subtotal. */
 export async function validateCouponAction(code: string, subtotal: number) {
-  return resolveCoupon(code, subtotal);
+  // Resolve the session so the per-user redemption limit is enforced at apply
+  // time too — an authenticated customer who exhausted their quota sees the
+  // rejection in the coupon box instead of at Place Order.
+  const identity = await tryGetAuthenticatedUser();
+  return resolveCoupon(code, subtotal, identity?.id);
 }
 
 export async function getLatestCustomerOrderAction(): Promise<PlacedOrder | null> {
