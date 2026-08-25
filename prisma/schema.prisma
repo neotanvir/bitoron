@@ -288,10 +288,15 @@ model Verification {
 }
 
 // Better Auth rate-limit counters (betterAuth.ts `rateLimit.storage:
-// "database"`). Shape is dictated by the library (dist/api/rate-limiter):
-// key = `${ip}|${path}`, lastRequest is epoch ms. Rows are ephemeral —
-// pruned in the background by the library — and safe to drop on rollback.
+// "database"`). key = `${ip}|${path}`, lastRequest is epoch ms. Rows are
+// ephemeral — pruned in the background by the library — and safe to drop
+// on rollback.
+// `id` is required even though the library's own rate-limit rows are keyed
+// by `key`: the adapter factory (@better-auth/core/db/adapter/get-id-field)
+// injects a generated `id` into every model's create() call regardless of
+// that model's own logical schema, so Prisma rejects the write without it.
 model RateLimit {
+  id          String  @default(cuid())
   key         String  @id
   count       Int     @default(0)
   lastRequest BigInt
