@@ -73,20 +73,52 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback(
     (product: Product, quantity: number = 1, resellerSellingPrice?: number, variant?: SelectedCartVariant) => {
-      setItems((prev) => addItemOp(prev, toCartProduct(product, resellerSellingPrice, variant), quantity));
+      setItems((prev) => {
+        const next = addItemOp(prev, toCartProduct(product, resellerSellingPrice, variant), quantity);
+        if (hydrated) {
+          storageRef.current.save(next);
+        }
+        return next;
+      });
     },
-    [],
+    [hydrated],
   );
 
-  const removeItem = useCallback((productId: string, variantId?: string) => {
-    setItems((prev) => removeItemOp(prev, productId, variantId));
-  }, []);
+  const removeItem = useCallback(
+    (productId: string, variantId?: string) => {
+      setItems((prev) => {
+        const next = removeItemOp(prev, productId, variantId);
+        if (hydrated) {
+          storageRef.current.save(next);
+        }
+        return next;
+      });
+    },
+    [hydrated],
+  );
 
-  const updateQuantity = useCallback((productId: string, quantity: number, variantId?: string) => {
-    setItems((prev) => updateItemQuantityOp(prev, productId, quantity, variantId));
-  }, []);
+  const updateQuantity = useCallback(
+    (productId: string, quantity: number, variantId?: string) => {
+      setItems((prev) => {
+        const next = updateItemQuantityOp(prev, productId, quantity, variantId);
+        if (hydrated) {
+          storageRef.current.save(next);
+        }
+        return next;
+      });
+    },
+    [hydrated],
+  );
 
-  const clear = useCallback(() => setItems(clearItems()), []);
+  const clear = useCallback(() => {
+    setItems(() => {
+      const next = clearItems();
+      if (hydrated) {
+        storageRef.current.save(next);
+      }
+      return next;
+    });
+  }, [hydrated]);
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 

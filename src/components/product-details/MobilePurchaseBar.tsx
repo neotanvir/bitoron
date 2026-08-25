@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ShoppingCart, ShoppingBag, Heart } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
@@ -26,6 +27,7 @@ interface MobilePurchaseBarProps {
  * icon-only affordance.
  */
 export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
+  const router = useRouter();
   const { addItem, openCart } = useCart();
   const { isWishlisted, toggle } = useWishlist();
   const wishlisted = isWishlisted(product.id);
@@ -50,7 +52,7 @@ export default function MobilePurchaseBar({ product }: MobilePurchaseBarProps) {
     setBusy(true);
     const customPrice = canSeeResellerInfo ? getSelectedSellingPrice(product.id) : undefined;
     addItem(product, quantity, customPrice, getSelectedVariant(product.id));
-    window.location.href = "/checkout";
+    router.push("/checkout");
   }
 
   return (

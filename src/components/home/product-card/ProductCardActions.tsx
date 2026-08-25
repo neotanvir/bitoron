@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { ShoppingCart, Zap } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -17,6 +18,7 @@ interface ProductCardActionsProps {
  * they don't double-trigger the card's navigation link.
  */
 export default function ProductCardActions({ product }: ProductCardActionsProps) {
+  const router = useRouter();
   const { addItem, openCart } = useCart();
   const { success } = useToast();
   const { name, inStock } = product;
@@ -33,7 +35,7 @@ export default function ProductCardActions({ product }: ProductCardActionsProps)
     event.preventDefault();
     event.stopPropagation();
     addItem(product);
-    window.location.href = "/checkout";
+    router.push("/checkout");
   }
 
   return (

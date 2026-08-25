@@ -21,6 +21,7 @@ import { runCouponPerUserLimitTests } from "../src/lib/checkout/couponRules.test
 import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontPricing.test";
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
+import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -187,6 +188,13 @@ async function main() {
     runResellerAvailabilityTests();
   } catch (error) {
     console.error("❌ Reseller Product Checkout Availability suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBuyNowSynchronousPersistenceTests();
+  } catch (error) {
+    console.error("❌ Buy Now Synchronous Persistence suite failed:", error);
     hasErrors = true;
   }
 
