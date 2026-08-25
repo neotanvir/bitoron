@@ -179,26 +179,20 @@ export class PrismaOrderRepository implements OrderRepository {
         variantId: item.variantId ?? primaryVariantByProduct.get(item.productId) ?? null,
       }));
 
-      // Atomic stock deduction with oversell protection — same rule the
-      // reseller panel already enforces (src/app/actions/reseller/orderActions.ts).
-      // The conditional updateMany is the guard: it only matches (and
-      // decrements) when quantity >= requested, so a racing buyer can never
-      // oversell. Items with no resolvable variant (no Inventory row to
-      // guard) are left alone, matching that existing behavior.
+      // Atomic stock deduction with reserved-aware oversell protection (M1).
+      // The conditional update requires (quantity - reserved) >= requested,
+      // ensuring open order reservations are never consumed by racing buyers.
       for (const item of resolvedItems) {
         if (!item.variantId) continue;
 
-        const updatedInv = await db.inventory.updateMany({
-          where: {
-            variantId: item.variantId,
-            quantity: { gte: item.quantity },
-          },
-          data: {
-            quantity: { decrement: item.quantity },
-          },
-        });
+        const count = await db.$executeRaw`
+          UPDATE "Inventory"
+          SET "quantity" = "quantity" - ${item.quantity}
+          WHERE "variantId" = ${item.variantId}
+            AND ("quantity" - "reserved") >= ${item.quantity}
+        `;
 
-        if (updatedInv.count === 0) {
+        if (count === 0) {
           throw new Error(
             `Insufficient stock available for ${item.productName}. Requested: ${item.quantity}.`,
           );

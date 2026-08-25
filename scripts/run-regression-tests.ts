@@ -22,6 +22,7 @@ import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontP
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
+import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -195,6 +196,13 @@ async function main() {
     runBuyNowSynchronousPersistenceTests();
   } catch (error) {
     console.error("❌ Buy Now Synchronous Persistence suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runReservedStockDeductionTests();
+  } catch (error) {
+    console.error("❌ Reserved Stock Deduction suite failed:", error);
     hasErrors = true;
   }
 

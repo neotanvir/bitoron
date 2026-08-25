@@ -286,19 +286,16 @@ export async function createResellerOrderAction(
           lineTotal: itemSubtotal,
         });
 
-        // B1: Atomic inventory reservation & oversell protection
+        // B1: Atomic inventory reservation & reserved-aware oversell protection (M1)
         if (item.variantId) {
-          const updatedInv = await tx.inventory.updateMany({
-            where: {
-              variantId: item.variantId,
-              quantity: { gte: item.quantity },
-            },
-            data: {
-              quantity: { decrement: item.quantity },
-            },
-          });
+          const count = await tx.$executeRaw`
+            UPDATE "Inventory"
+            SET "quantity" = "quantity" - ${item.quantity}
+            WHERE "variantId" = ${item.variantId}
+              AND ("quantity" - "reserved") >= ${item.quantity}
+          `;
 
-          if (updatedInv.count === 0) {
+          if (count === 0) {
             throw new Error(
               `Insufficient stock available for ${item.productName}. Requested: ${item.quantity}.`,
             );
