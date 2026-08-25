@@ -1,4 +1,19 @@
 import { optionalEmailError, phoneError } from "@/lib/auth/validation";
+import type { PaymentMethod } from "@prisma/client";
+
+export const VALID_PAYMENT_METHODS = [
+  "COD",
+  "SSLCOMMERZ",
+  "STRIPE",
+  "BKASH",
+  "NAGAD",
+  "WALLET",
+] as const;
+
+/** Validates that a submitted payment method matches an existing PaymentMethod enum value. */
+export function isValidPaymentMethod(method: unknown): method is PaymentMethod {
+  return typeof method === "string" && (VALID_PAYMENT_METHODS as readonly string[]).includes(method);
+}
 
 /**
  * Server-side validation for the storefront checkout submission (H1).

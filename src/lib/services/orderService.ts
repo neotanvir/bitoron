@@ -5,6 +5,7 @@ import type {
   OrderNote,
   CourierTracking,
   SettlementRecord,
+  PaymentMethod,
 } from "@/lib/database";
 import type { Prisma } from "@prisma/client";
 import { WalletService } from "@/lib/finance/WalletService";
@@ -63,6 +64,8 @@ export class OrderService {
       shippingTotal: number;
       /** Client-generated request key — lets a retried/duplicated submission be recognized instead of double-charged. */
       idempotencyKey?: string;
+      /** Selected payment method for the order. */
+      paymentMethod?: PaymentMethod | string | null;
     },
     tx?: Prisma.TransactionClient,
   ): Promise<{ order: Order; timeline: OrderTimeline; timelineEntryId: string | null }> {
@@ -77,6 +80,7 @@ export class OrderService {
       discountTotal = 0,
       shippingTotal,
       idempotencyKey,
+      paymentMethod,
     } = params;
 
     // Security deposit check only applies to reseller-sourced orders. Direct
@@ -187,6 +191,7 @@ export class OrderService {
         shippingAddressId,
         billingAddressId: billingAddressId ?? null,
         contactEmail: contactEmail ?? null,
+        paymentMethod: paymentMethod ?? null,
         subtotal,
         shippingTotal,
         discountTotal,
@@ -987,6 +992,7 @@ export interface PlaceOrderInput {
   /** Resolved via `calculateDeliveryFee()` — see `@/lib/delivery/calculator`. */
   shippingTotal: number;
   idempotencyKey?: string;
+  paymentMethod?: PaymentMethod | string | null;
 }
 
 export const orderService = OrderService;

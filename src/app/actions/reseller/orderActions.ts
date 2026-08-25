@@ -324,6 +324,14 @@ export async function createResellerOrderAction(
           platformCost,
           shippingAddressId: address.id,
           createdBy: user.id,
+          payments: {
+            create: {
+              method: "COD",
+              amount: grandTotal,
+              currency: "BDT",
+              status: "PENDING",
+            },
+          },
           // depositProofStatus defaults to NOT_REQUIRED — whether a deposit
           // proof is actually needed is decided when admin approves the
           // order, not here at creation.

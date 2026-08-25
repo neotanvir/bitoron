@@ -1,4 +1,4 @@
-import type { Order, OrderItem, OrderStatus } from "@/lib/database";
+import type { Order, OrderItem, OrderStatus, PaymentMethod } from "@/lib/database";
 import type { OrderQuery, OrderRepository } from "../commerce";
 import type { PaginatedResult, Pagination } from "../base";
 import type { Prisma } from "@prisma/client";
@@ -33,6 +33,7 @@ export interface CreateOrderInput {
   billingAddressId?: string | null;
   /** Optional per-order contact email — see schema comment on `Order.contactEmail`. */
   contactEmail?: string | null;
+  paymentMethod?: PaymentMethod | string | null;
   items: CreateOrderItemInput[];
   subtotal: number;
   discountTotal?: number;
@@ -107,6 +108,7 @@ export class PrismaOrderRepository implements OrderRepository {
       shippingAddressId,
       billingAddressId,
       contactEmail,
+      paymentMethod,
       items,
       subtotal,
       discountTotal = 0,
@@ -206,6 +208,14 @@ export class PrismaOrderRepository implements OrderRepository {
           couponId: couponId ?? null,
           status: "PENDING",
           financialStatus: "HELD",
+          payments: {
+            create: {
+              method: (paymentMethod as PaymentMethod) ?? "COD",
+              amount: grandTotal,
+              currency: "BDT",
+              status: "PENDING",
+            },
+          },
           items: {
             create: resolvedItems.map((item) => ({
               productId: item.productId,
@@ -233,6 +243,7 @@ export class PrismaOrderRepository implements OrderRepository {
         include: {
           items: true,
           timeline: true,
+          payments: true,
         },
       });
     };

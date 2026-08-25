@@ -16,7 +16,7 @@ import { lookupResellerByCodeAction } from "@/app/actions/reseller/profileAction
 import { createHash, randomBytes } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { createPhoneEmail, normalizePhone, optionalEmailError } from "@/lib/auth/validation";
-import { validateStorefrontShipping } from "@/lib/checkout/validationServer";
+import { validateStorefrontShipping, isValidPaymentMethod } from "@/lib/checkout/validationServer";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -101,6 +101,10 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
 
     if (!input.items || input.items.length === 0) {
       return { success: false as const, error: "Your cart is empty." };
+    }
+
+    if (!isValidPaymentMethod(input.paymentMethod)) {
+      return { success: false as const, error: "Please select a valid payment method." };
     }
 
     // Server-side guard (H1): this action is a public callable endpoint, so
@@ -422,6 +426,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         couponId,
         discountTotal,
         shippingTotal,
+        paymentMethod: input.paymentMethod,
       };
 
       const placed = await orderService.placeOrder(orderInput, tx);
