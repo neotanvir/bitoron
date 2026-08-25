@@ -1,5 +1,11 @@
 export const REDIRECT_PARAM = "redirect";
 
+export interface RedirectParamsInput {
+  redirect?: string | string[];
+  redirectTo?: string | string[];
+  callbackUrl?: string | string[];
+}
+
 /**
  * Ensures a post-auth redirect target is a safe internal path. Rejects
  * absolute URLs and protocol-relative paths to prevent open redirects.
@@ -12,6 +18,20 @@ export function sanitizeRedirect(
   if (!raw) return fallback;
   if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
   return fallback;
+}
+
+/**
+ * Extracts and sanitizes the post-authentication redirect target from search
+ * parameters, checking `redirect`, `redirectTo`, and `callbackUrl` in priority order.
+ * Strictly enforces `sanitizeRedirect` to prevent open redirects.
+ */
+export function extractRedirectParam(
+  params?: RedirectParamsInput | null,
+  fallback = "/",
+): string {
+  if (!params) return fallback;
+  const candidate = params.redirect ?? params.redirectTo ?? params.callbackUrl;
+  return sanitizeRedirect(candidate, fallback);
 }
 
 /** Builds the login URL that returns to `destination` after authentication. */

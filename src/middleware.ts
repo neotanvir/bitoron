@@ -56,7 +56,8 @@ export function middleware(request: NextRequest) {
   ) {
     if (isGuest) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("redirectTo", pathname);
+      const target = request.nextUrl.pathname + request.nextUrl.search;
+      loginUrl.searchParams.set("redirect", target);
       return NextResponse.redirect(loginUrl);
     }
   }

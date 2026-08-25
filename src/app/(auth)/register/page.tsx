@@ -4,7 +4,7 @@ import AuthLayout from "@/components/auth/AuthLayout";
 import AuthCard from "@/components/auth/AuthCard";
 import AuthHeader from "@/components/auth/AuthHeader";
 import RegisterForm from "@/components/auth/RegisterForm";
-import { sanitizeRedirect } from "@/lib/auth";
+import { extractRedirectParam } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Create Account | Bitoron.bd",
@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 interface RegisterPageProps {
   searchParams: Promise<{
     redirect?: string | string[];
+    redirectTo?: string | string[];
     callbackUrl?: string | string[];
     role?: string | string[];
   }>;
@@ -27,7 +28,7 @@ function readRole(role: string | string[] | undefined): "reseller" | null {
 
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
   const params = await searchParams;
-  const redirectTo = sanitizeRedirect(params.callbackUrl || params.redirect);
+  const redirectTo = extractRedirectParam(params);
   const role = readRole(params.role);
   const isReseller = role === "reseller";
 

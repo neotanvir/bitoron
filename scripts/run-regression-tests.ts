@@ -24,6 +24,7 @@ import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvaila
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
 import { runRegistrationValidationTests } from "../src/lib/auth/registrationValidation.test";
+import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -31,6 +32,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    runRedirectParamTests();
+  } catch (error) {
+    console.error("❌ Redirect Param suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     await runEarlySettlementUnitTests();
