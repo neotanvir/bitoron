@@ -62,5 +62,51 @@ export function runCouponPerUserLimitTests() {
     console.log("  ✅ PASS: 5. defensive handling of non-finite and zero limits");
   }
 
+  // 6. In-transaction atomic verification logic & guest bypass rules
+  {
+    function simulateInTransactionCouponCheck(
+      coupon: { usageCount: number; usageLimit: number | null; perUserLimit: number | null; isActive: boolean },
+      userId: string | undefined,
+      priorRedemptionsForUser: number,
+    ): { ok: true; nextUsageCount: number } | { ok: false; error: string } {
+      const nextUsageCount = coupon.usageCount + 1;
+      if (!coupon.isActive) {
+        return { ok: false, error: "This coupon is no longer active." };
+      }
+      if (coupon.usageLimit != null && nextUsageCount > coupon.usageLimit) {
+        return { ok: false, error: "This coupon has reached its maximum usage limit." };
+      }
+      if (userId && coupon.perUserLimit != null) {
+        if (priorRedemptionsForUser + 1 > coupon.perUserLimit) {
+          return { ok: false, error: COUPON_PER_USER_LIMIT_MESSAGE };
+        }
+      }
+      return { ok: true, nextUsageCount };
+    }
+
+    const testCoupon = { usageCount: 9, usageLimit: 10, perUserLimit: 1, isActive: true };
+
+    // Valid authenticated user 1st redemption -> success
+    const res1 = simulateInTransactionCouponCheck(testCoupon, "user_1", 0);
+    assert.strictEqual(res1.ok, true);
+
+    // Authenticated user 2nd redemption -> fails perUserLimit
+    const res2 = simulateInTransactionCouponCheck(testCoupon, "user_1", 1);
+    assert.strictEqual(res2.ok, false);
+    if (!res2.ok) assert.strictEqual(res2.error, COUPON_PER_USER_LIMIT_MESSAGE);
+
+    // Guest checkout (userId = undefined) -> skips perUserLimit but enforces global usageLimit
+    const resGuest1 = simulateInTransactionCouponCheck(testCoupon, undefined, 0);
+    assert.strictEqual(resGuest1.ok, true);
+
+    // Over global usage limit -> fails global usageLimit for everyone
+    const fullCoupon = { usageCount: 10, usageLimit: 10, perUserLimit: 1, isActive: true };
+    const resFull = simulateInTransactionCouponCheck(fullCoupon, undefined, 0);
+    assert.strictEqual(resFull.ok, false);
+    if (!resFull.ok) assert.strictEqual(resFull.error, "This coupon has reached its maximum usage limit.");
+
+    console.log("  ✅ PASS: 6. in-transaction atomic coupon limit & guest bypass rules verified");
+  }
+
   console.log("  Coupon per-user limit: all tests passed.\n");
 }

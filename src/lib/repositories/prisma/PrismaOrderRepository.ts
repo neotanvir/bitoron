@@ -4,6 +4,7 @@ import type { PaginatedResult, Pagination } from "../base";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/orders/orderNumber";
+import { COUPON_PER_USER_LIMIT_MESSAGE } from "@/lib/checkout/couponRules";
 
 export interface CreateOrderItemInput {
   productId: string;
@@ -130,10 +131,27 @@ export class PrismaOrderRepository implements OrderRepository {
       const orderNumber = providedOrderNumber ?? (await generateOrderNumber(db));
 
       if (couponId) {
-        await db.coupon.update({
+        const updatedCoupon = await db.coupon.update({
           where: { id: couponId },
           data: { usageCount: { increment: 1 } },
         });
+
+        if (!updatedCoupon.isActive) {
+          throw new Error("This coupon is no longer active.");
+        }
+
+        if (updatedCoupon.usageLimit != null && updatedCoupon.usageCount > updatedCoupon.usageLimit) {
+          throw new Error("This coupon has reached its maximum usage limit.");
+        }
+
+        if (userId && updatedCoupon.perUserLimit != null) {
+          const priorRedemptions = await db.order.count({
+            where: { couponId, userId },
+          });
+          if (priorRedemptions + 1 > updatedCoupon.perUserLimit) {
+            throw new Error(COUPON_PER_USER_LIMIT_MESSAGE);
+          }
+        }
       }
 
       // BTR-024: resolve each item's primary variant when the caller didn't
