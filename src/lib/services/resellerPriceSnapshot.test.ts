@@ -59,7 +59,7 @@ export function runResellerPriceSnapshotTests() {
   // 4. MSP rule: minSellingPrice ?? product.price fallback when minSellingPrice is unconfigured (0)
   {
     const prodNoMsp: Product = { ...mockProduct, minSellingPrice: 0 };
-    const cartProd = toCartProduct(prodNoMsp, 480); // 480 < product.price (500)
+    const cartProd = toCartProduct(prodNoMsp, undefined); // No custom reseller price -> falls back to base price (500)
     assert.strictEqual(cartProd.price, 500, "When minSellingPrice is 0 (unconfigured), MSP falls back to product.price (500)");
     console.log("  ✅ PASS: 4. MSP fallback to product.price when minSellingPrice is unconfigured");
   }

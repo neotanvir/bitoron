@@ -27,6 +27,7 @@ import { runRegistrationValidationTests } from "../src/lib/auth/registrationVali
 import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 import { runRateLimitTests } from "../src/lib/rateLimit.test";
 import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
+import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -34,6 +35,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    runCheckoutErrorSanitizerTests();
+  } catch (error) {
+    console.error("❌ Checkout Error Sanitizer suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     runResellerPriceSnapshotTests();

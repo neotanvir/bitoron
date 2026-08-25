@@ -8,6 +8,7 @@ import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
 import { calculateDeliveryFee } from "@/lib/delivery/calculator";
 import { dispatchOrderTimelineNotification } from "@/lib/services/OrderNotificationService";
 import { generateOrderNumber } from "@/lib/orders/orderNumber";
+import { sanitizeCheckoutError } from "@/lib/checkout/errorSanitizer";
 
 export interface ResellerOrderItemInput {
   productId: string;
@@ -392,7 +393,7 @@ export async function createResellerOrderAction(
 
     return { success: true, orderId: result.orderId, orderNumber: result.orderNumber };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create reseller order.";
+    const message = sanitizeCheckoutError(error, "Failed to create reseller order.");
     return { success: false, error: message };
   }
 }

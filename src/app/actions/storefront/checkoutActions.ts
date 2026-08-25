@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { createPhoneEmail, normalizePhone, optionalEmailError } from "@/lib/auth/validation";
 import { validateStorefrontShipping, isValidPaymentMethod } from "@/lib/checkout/validationServer";
+import { sanitizeCheckoutError } from "@/lib/checkout/errorSanitizer";
 
 const orderRepository = new PrismaOrderRepository();
 
@@ -564,11 +565,10 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       }
     }
 
-    const errMessage = error instanceof Error ? error.message : "Failed to place order. Please try again.";
-    console.error("[submitStorefrontOrderAction] Error:", errMessage);
+    const sanitizedMsg = sanitizeCheckoutError(error, "Failed to place order. Please try again.");
     return {
       success: false as const,
-      error: errMessage,
+      error: sanitizedMsg,
     };
   }
 }
