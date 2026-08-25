@@ -180,7 +180,9 @@ export class StorefrontProductService {
       where: {
         deletedAt: null,
         status: "ACTIVE",
-        ...(viewerIsReseller ? { isAvailableForResellers: true } : { isAvailableForCustomers: true }),
+        ...(viewerIsReseller
+          ? { AND: [{ OR: [{ isAvailableForResellers: true }, { isAvailableForCustomers: true }] }] }
+          : { isAvailableForCustomers: true }),
       },
       // Narrowed to exactly what mapPrismaToProduct reads (verified against
       // the Product type, which has no field this doesn't cover) — drops
@@ -238,7 +240,9 @@ export class StorefrontProductService {
         OR: [{ slug }, { id: slug }],
         deletedAt: null,
         status: "ACTIVE",
-        ...(viewerIsReseller ? { isAvailableForResellers: true } : { isAvailableForCustomers: true }),
+        ...(viewerIsReseller
+          ? { AND: [{ OR: [{ isAvailableForResellers: true }, { isAvailableForCustomers: true }] }] }
+          : { isAvailableForCustomers: true }),
       },
       include: {
         category: true,

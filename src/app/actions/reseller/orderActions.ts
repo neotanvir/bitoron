@@ -177,7 +177,12 @@ export async function createResellerOrderAction(
     // reseller dashboard) or bypass the real MSP floor entirely.
     const productIds = [...new Set(input.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, status: "ACTIVE", deletedAt: null, isAvailableForResellers: true },
+      where: {
+        id: { in: productIds },
+        status: "ACTIVE",
+        deletedAt: null,
+        AND: [{ OR: [{ isAvailableForResellers: true }, { isAvailableForCustomers: true }] }],
+      },
       select: {
         id: true,
         cost: true,

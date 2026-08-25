@@ -238,12 +238,21 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       }
     }
 
+    const isResellerOrder = Boolean(selfResellerId);
+
     // Price and cost are always resolved from the database — the client only
     // names product/variant IDs and quantities. This is what stops a
     // tampered request from checking out at an arbitrary price.
     const productIds = [...new Set(input.items.map((i) => i.productId))];
     const dbProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, status: "ACTIVE", deletedAt: null, isAvailableForCustomers: true },
+      where: {
+        id: { in: productIds },
+        status: "ACTIVE",
+        deletedAt: null,
+        ...(isResellerOrder
+          ? { AND: [{ OR: [{ isAvailableForCustomers: true }, { isAvailableForResellers: true }] }] }
+          : { isAvailableForCustomers: true }),
+      },
       select: {
         id: true,
         name: true,
@@ -277,8 +286,6 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
         }
       }
     }
-
-    const isResellerOrder = Boolean(selfResellerId);
 
     const resolvedItems: PlaceOrderInput["items"] = [];
     for (const item of input.items) {
@@ -806,6 +813,18 @@ export async function validateCartInventoryAction(
       return { success: true, valid: true, issues: [] };
     }
 
+    const identity = await tryGetAuthenticatedUser();
+    let isReseller = false;
+    if (identity) {
+      const ownReseller = await prisma.reseller.findUnique({
+        where: { userId: identity.id },
+        select: { status: true },
+      });
+      if (ownReseller && ownReseller.status === "ACTIVE") {
+        isReseller = true;
+      }
+    }
+
     const dbProducts = await prisma.product.findMany({
       where: { id: { in: productIds }, deletedAt: null },
       select: {
@@ -813,6 +832,7 @@ export async function validateCartInventoryAction(
         name: true,
         status: true,
         isAvailableForCustomers: true,
+        isAvailableForResellers: true,
         variants: {
           orderBy: { position: "asc" },
           select: {
@@ -852,7 +872,11 @@ export async function validateCartInventoryAction(
         continue;
       }
 
-      if (product.status !== "ACTIVE" || !product.isAvailableForCustomers) {
+      const isAvailable = isReseller
+        ? Boolean(product.isAvailableForCustomers || product.isAvailableForResellers)
+        : Boolean(product.isAvailableForCustomers);
+
+      if (product.status !== "ACTIVE" || !isAvailable) {
         issues.push({
           productId: product.id,
           variantId: item.variantId,

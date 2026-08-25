@@ -20,6 +20,7 @@ import { runCheckoutServerValidationTests } from "../src/lib/checkout/validation
 import { runCouponPerUserLimitTests } from "../src/lib/checkout/couponRules.test";
 import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontPricing.test";
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
+import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -179,6 +180,13 @@ async function main() {
     runAuthConfigGuardTests();
   } catch (error) {
     console.error("❌ Auth Config Guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runResellerAvailabilityTests();
+  } catch (error) {
+    console.error("❌ Reseller Product Checkout Availability suite failed:", error);
     hasErrors = true;
   }
 
