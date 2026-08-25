@@ -27,7 +27,6 @@ import {
 } from "@/lib/auth";
 import type { AuthenticatedUser } from "@/lib/auth/serverAuth";
 import {
-  setSessionCookieAction,
   clearSessionCookieAction,
   getSessionUserAction,
 } from "@/lib/actions/sessionActions";
@@ -104,18 +103,20 @@ export function AuthProvider({
     async (credentials: LoginCredentials) => {
       const result = await client.login(credentials);
       if (result.ok && result.session) {
-        await setSessionCookieAction();
         setSession(result.session);
         await refreshSession();
-        // No router.refresh() here: every caller (LoginForm, AdminLogin)
-        // already navigates or re-renders off the updated `status`/`user`
-        // once refreshSession() resolves. Calling refresh() here used to race
-        // LoginForm's own post-login router.replace() — refresh() could fire
-        // while that replace was still in flight and cancel it, stranding the
-        // user on a blank, already-authenticated /login (GuestOnly hides the
-        // form but the redirect never completed). AdminLogin — which stays on
-        // the same URL and relies on a refresh to swap in the dashboard —
-        // triggers its own refresh() explicitly instead.
+        // No setSessionCookieAction call here (removed in M5 — it was a
+        // no-op: Better Auth sets its own session cookie on the sign-in
+        // response). No router.refresh() here: every caller (LoginForm,
+        // AdminLogin) already navigates or re-renders off the updated
+        // `status`/`user` once refreshSession() resolves. Calling refresh()
+        // here used to race LoginForm's own post-login router.replace() —
+        // refresh() could fire while that replace was still in flight and
+        // cancel it, stranding the user on a blank, already-authenticated
+        // /login (GuestOnly hides the form but the redirect never completed).
+        // AdminLogin — which stays on the same URL and relies on a refresh to
+        // swap in the dashboard — triggers its own refresh() explicitly
+        // instead.
       }
       return result;
     },
@@ -126,7 +127,6 @@ export function AuthProvider({
     async (input: RegisterInput) => {
       const result = await client.register(input);
       if (result.ok && result.session) {
-        await setSessionCookieAction();
         setSession(result.session);
         await refreshSession();
         router.refresh();

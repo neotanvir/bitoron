@@ -25,6 +25,7 @@ import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buy
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
 import { runRegistrationValidationTests } from "../src/lib/auth/registrationValidation.test";
 import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
+import { runRateLimitTests } from "../src/lib/rateLimit.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -219,6 +220,13 @@ async function main() {
     runRegistrationValidationTests();
   } catch (error) {
     console.error("❌ Registration Server Validation suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runRateLimitTests();
+  } catch (error) {
+    console.error("❌ M5 Rate Limiter suite failed:", error);
     hasErrors = true;
   }
 

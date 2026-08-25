@@ -61,6 +61,9 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
     async login(credentials: LoginCredentials): Promise<AuthResult> {
       try {
         const resolution = await resolveLoginIdentifierAction(credentials.email);
+        if (resolution.throttled) {
+          return { ok: false, error: "Too many attempts. Please wait a minute and try again." };
+        }
         const resolvedEmail = resolution.email || credentials.email;
 
         const res = await betterAuthReactClient.signIn.email({
@@ -113,7 +116,7 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         // errors into a generic "Failed to create user", so check the unique
         // columns ourselves for an actionable message. Fails open if the
         // check itself cannot run.
-        let conflicts: { phoneExists: boolean; emailExists: boolean } = {
+        let conflicts: { phoneExists: boolean; emailExists: boolean; throttled?: boolean } = {
           phoneExists: false,
           emailExists: false,
         };
@@ -124,6 +127,12 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
           );
         } catch {
           // Network hiccup — proceed; signUp below surfaces its own error.
+        }
+        if (conflicts.throttled) {
+          return {
+            ok: false,
+            error: "Too many attempts. Please wait a minute and try again.",
+          };
         }
         if (conflicts.phoneExists) {
           return {

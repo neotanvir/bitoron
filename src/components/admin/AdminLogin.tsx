@@ -124,11 +124,16 @@ export default function AdminLogin() {
             Sign in
           </button>
 
-          <p className="rounded-lg bg-gray-50 px-3 py-2 text-center text-xs text-ink-500">
-            Demo: <span className="font-mono">admin@bitoron.bd</span> ·{" "}
-            <span className="font-mono">manager@bitoron.bd</span> ·{" "}
-            <span className="font-mono">superadmin@bitoron.bd</span> (any password)
-          </p>
+          {/* Dev-only demo hint (M5): never publish privileged account
+              identities to production visitors. Stripped from prod builds —
+              NODE_ENV is inlined at compile time. */}
+          {process.env.NODE_ENV === "development" && (
+            <p className="rounded-lg bg-gray-50 px-3 py-2 text-center text-xs text-ink-500">
+              Demo: <span className="font-mono">admin@bitoron.bd</span> ·{" "}
+              <span className="font-mono">manager@bitoron.bd</span> ·{" "}
+              <span className="font-mono">superadmin@bitoron.bd</span> (any password)
+            </p>
+          )}
         </form>
       </div>
     </div>

@@ -1,8 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { requireAuth, tryGetAuthenticatedUser, type AuthenticatedUser } from "@/lib/auth/serverAuth";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, resolveClientIp } from "@/lib/rateLimit";
 
 import { createPhoneEmail, normalizePhone } from "@/lib/auth/validation";
 
@@ -10,6 +11,21 @@ import { createPhoneEmail, normalizePhone } from "@/lib/auth/validation";
  * Better Auth session cookie name (matches the middleware + betterAuth config).
  */
 const SESSION_COOKIE = "better-auth.session_token";
+
+/**
+ * M5: per-IP throttle shared by the two public actions below. Before this,
+ * both were directly callable, unthrottled account-existence oracles
+ * (resolveLoginIdentifierAction additionally discloses the registered user's
+ * real email). 10 req/min/IP blunts bulk probing; Better Auth's own
+ * database-backed limiter separately covers /api/auth/*.
+ */
+const PUBLIC_ACTION_RULE = { window: 60, max: 10 } as const;
+
+async function isPublicActionThrottled(bucket: string): Promise<boolean> {
+  const h = await headers();
+  const ip = resolveClientIp(h.get("x-forwarded-for"), h.get("x-real-ip"));
+  return !checkRateLimit(`action:${bucket}:${ip}`, PUBLIC_ACTION_RULE).allowed;
+}
 
 /**
  * Server Action for client components (AuthProvider) to fetch the server-verified
@@ -29,10 +45,18 @@ export async function getSessionUserAction(): Promise<AuthenticatedUser | null> 
  * If not found, a synthetic sentinel email is returned so Better Auth's sign-in flow
  * proceeds to verify credentials and returns standard "Invalid credentials" error,
  * preventing account enumeration.
+ *
+ * M5: rate-limited per IP — this action is callable by anyone and reveals
+ * which phones are registered (plus the account's real email), so bulk
+ * probing must fail closed with a throttle response carrying no data.
  */
 export async function resolveLoginIdentifierAction(
   identifier: string,
-): Promise<{ success: boolean; email: string }> {
+): Promise<{ success: boolean; email: string; throttled?: boolean }> {
+  if (await isPublicActionThrottled("login-identifier")) {
+    return { success: false, email: "", throttled: true };
+  }
+
   const trimmed = identifier.trim();
   if (!trimmed) return { success: false, email: "" };
 
@@ -75,11 +99,19 @@ export async function resolveLoginIdentifierAction(
  *
  * Fails open: on error both flags are false so registration proceeds and
  * Better Auth's own flow reports any remaining problem.
+ *
+ * M5: rate-limited per IP — the booleans are an explicit existence oracle,
+ * so bulk probing gets a throttle response (flags false + `throttled: true`,
+ * which the client surfaces before trusting the flags).
  */
 export async function checkRegistrationConflictsAction(
   phone: string,
   email?: string | null,
-): Promise<{ phoneExists: boolean; emailExists: boolean }> {
+): Promise<{ phoneExists: boolean; emailExists: boolean; throttled?: boolean }> {
+  if (await isPublicActionThrottled("registration-conflicts")) {
+    return { phoneExists: false, emailExists: false, throttled: true };
+  }
+
   const normalizedPhone = normalizePhone(phone ?? "");
   const normalizedEmail = email?.trim().toLowerCase() || null;
 
@@ -100,22 +132,11 @@ export async function checkRegistrationConflictsAction(
 }
 
 /**
- * Sets the session cookie so Next.js Middleware can verify authentication
- * across requests.
- */
-export async function setSessionCookieAction(tokenValue?: string) {
-  if (!tokenValue) return;
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, tokenValue, {
-    path: "/",
-    httpOnly: true,
-    sameSite: "lax",
-    maxAge: 30 * 24 * 60 * 60,
-  });
-}
-
-/**
  * Clears the session cookie on logout.
+ *
+ * (M5 removed setSessionCookieAction, a dead public action that wrote a
+ * caller-supplied value into the session cookie — both call sites passed no
+ * argument, and Better Auth sets its own cookies on the sign-in response.)
  */
 export async function clearSessionCookieAction() {
   const cookieStore = await cookies();

@@ -287,6 +287,16 @@ model Verification {
   updatedAt  DateTime? @updatedAt
 }
 
+// Better Auth rate-limit counters (betterAuth.ts `rateLimit.storage:
+// "database"`). Shape is dictated by the library (dist/api/rate-limiter):
+// key = `${ip}|${path}`, lastRequest is epoch ms. Rows are ephemeral —
+// pruned in the background by the library — and safe to drop on rollback.
+model RateLimit {
+  key         String  @id
+  count       Int     @default(0)
+  lastRequest BigInt
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        String   @unique

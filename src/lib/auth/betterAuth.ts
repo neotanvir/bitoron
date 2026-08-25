@@ -29,6 +29,42 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  // M5: Better Auth's limiter defaults to enabled-only-in-production with
+  // in-memory counters — silent in dev/staging and wiped on every redeploy.
+  // Make it explicit, always on, and durable (RateLimit table; migration
+  // 20260825120000_add_rate_limit_model must be deployed before this config
+  // reaches production). The library's per-endpoint rules stay in force:
+  // sign-in/sign-up/change-password/change-email 3 req/10s per IP+path,
+  // request-password-reset & send-verification-email 3 req/60s, others
+  // 100 req/10s.
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+  },
+  // Without trustedProxies the limiter only trusts a single-value
+  // x-forwarded-for header; a multi-hop chain resolves to null and every
+  // client collapses into ONE shared per-path bucket (mass 429s). Trusting
+  // loopback + private ranges makes the walk-from-right algorithm pick the
+  // last IP our own proxy layer appended. Verified against better-auth
+  // 1.6.25's getIPFromHeader with these exact values:
+  //   "client"                          -> client       (proxy overwrites XFF)
+  //   "forged, client"                  -> client       (forgery ignored)
+  //   "client, 10.0.0.7"                -> client       (private hop skipped)
+  // KNOWN LIMITATIONS (deployment-dependent, verify after rollout):
+  //   1. If Hostinger's LB appends its own PUBLIC IP ("client, lb-public"),
+  //      the LB IP wins the walk and ALL visitors share one bucket -> mass
+  //      429s on sign-in (3 req/10s shared). Fix: add the LB ranges here.
+  //   2. If the Node port is reachable without the proxy, a forged
+  //      single-value XFF fully controls the key (per-IP evasion). Fix at
+  //      the platform layer (proxy must strip/overwrite client XFF).
+  // Post-deploy check: SELECT DISTINCT "ipAddress" FROM "Session" ORDER BY
+  // "createdAt" DESC LIMIT 20 — many real users sharing one IP means
+  // limitation 1 is live.
+  advanced: {
+    ipAddress: {
+      trustedProxies: ["127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+    },
+  },
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
