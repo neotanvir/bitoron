@@ -1,7 +1,14 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "@/lib/prisma";
-import { isPhoneEmail } from "./validation";
+import {
+  createPhoneEmail,
+  isPhoneEmail,
+  normalizePhone,
+  phoneError,
+  requiredError,
+} from "./validation";
 import { sendEmail } from "@/lib/email/service";
 import { passwordResetTemplate } from "@/lib/email/templates/passwordReset";
 import { verifyEmailTemplate } from "@/lib/email/templates/verifyEmail";
@@ -166,6 +173,39 @@ export const auth = betterAuth({
         } catch (error) {
           console.error("[auth] sendChangeEmailConfirmation callback failed:", error);
         }
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const nameErr = requiredError(user.name || "", "Full name");
+          if (nameErr) {
+            throw new APIError("BAD_REQUEST", { message: nameErr });
+          }
+
+          const rawPhone = typeof user.phone === "string" ? user.phone : "";
+          const normalizedPhone = normalizePhone(rawPhone);
+          const phoneErr = phoneError(normalizedPhone);
+          if (phoneErr) {
+            throw new APIError("BAD_REQUEST", { message: phoneErr });
+          }
+
+          let email = user.email;
+          if (isPhoneEmail(email)) {
+            email = createPhoneEmail(normalizedPhone);
+          }
+
+          return {
+            data: {
+              ...user,
+              name: user.name.trim(),
+              phone: normalizedPhone,
+              email,
+            },
+          };
+        },
       },
     },
   },
