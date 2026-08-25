@@ -26,6 +26,7 @@ import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedSto
 import { runRegistrationValidationTests } from "../src/lib/auth/registrationValidation.test";
 import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 import { runRateLimitTests } from "../src/lib/rateLimit.test";
+import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -33,6 +34,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    runResellerPriceSnapshotTests();
+  } catch (error) {
+    console.error("❌ Reseller Price Snapshot suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     runRedirectParamTests();

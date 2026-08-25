@@ -46,7 +46,7 @@ export function toCartProduct(
   variant?: SelectedCartVariant,
 ): CartProduct {
   const basePrice = variant?.price ?? product.price;
-  const mspFloor = product.minSellingPrice || basePrice;
+  const mspFloor = product.minSellingPrice ?? basePrice;
   const isCustomResellerPrice =
     typeof resellerSellingPrice === "number" &&
     !Number.isNaN(resellerSellingPrice) &&

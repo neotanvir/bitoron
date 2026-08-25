@@ -319,7 +319,7 @@ export async function submitStorefrontOrderAction(input: StorefrontCheckoutInput
       let finalUnitCost = Number(variant?.cost ?? product.basePrice ?? product.cost);
 
       if (isResellerOrder && item.resellerSellingPrice) {
-        const mspFloor = Number(product.minSellingPrice || product.price || 0);
+        const mspFloor = Number(product.minSellingPrice ?? variant?.price ?? product.price ?? 0);
         const requestedPrice = Number(item.resellerSellingPrice);
 
         if (!Number.isNaN(requestedPrice)) {

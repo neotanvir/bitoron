@@ -775,13 +775,38 @@ export async function updateAdminProductAction(
         }
       }
 
+      const priceChanges: Record<string, { from: number | null; to: number | null }> = {};
+      const fieldsToCheck: Array<{
+        field: string;
+        from: Prisma.Decimal | number | null | undefined;
+        to: number | null;
+      }> = [
+        { field: "price", from: existing.price, to: priceVal },
+        { field: "compareAtPrice", from: existing.compareAtPrice, to: input.compareAtPrice !== undefined ? (input.compareAtPrice ?? null) : (existing.compareAtPrice != null ? Number(existing.compareAtPrice) : null) },
+        { field: "cost", from: existing.cost, to: costVal },
+        { field: "basePrice", from: existing.basePrice, to: basePriceVal },
+        { field: "minSellingPrice", from: existing.minSellingPrice, to: minSellingVal },
+        { field: "resellerPrice", from: existing.resellerPrice, to: input.resellerPrice !== undefined ? (input.resellerPrice ?? null) : (existing.resellerPrice != null ? Number(existing.resellerPrice) : null) },
+      ];
+
+      for (const item of fieldsToCheck) {
+        const numFrom = item.from != null ? Number(item.from) : null;
+        const numTo = item.to != null ? Number(item.to) : null;
+        if (numFrom !== numTo) {
+          priceChanges[item.field] = { from: numFrom, to: numTo };
+        }
+      }
+
       await tx.auditLog.create({
         data: {
           userId: admin.id,
           action: "PRODUCT_UPDATED",
           entityType: "Product",
           entityId: input.id,
-          details: { remarks: `Updated product ${input.name || existing.name}` },
+          details: {
+            remarks: `Updated product ${input.name || existing.name}`,
+            ...(Object.keys(priceChanges).length > 0 ? { priceChanges } : {}),
+          },
         },
       });
     }, { timeout: 15000 });

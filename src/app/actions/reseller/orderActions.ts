@@ -185,10 +185,11 @@ export async function createResellerOrderAction(
       },
       select: {
         id: true,
+        price: true,
         cost: true,
         resellerPrice: true,
         minSellingPrice: true,
-        variants: { select: { id: true, resellerPrice: true, cost: true } },
+        variants: { select: { id: true, price: true, resellerPrice: true, cost: true } },
       },
     });
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -208,7 +209,7 @@ export async function createResellerOrderAction(
       resolvedItems.push({
         ...item,
         unitCost: Number(variant?.resellerPrice ?? product.resellerPrice ?? product.cost),
-        minSellingPrice: Number(product.minSellingPrice),
+        minSellingPrice: Number(product.minSellingPrice ?? variant?.price ?? product.price),
         // Bitoron's own true cost, separate from the reseller's cost above —
         // needed so reports can compute platform profit on reseller orders.
         platformCost: Number(variant?.cost ?? product.cost),
