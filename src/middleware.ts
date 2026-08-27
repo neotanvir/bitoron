@@ -40,10 +40,10 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/blog");
 
   if (isPublicRoute) {
-    // Authenticated users hitting login/register go home.
-    if ((pathname === "/login" || pathname === "/register") && !isGuest) {
-      return NextResponse.redirect(new URL("/", request.url));
-    }
+    // QF1: removed the cookie-presence redirect to "/" for /login|/register —
+    // it locked out users with expired session cookies (middleware can't
+    // validate signatures at the edge). Authenticated users are still routed
+    // away from these pages by GuestOnly, using the server-verified session.
     return NextResponse.next();
   }
 
