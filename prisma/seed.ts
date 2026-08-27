@@ -46,10 +46,14 @@ async function main() {
     return user;
   }
 
-  await seedUser("superadmin@bitoron.bd", "SuperAdmin123!", "Super Admin", "01700000001", superAdminRole);
-  await seedUser("admin@bitoron.bd", "Admin123!", "Admin User", "01700000002", adminRole);
-  const resellerUser = await seedUser("reseller@bitoron.bd", "Reseller123!", "Demo Reseller", "01700000003", resellerRole);
-  const customerUser = await seedUser("customer@bitoron.bd", "Customer123!", "Demo Customer", "01700000004", customerRole);
+  // Scrubbed (2026-08-28): real demo credentials are no longer committed —
+  // anyone with repo access could sign into production with them. Set real
+  // values temporarily (or via env) before running this seed anywhere; the
+  // live passwords live only in the operator's password manager.
+  await seedUser("superadmin@bitoron.bd", "CHANGE_ME_SUPERADMIN", "Super Admin", "01700000001", superAdminRole);
+  await seedUser("admin@bitoron.bd", "CHANGE_ME_ADMIN", "Admin User", "01700000002", adminRole);
+  const resellerUser = await seedUser("reseller@bitoron.bd", "CHANGE_ME_RESELLER", "Demo Reseller", "01700000003", resellerRole);
+  const customerUser = await seedUser("customer@bitoron.bd", "CHANGE_ME_CUSTOMER", "Demo Customer", "01700000004", customerRole);
 
   // 3. Seed Reseller Profile & Wallet
   console.log("3. Seeding reseller profile & wallet...");

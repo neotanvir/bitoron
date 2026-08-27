@@ -180,7 +180,7 @@ A thorough security audit identified **5 critical + 5 high** vulnerabilities in 
 | **Latest commit** | Sprint 1 stabilization (`a3f6526`) |
 | **Prisma version** | 6.19.3 |
 | **Database** | Supabase PostgreSQL (ap-northeast-2) |
-| **Admin login** | `admin@bitoron.bd` / `Admin123!` |
-| **Reseller login** | `reseller@bitoron.bd` / `Reseller123!` |
-| **Customer login** | `customer@bitoron.bd` / `Customer123!` |
+| **Admin login** | `admin@bitoron.bd` / *(set via password manager — not committed)* |
+| **Reseller login** | `reseller@bitoron.bd` / *(set via password manager — not committed)* |
+| **Customer login** | `customer@bitoron.bd` / *(set via password manager — not committed)* |
 | **Verify** | `npx tsc --noEmit` → `npm run lint` → `npm run build` |
