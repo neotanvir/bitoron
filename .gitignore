@@ -59,3 +59,8 @@ migration_seoul_*.dump
 
 # AI QA scratch space (screenshots, throwaway evidence — see docs/ai/PROTOCOL.md)
 scratch/
+
+# Production backup dumps & snapshots (never commit database dumps)
+backups/
+*.sql
+*.dump

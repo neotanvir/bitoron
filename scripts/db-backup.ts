@@ -1,0 +1,259 @@
+import { prisma } from "../src/lib/prisma";
+import fs from "fs";
+import path from "path";
+import { execSync } from "child_process";
+
+export interface BackupIndexEntry {
+  timestamp: string;
+  timestampId: string;
+  gitCommit: string;
+  dbHost: string;
+  projectRef: string;
+  sqlBackupFile: string | null;
+  jsonBackupFile: string;
+  metadataFile: string;
+  totalSizeKb: number;
+  status: "ACTIVE" | "ARCHIVED";
+}
+
+export async function createDatabaseBackup(options?: {
+  customBackupDir?: string;
+  confirmDeleteOld?: boolean;
+}) {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const projectRoot = path.resolve(__dirname, "..");
+  const backupDir = options?.customBackupDir || path.join(projectRoot, "backups");
+
+  if (!fs.existsSync(backupDir)) {
+    fs.mkdirSync(backupDir, { recursive: true });
+  }
+
+  const sqlBackupFile = `bitoron_prod_dump_${timestamp}.sql`;
+  const jsonBackupFile = `bitoron_prod_data_${timestamp}.json`;
+  const metadataFile = `bitoron_prod_metadata_${timestamp}.json`;
+  const indexFile = "backup_index.json";
+
+  const sqlBackupPath = path.join(backupDir, sqlBackupFile);
+  const jsonBackupPath = path.join(backupDir, jsonBackupFile);
+  const metaPath = path.join(backupDir, metadataFile);
+  const indexPath = path.join(backupDir, indexFile);
+
+  console.log("=======================================================");
+  console.log("  📦 BITORON.BD PRODUCTION DATABASE BACKUP UTILITY");
+  console.log("=======================================================");
+  console.log(`Timestamp:        ${timestamp}`);
+  console.log(`Backup Directory: ${backupDir}`);
+
+  // 1. PostgreSQL Binary Dump (pg_dump)
+  const connectionString =
+    process.env.DIRECT_URL ||
+    process.env.DATABASE_URL ||
+    "postgresql://postgres.uicmjpohlpninhvidsze:z8qRJFuNGkJme7@aws-1-ap-south-1.pooler.supabase.com:5432/postgres";
+
+  const cleanConnString = connectionString.replace(/[\?&]pgbouncer=true/gi, "");
+
+  const pgDumpCandidates = [
+    `"C:\\Program Files\\PostgreSQL\\17\\bin\\pg_dump.exe"`,
+    `"C:\\Program Files\\PostgreSQL\\16\\bin\\pg_dump.exe"`,
+    `"C:\\Program Files\\PostgreSQL\\15\\bin\\pg_dump.exe"`,
+    `pg_dump`,
+  ];
+
+  let pgDumpSuccess = false;
+  for (const dumpCmd of pgDumpCandidates) {
+    try {
+      console.log(`Attempting PostgreSQL binary dump via: ${dumpCmd}...`);
+      execSync(`${dumpCmd} --dbname="${cleanConnString}" --clean --if-exists --file="${sqlBackupPath}"`, {
+        stdio: "inherit",
+      });
+      console.log(`✅ SQL Dump created successfully: ${sqlBackupPath}`);
+      pgDumpSuccess = true;
+      break;
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  if (!pgDumpSuccess) {
+    console.warn("⚠️ pg_dump binary unavailable in PATH or PostgreSQL folder. Relying on JSON snapshot.");
+  }
+
+  // 2. Structured JSON Snapshot & Table Row Counts
+  console.log("Exporting structured JSON snapshot of all database tables...");
+
+  const tablesToBackup = {
+    users: await prisma.user.findMany(),
+    accounts: await prisma.account.findMany(),
+    sessions: await prisma.session.findMany(),
+    verifications: await prisma.verification.findMany(),
+    rateLimits: await prisma.rateLimit.findMany(),
+    roles: await prisma.role.findMany(),
+    permissions: await prisma.permission.findMany(),
+    userRoles: await prisma.userRole.findMany(),
+    rolePermissions: await prisma.rolePermission.findMany(),
+    products: await prisma.product.findMany(),
+    productImages: await prisma.productImage.findMany(),
+    productVariants: await prisma.productVariant.findMany(),
+    inventories: await prisma.inventory.findMany(),
+    inventoryLogs: await prisma.inventoryLog.findMany(),
+    mediaAssets: await prisma.mediaAsset.findMany(),
+    mediaFolders: await prisma.mediaFolder.findMany(),
+    categories: await prisma.category.findMany(),
+    brands: await prisma.brand.findMany(),
+    orders: await prisma.order.findMany(),
+    orderItems: await prisma.orderItem.findMany(),
+    orderTimelines: await prisma.orderTimeline.findMany(),
+    orderNotes: await prisma.orderNote.findMany(),
+    resellers: await prisma.reseller.findMany(),
+    wallets: await prisma.wallet.findMany(),
+    walletTransactions: await prisma.walletTransaction.findMany(),
+    depositRequests: await prisma.depositRequest.findMany(),
+    withdrawalRequests: await prisma.withdrawalRequest.findMany(),
+    systemSettings: await prisma.systemSetting.findMany(),
+    coupons: await prisma.coupon.findMany(),
+    emailTemplates: await prisma.emailTemplate.findMany(),
+    auditLogs: await prisma.auditLog.findMany(),
+  };
+
+  const rowCounts = Object.fromEntries(
+    Object.entries(tablesToBackup).map(([key, records]) => [key, records.length])
+  );
+
+  const bigIntReplacer = (_key: string, value: unknown) =>
+    typeof value === "bigint" ? value.toString() : value;
+
+  fs.writeFileSync(jsonBackupPath, JSON.stringify(tablesToBackup, bigIntReplacer, 2));
+  console.log(`✅ JSON Snapshot created successfully: ${jsonBackupPath}`);
+
+  let gitCommit = "unknown";
+  try {
+    gitCommit = execSync("git rev-parse --short HEAD", { cwd: projectRoot, encoding: "utf8" }).trim();
+  } catch {
+    // Ignore
+  }
+
+  let dbHost = "unknown";
+  let projectRef = "unknown";
+  try {
+    const urlObj = new URL(connectionString);
+    dbHost = urlObj.hostname;
+    projectRef = dbHost.split(".")[0] || "unknown";
+  } catch {
+    // Ignore
+  }
+
+  // Calculate file sizes
+  let totalSizeBytes = fs.statSync(jsonBackupPath).size;
+  if (pgDumpSuccess && fs.existsSync(sqlBackupPath)) {
+    totalSizeBytes += fs.statSync(sqlBackupPath).size;
+  }
+  const totalSizeKb = Math.round(totalSizeBytes / 1024);
+
+  const metadata = {
+    timestamp: new Date().toISOString(),
+    timestampId: timestamp,
+    gitCommit,
+    dbHost,
+    projectRef,
+    sqlBackupFile: pgDumpSuccess ? sqlBackupFile : null,
+    jsonBackupFile,
+    metadataFile,
+    totalSizeKb,
+    rowCounts,
+  };
+
+  fs.writeFileSync(metaPath, JSON.stringify(metadata, bigIntReplacer, 2));
+  console.log(`✅ Metadata created successfully: ${metaPath}`);
+
+  // 3. Update Retention Index Log
+  let backupIndex: BackupIndexEntry[] = [];
+  if (fs.existsSync(indexPath)) {
+    try {
+      backupIndex = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+    } catch {
+      backupIndex = [];
+    }
+  }
+
+  const newIndexEntry: BackupIndexEntry = {
+    timestamp: metadata.timestamp,
+    timestampId: timestamp,
+    gitCommit,
+    dbHost,
+    projectRef,
+    sqlBackupFile: metadata.sqlBackupFile,
+    jsonBackupFile,
+    metadataFile,
+    totalSizeKb,
+    status: "ACTIVE",
+  };
+
+  backupIndex.unshift(newIndexEntry);
+  fs.writeFileSync(indexPath, JSON.stringify(backupIndex, null, 2));
+  console.log(`✅ Backup Index updated: ${indexPath} (${backupIndex.length} total recorded)`);
+
+  // 4. Retention Policy Check (Keep latest 7 backups)
+  const RETENTION_LIMIT = 7;
+  const activeBackups = backupIndex.filter((b) => b.status === "ACTIVE");
+
+  if (activeBackups.length > RETENTION_LIMIT) {
+    const overflowCount = activeBackups.length - RETENTION_LIMIT;
+    const candidatesForPurge = activeBackups.slice(RETENTION_LIMIT);
+
+    console.log("\n=======================================================");
+    console.log(`  ⚠️ RETENTION NOTICE: ${activeBackups.length} active backups exist (Limit: ${RETENTION_LIMIT})`);
+    console.log("=======================================================");
+    console.log(`Found ${overflowCount} older backup(s) exceeding retention limit:`);
+
+    candidatesForPurge.forEach((b, idx) => {
+      console.log(
+        `  ${idx + 1}. Timestamp: ${b.timestampId} | Commit: ${b.gitCommit} | Size: ${b.totalSizeKb} KB`
+      );
+    });
+
+    if (options?.confirmDeleteOld) {
+      console.log("\nDeleting older backups as requested (--confirm-delete)...");
+      for (const b of candidatesForPurge) {
+        if (b.sqlBackupFile && fs.existsSync(path.join(backupDir, b.sqlBackupFile))) {
+          fs.unlinkSync(path.join(backupDir, b.sqlBackupFile));
+        }
+        if (fs.existsSync(path.join(backupDir, b.jsonBackupFile))) {
+          fs.unlinkSync(path.join(backupDir, b.jsonBackupFile));
+        }
+        if (fs.existsSync(path.join(backupDir, b.metadataFile))) {
+          fs.unlinkSync(path.join(backupDir, b.metadataFile));
+        }
+        b.status = "ARCHIVED";
+        console.log(`  🗑️ Purged old backup: ${b.timestampId}`);
+      }
+      fs.writeFileSync(indexPath, JSON.stringify(backupIndex, null, 2));
+    } else {
+      console.log("\n🔒 SAFE RETENTION POLICY: No old backups were automatically deleted.");
+      console.log("To clean up backups older than the latest 7, run:");
+      console.log("  npx tsx scripts/db-backup.ts --confirm-delete");
+    }
+  }
+
+  console.log("=======================================================");
+  console.log("  🎉 BACKUP OPERATION COMPLETE");
+  console.log("=======================================================");
+  console.log(`Metadata File: ${metaPath}`);
+  console.log("Row Counts:");
+  console.dir(rowCounts, { depth: null });
+
+  return metadata;
+}
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const confirmDeleteOld = args.includes("--confirm-delete");
+
+  createDatabaseBackup({ confirmDeleteOld })
+    .catch((e) => {
+      console.error("❌ Backup process failed:", e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

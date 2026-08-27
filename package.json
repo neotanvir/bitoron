@@ -8,7 +8,9 @@
     "start": "next start -H 0.0.0.0",
     "lint": "eslint",
     "test:regression": "npx tsx -r ./scripts/mock-server-only.js scripts/run-regression-tests.ts",
-    "test:integration": "npx tsx -r ./scripts/mock-server-only.js scripts/run-integration-tests.ts"
+    "test:integration": "npx tsx -r ./scripts/mock-server-only.js scripts/run-integration-tests.ts",
+    "db:backup": "npx tsx scripts/db-backup.ts",
+    "db:verify-backup": "npx tsx scripts/db-verify-backup.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
