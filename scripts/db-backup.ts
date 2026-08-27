@@ -2,6 +2,7 @@ import { prisma } from "../src/lib/prisma";
 import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
+import { compressFileGzip, uploadBackupToHostingerSftp } from "./hostinger-sftp";
 
 export interface BackupIndexEntry {
   timestamp: string;
@@ -10,6 +11,7 @@ export interface BackupIndexEntry {
   dbHost: string;
   projectRef: string;
   sqlBackupFile: string | null;
+  compressedSqlBackupFile: string | null;
   jsonBackupFile: string;
   metadataFile: string;
   totalSizeKb: number;
@@ -78,6 +80,25 @@ export async function createDatabaseBackup(options?: {
     console.warn("⚠️ pg_dump binary unavailable in PATH or PostgreSQL folder. Relying on JSON snapshot.");
   }
 
+  // Gzip Compress SQL dump if generated successfully
+  let compressedSqlPath: string | null = null;
+  let compressedSqlFile: string | null = null;
+
+  if (pgDumpSuccess && fs.existsSync(sqlBackupPath)) {
+    try {
+      console.log("Compressing SQL dump with Gzip...");
+      compressedSqlPath = await compressFileGzip(sqlBackupPath);
+      compressedSqlFile = path.basename(compressedSqlPath);
+      const rawSize = fs.statSync(sqlBackupPath).size;
+      const gzSize = fs.statSync(compressedSqlPath).size;
+      console.log(
+        `✅ SQL Dump compressed: ${compressedSqlFile} (${(gzSize / 1024).toFixed(2)} KB, original ${(rawSize / 1024).toFixed(2)} KB)`,
+      );
+    } catch (err) {
+      console.error("⚠️ Failed to compress SQL dump:", err);
+    }
+  }
+
   // 2. Structured JSON Snapshot & Table Row Counts
   console.log("Exporting structured JSON snapshot of all database tables...");
 
@@ -144,7 +165,9 @@ export async function createDatabaseBackup(options?: {
 
   // Calculate file sizes
   let totalSizeBytes = fs.statSync(jsonBackupPath).size;
-  if (pgDumpSuccess && fs.existsSync(sqlBackupPath)) {
+  if (compressedSqlPath && fs.existsSync(compressedSqlPath)) {
+    totalSizeBytes += fs.statSync(compressedSqlPath).size;
+  } else if (pgDumpSuccess && fs.existsSync(sqlBackupPath)) {
     totalSizeBytes += fs.statSync(sqlBackupPath).size;
   }
   const totalSizeKb = Math.round(totalSizeBytes / 1024);
@@ -156,6 +179,7 @@ export async function createDatabaseBackup(options?: {
     dbHost,
     projectRef,
     sqlBackupFile: pgDumpSuccess ? sqlBackupFile : null,
+    compressedSqlBackupFile: compressedSqlFile,
     jsonBackupFile,
     metadataFile,
     totalSizeKb,
@@ -182,6 +206,7 @@ export async function createDatabaseBackup(options?: {
     dbHost,
     projectRef,
     sqlBackupFile: metadata.sqlBackupFile,
+    compressedSqlBackupFile: metadata.compressedSqlBackupFile,
     jsonBackupFile,
     metadataFile,
     totalSizeKb,
@@ -217,6 +242,9 @@ export async function createDatabaseBackup(options?: {
         if (b.sqlBackupFile && fs.existsSync(path.join(backupDir, b.sqlBackupFile))) {
           fs.unlinkSync(path.join(backupDir, b.sqlBackupFile));
         }
+        if (b.compressedSqlBackupFile && fs.existsSync(path.join(backupDir, b.compressedSqlBackupFile))) {
+          fs.unlinkSync(path.join(backupDir, b.compressedSqlBackupFile));
+        }
         if (fs.existsSync(path.join(backupDir, b.jsonBackupFile))) {
           fs.unlinkSync(path.join(backupDir, b.jsonBackupFile));
         }
@@ -233,6 +261,16 @@ export async function createDatabaseBackup(options?: {
       console.log("  npx tsx scripts/db-backup.ts --confirm-delete");
     }
   }
+
+  // 5. Hostinger SFTP Remote Backup Upload (If Configured)
+  const filesToUpload = [
+    compressedSqlPath || (pgDumpSuccess ? sqlBackupPath : null),
+    jsonBackupPath,
+    metaPath,
+    indexPath,
+  ].filter((f): f is string => Boolean(f));
+
+  await uploadBackupToHostingerSftp(filesToUpload);
 
   console.log("=======================================================");
   console.log("  🎉 BACKUP OPERATION COMPLETE");

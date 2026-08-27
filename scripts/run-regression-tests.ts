@@ -28,6 +28,7 @@ import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 import { runRateLimitTests } from "../src/lib/rateLimit.test";
 import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
 import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
+import { runHostingerSftpTests } from "./hostinger-sftp.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -35,6 +36,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    await runHostingerSftpTests();
+  } catch (error) {
+    console.error("❌ Hostinger SFTP suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     runCheckoutErrorSanitizerTests();
