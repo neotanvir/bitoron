@@ -4,6 +4,7 @@ import path from "path";
 import { execSync } from "child_process";
 import { compressFileGzip, uploadBackupToHostingerSftp } from "./hostinger-sftp";
 import { splitConnectionCredential } from "../src/lib/backup/pgConnection";
+import { resolveBackupStorageDir } from "../src/lib/backup/storagePath";
 
 /**
  * Resolves the backup connection string from approved environment
@@ -45,8 +46,7 @@ export async function createDatabaseBackup(options?: {
   confirmDeleteOld?: boolean;
 }) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const projectRoot = path.resolve(__dirname, "..");
-  const backupDir = options?.customBackupDir || path.join(projectRoot, "backups");
+  const backupDir = resolveBackupStorageDir(options?.customBackupDir);
 
   if (!fs.existsSync(backupDir)) {
     fs.mkdirSync(backupDir, { recursive: true });
@@ -171,9 +171,13 @@ export async function createDatabaseBackup(options?: {
   fs.writeFileSync(jsonBackupPath, JSON.stringify(tablesToBackup, bigIntReplacer, 2));
   console.log(`✅ JSON Snapshot created successfully: ${jsonBackupPath}`);
 
+  // Same __dirname-climbing bug fixed above for backupDir applied here too —
+  // this was silently falling back to gitCommit "unknown" whenever run from
+  // inside the bundled Next.js server (the failure was silent because it's
+  // caught, unlike the mkdir failure on backupDir).
   let gitCommit = "unknown";
   try {
-    gitCommit = execSync("git rev-parse --short HEAD", { cwd: projectRoot, encoding: "utf8" }).trim();
+    gitCommit = execSync("git rev-parse --short HEAD", { cwd: process.cwd(), encoding: "utf8" }).trim();
   } catch {
     // Ignore
   }

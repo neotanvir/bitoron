@@ -1,6 +1,7 @@
 import "server-only";
 import fs from "fs";
 import path from "path";
+import { resolveBackupStorageDir } from "./storagePath";
 
 /**
  * Append-only restore audit trail, stored as JSON Lines on disk (and mirrored
@@ -53,8 +54,7 @@ export interface RestoreLogEntry {
 }
 
 function resolveLogPath(customBackupDir?: string): string {
-  const projectRoot = path.resolve(__dirname, "../../..");
-  const backupDir = customBackupDir || path.join(projectRoot, "backups");
+  const backupDir = resolveBackupStorageDir(customBackupDir);
   if (!fs.existsSync(backupDir)) {
     fs.mkdirSync(backupDir, { recursive: true });
   }

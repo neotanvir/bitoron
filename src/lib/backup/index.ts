@@ -2,6 +2,7 @@ import "server-only";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { resolveBackupStorageDir } from "./storagePath";
 
 /**
  * Reads backup history straight from `backups/backup_index.json` + the
@@ -41,8 +42,7 @@ export interface BackupMetadata {
 }
 
 export function resolveBackupDir(customBackupDir?: string): string {
-  const projectRoot = path.resolve(__dirname, "../../..");
-  return customBackupDir || path.join(projectRoot, "backups");
+  return resolveBackupStorageDir(customBackupDir);
 }
 
 /** Never throws — a missing/corrupt index means "no backups yet", not a crash. */

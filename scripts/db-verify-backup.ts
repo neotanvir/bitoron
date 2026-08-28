@@ -1,10 +1,10 @@
 import { prisma } from "../src/lib/prisma";
 import fs from "fs";
 import path from "path";
+import { resolveBackupStorageDir } from "../src/lib/backup/storagePath";
 
 export async function verifyDatabaseBackup(targetTimestamp?: string, customBackupDir?: string) {
-  const projectRoot = path.resolve(__dirname, "..");
-  const backupDir = customBackupDir || path.join(projectRoot, "backups");
+  const backupDir = resolveBackupStorageDir(customBackupDir);
 
   console.log("=======================================================");
   console.log("  🔍 BITORON.BD BACKUP VERIFICATION UTILITY");
