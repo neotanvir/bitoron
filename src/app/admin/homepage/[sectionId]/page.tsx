@@ -3,6 +3,7 @@ import SectionEditorClient from "@/components/admin/homepage/SectionEditorClient
 import { getAdminCategoriesAction } from "@/app/actions/admin/catalogActions";
 import {
   getAdminFeaturedCategoriesConfigAction,
+  getAdminHeroSlidesAction,
   getAdminPromoBannersAction,
   getAdminHomepageStatsAction,
   getAdminTestimonialsAction,
@@ -19,18 +20,27 @@ export default async function AdminHomepageSectionPage({
   const definition = getHomepageSectionDefinition(sectionId);
   if (!definition) notFound();
 
-  const [categoriesRes, featuredRes, bannersRes, statsRes, testimonialsRes, sectionConfig] =
-    await Promise.all([
-      getAdminCategoriesAction(),
-      getAdminFeaturedCategoriesConfigAction(),
-      getAdminPromoBannersAction(),
-      getAdminHomepageStatsAction(),
-      getAdminTestimonialsAction(),
-      getHomepageSectionConfig(),
-    ]);
+  const [
+    categoriesRes,
+    featuredRes,
+    heroSlidesRes,
+    bannersRes,
+    statsRes,
+    testimonialsRes,
+    sectionConfig,
+  ] = await Promise.all([
+    getAdminCategoriesAction(),
+    getAdminFeaturedCategoriesConfigAction(),
+    getAdminHeroSlidesAction(),
+    getAdminPromoBannersAction(),
+    getAdminHomepageStatsAction(),
+    getAdminTestimonialsAction(),
+    getHomepageSectionConfig(),
+  ]);
 
   const realCategories = categoriesRes.success ? categoriesRes.categories : [];
   const featuredConfig = featuredRes.success ? featuredRes.config : null;
+  const heroSlidesConfig = heroSlidesRes.success ? heroSlidesRes.config : null;
   const bannersConfig = bannersRes.success ? bannersRes.config : null;
   const statsConfig = statsRes.success ? statsRes.config : null;
   const testimonialsConfig = testimonialsRes.success ? testimonialsRes.config : null;
@@ -41,6 +51,7 @@ export default async function AdminHomepageSectionPage({
       realCategories={realCategories}
       initialConfig={sectionConfig}
       initialFeaturedConfig={featuredConfig}
+      initialHeroSlidesConfig={heroSlidesConfig}
       initialPromoBannersConfig={bannersConfig}
       initialHomepageStatsConfig={statsConfig}
       initialTestimonialsConfig={testimonialsConfig}

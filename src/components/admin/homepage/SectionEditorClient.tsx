@@ -27,13 +27,17 @@ import {
 } from "@/lib/homepage/sectionConfigSettings";
 import { useToast } from "@/components/ui/ToastProvider";
 
+import HeroSlidesEditor from "@/components/admin/homepage/HeroSlidesEditor";
 import PromoBannersEditor from "@/components/admin/homepage/PromoBannersEditor";
 import StatsEditor from "@/components/admin/homepage/StatsEditor";
 import TestimonialsEditor from "@/components/admin/homepage/TestimonialsEditor";
-import type {
-  PromoBannersConfig,
-  HomepageStatsConfig,
-  TestimonialsConfig,
+import {
+  type HeroSlidesConfig,
+  type PromoBannersConfig,
+  type HomepageStatsConfig,
+  type TestimonialsConfig,
+  DEFAULT_HERO_SLIDES_CONFIG,
+  DEFAULT_PROMO_BANNERS_CONFIG,
 } from "@/lib/homepage/cmsSettings";
 
 interface RealCategoryOption {
@@ -46,6 +50,7 @@ interface SectionEditorClientProps {
   realCategories?: RealCategoryOption[];
   initialConfig: HomepageSectionConfig;
   initialFeaturedConfig?: FeaturedCategoriesConfig | null;
+  initialHeroSlidesConfig?: HeroSlidesConfig | null;
   initialPromoBannersConfig?: PromoBannersConfig | null;
   initialHomepageStatsConfig?: HomepageStatsConfig | null;
   initialTestimonialsConfig?: TestimonialsConfig | null;
@@ -58,6 +63,7 @@ const COUNT_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => ({
 
 /** Sections whose content is edited through dedicated database-backed editors. */
 const DB_CONTENT_EDITOR_IDS = new Set([
+  "sec_hero",
   "sec_promo_banners",
   "sec_stats",
   "sec_testimonials",
@@ -69,6 +75,7 @@ export default function SectionEditorClient({
   realCategories = [],
   initialConfig,
   initialFeaturedConfig,
+  initialHeroSlidesConfig,
   initialPromoBannersConfig,
   initialHomepageStatsConfig,
   initialTestimonialsConfig,
@@ -314,23 +321,13 @@ export default function SectionEditorClient({
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-6">
         <h2 className="text-sm font-bold text-ink-900">Content</h2>
-        {id === "sec_promo_banners" || draft?.content.type === "PROMO_BANNERS" ? (
+        {id === "sec_hero" ? (
+          <HeroSlidesEditor
+            initialConfig={initialHeroSlidesConfig || DEFAULT_HERO_SLIDES_CONFIG}
+          />
+        ) : id === "sec_promo_banners" || draft?.content.type === "PROMO_BANNERS" ? (
           <PromoBannersEditor
-            initialConfig={
-              initialPromoBannersConfig || {
-                banners: [
-                  {
-                    id: "banner-1",
-                    title: "Electronics Sale",
-                    desktopImageUrl: "/banners/electronics-sale.svg",
-                    mobileImageUrl: "/banners/electronics-sale.svg",
-                    href: "/products?category=electronics",
-                    enabled: true,
-                    position: 1,
-                  },
-                ],
-              }
-            }
+            initialConfig={initialPromoBannersConfig || DEFAULT_PROMO_BANNERS_CONFIG}
           />
         ) : id === "sec_stats" ? (
           <StatsEditor

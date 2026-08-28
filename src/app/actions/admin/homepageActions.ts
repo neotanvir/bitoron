@@ -127,6 +127,52 @@ export async function updateFeaturedCategoriesConfigAction(
 }
 
 // ---------------------------------------------------------------------------
+// Header / Hero Slider Actions
+// ---------------------------------------------------------------------------
+export async function getAdminHeroSlidesAction(): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").HeroSlidesConfig } | { success: false; error: string }
+> {
+  try {
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { getHeroSlidesConfig } = await import("@/lib/homepage/cmsSettings");
+    const config = await getHeroSlidesConfig();
+    return { success: true, config };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to load hero slides config.";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateAdminHeroSlidesAction(
+  config: import("@/lib/homepage/cmsSettings").HeroSlidesConfig,
+): Promise<
+  { success: true; config: import("@/lib/homepage/cmsSettings").HeroSlidesConfig } | { success: false; error: string }
+> {
+  try {
+    const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const { setHeroSlidesConfig } = await import("@/lib/homepage/cmsSettings");
+
+    const saved = await setHeroSlidesConfig(config);
+
+    await AuditLogService.logAction({
+      actorId: admin.id,
+      action: "HOMEPAGE_HERO_SLIDES_UPDATED",
+      targetType: "SystemSetting",
+      targetId: "homepage_hero_slides",
+      remarks: `Updated ${saved.slides.length} hero slider slides`,
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/homepage");
+
+    return { success: true, config: saved };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to update hero slides.";
+    return { success: false, error: message };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Promo Banners Actions
 // ---------------------------------------------------------------------------
 export async function getAdminPromoBannersAction(): Promise<

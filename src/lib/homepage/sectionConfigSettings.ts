@@ -45,7 +45,7 @@ export interface HomepageSectionDefinition {
  * no storefront component — they stay listed with a badge until built.
  */
 export const HOMEPAGE_SECTION_DEFINITIONS: HomepageSectionDefinition[] = [
-  { id: "sec_hero",                label: "Hero",                group: "top",   position: 0,  supportsTitle: false, renderable: true },
+  { id: "sec_hero",                label: "Header Slider",       group: "top",   position: 0,  supportsTitle: false, renderable: true },
   { id: "sec_featured_categories", label: "Top Categories",      group: "top",   position: 1,  supportsTitle: true,  renderable: true },
   { id: "sec_trending",            label: "Trending Products",   group: "rails", position: 2,  supportsTitle: true,  renderable: true },
   { id: "sec_new_arrivals",        label: "New Arrival",         group: "rails", position: 3,  supportsTitle: true,  renderable: true },

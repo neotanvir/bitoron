@@ -1,7 +1,7 @@
 import Container from "@/components/ui/Container";
 import CategorySidebar from "@/components/layout/CategorySidebar";
 import HeroCarousel from "@/components/home/HeroCarousel";
-import { DEFAULT_HOMEPAGE_HERO_SLIDE, getPromoBannersConfig } from "@/lib/homepage/cmsSettings";
+import { DEFAULT_HOMEPAGE_HERO_SLIDE, getHeroSlidesConfig } from "@/lib/homepage/cmsSettings";
 
 /**
  * Homepage hero. Preserves the existing two-column layout — the Categories
@@ -9,8 +9,8 @@ import { DEFAULT_HOMEPAGE_HERO_SLIDE, getPromoBannersConfig } from "@/lib/homepa
  * no active custom sliders, renders the professional default fallback banner.
  */
 export default async function Hero() {
-  const config = await getPromoBannersConfig();
-  const cmsSlides = (config.banners || [])
+  const config = await getHeroSlidesConfig();
+  const cmsSlides = (config.slides || [])
     .filter((b) => b.enabled)
     .sort((a, b) => a.position - b.position);
 

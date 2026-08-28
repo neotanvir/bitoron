@@ -103,7 +103,69 @@ export async function setSiteIdentityInfo(
 }
 
 // ---------------------------------------------------------------------------
-// Feature 2: Homepage Promotional & Hero Banners
+// Feature 2A: Homepage Header / Hero Slider (Independent Key)
+// ---------------------------------------------------------------------------
+export interface HeroSlideItem {
+  id: string;
+  title?: string;
+  desktopImageUrl: string;
+  mobileImageUrl?: string;
+  href?: string;
+  enabled: boolean;
+  position: number;
+}
+
+export interface HeroSlidesConfig {
+  slides: HeroSlideItem[];
+}
+
+export const DEFAULT_HOMEPAGE_HERO_SLIDE: HeroSlideItem = {
+  id: "default-hero-slide",
+  title: "Next-Gen Tech & Lifestyle Essentials",
+  desktopImageUrl: "/banners/hero-default-desktop.svg",
+  mobileImageUrl: "/banners/hero-default-mobile.svg",
+  href: "/products",
+  enabled: true,
+  position: 1,
+};
+
+export const DEFAULT_HERO_SLIDES_CONFIG: HeroSlidesConfig = {
+  slides: [DEFAULT_HOMEPAGE_HERO_SLIDE],
+};
+
+export async function getHeroSlidesConfig(): Promise<HeroSlidesConfig> {
+  const setting = await repository.findByKey("homepage_hero_slides");
+  if (!setting || !setting.value || typeof setting.value !== "object") {
+    return DEFAULT_HERO_SLIDES_CONFIG;
+  }
+  const val = setting.value as Partial<HeroSlidesConfig>;
+  if (!Array.isArray(val.slides)) {
+    return DEFAULT_HERO_SLIDES_CONFIG;
+  }
+  return {
+    slides: val.slides.map((s, index) => ({
+      id: typeof s.id === "string" ? s.id : `slide-${index + 1}`,
+      title: typeof s.title === "string" ? s.title.trim() : undefined,
+      desktopImageUrl: typeof s.desktopImageUrl === "string" ? s.desktopImageUrl.trim() : "",
+      mobileImageUrl: typeof s.mobileImageUrl === "string" && s.mobileImageUrl.trim() ? s.mobileImageUrl.trim() : undefined,
+      href: typeof s.href === "string" && s.href.trim() ? s.href.trim() : undefined,
+      enabled: typeof s.enabled === "boolean" ? s.enabled : true,
+      position: typeof s.position === "number" ? s.position : index + 1,
+    })),
+  };
+}
+
+export async function setHeroSlidesConfig(config: HeroSlidesConfig): Promise<HeroSlidesConfig> {
+  await repository.setSetting(
+    "homepage_hero_slides",
+    config,
+    "Homepage Header Slider Configuration",
+  );
+  return config;
+}
+
+// ---------------------------------------------------------------------------
+// Feature 2B: Homepage Promotional Banners (Independent Key)
 // ---------------------------------------------------------------------------
 export interface PromoBannerItem {
   id: string;
@@ -119,18 +181,27 @@ export interface PromoBannersConfig {
   banners: PromoBannerItem[];
 }
 
-export const DEFAULT_HOMEPAGE_HERO_SLIDE: PromoBannerItem = {
-  id: "default-hero-slide",
-  title: "Next-Gen Tech & Lifestyle Essentials",
-  desktopImageUrl: "/banners/hero-default-desktop.svg",
-  mobileImageUrl: "/banners/hero-default-mobile.svg",
-  href: "/products",
-  enabled: true,
-  position: 1,
-};
-
 export const DEFAULT_PROMO_BANNERS_CONFIG: PromoBannersConfig = {
-  banners: [DEFAULT_HOMEPAGE_HERO_SLIDE],
+  banners: [
+    {
+      id: "promo-1",
+      title: "Electronics Super Sale",
+      desktopImageUrl: "/banners/electronics-sale.svg",
+      mobileImageUrl: "/banners/electronics-sale.svg",
+      href: "/products?category=electronics",
+      enabled: true,
+      position: 1,
+    },
+    {
+      id: "promo-2",
+      title: "Beauty & Wellness Picks",
+      desktopImageUrl: "/banners/beauty-offer.svg",
+      mobileImageUrl: "/banners/beauty-offer.svg",
+      href: "/products?category=beauty",
+      enabled: true,
+      position: 2,
+    },
+  ],
 };
 
 export async function getPromoBannersConfig(): Promise<PromoBannersConfig> {
