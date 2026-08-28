@@ -1130,3 +1130,111 @@ model CommissionRecord {
   @@index([resellerId])
   @@index([status])
 }
+
+// ---------------------------------------------------------------------------
+// Backup & Recovery Center
+// ---------------------------------------------------------------------------
+// Deliberately NOT related (no @relation/FK) to any existing table, including
+// User — these two models are a rebuildable cache over the real source of
+// truth (files on disk + offsite SFTP + the append-only restore_log.jsonl),
+// not a system of record. A full restore replaces this database wholesale
+// (see RestoreRequest below), so anything that depended on these rows via a
+// foreign key would break precisely when a restore ran. Actor fields
+// (createdBy/requestedBy) are plain ids by convention, same as
+// SystemSetting.updatedBy above — never enforced FKs.
+
+enum BackupType {
+  /** SUPER_ADMIN-initiated, via the Backup & Recovery Center "Backup Now" action. */
+  MANUAL
+  /** Auto-created immediately before a restore executes — see RestoreRequest. Exempt from retention purging. */
+  PRE_RESTORE
+}
+
+enum BackupStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model BackupRecord {
+  id      String @id @default(cuid())
+  /** Matches scripts/db-backup.ts's own timestampId (filename-safe ISO timestamp) — the join key back to backup_index.json. */
+  timestampId String @unique
+  type    BackupType
+  status  BackupStatus @default(PENDING)
+
+  gitCommit               String?
+  dbHost                  String?
+  projectRef              String?
+  sqlBackupFile           String?
+  compressedSqlBackupFile String?
+  jsonBackupFile          String?
+  metadataFile            String?
+  totalSizeKb             Int?
+  /** Per-table row counts at backup time — {tableName: count}, mirrors metadata JSON. */
+  rowCounts Json?
+  /** sha256 of the compressed SQL dump (or JSON snapshot if pg_dump was unavailable), for integrity verification. */
+  sha256 String?
+
+  sftpUploaded  Boolean   @default(false)
+  sftpVerifiedAt DateTime?
+
+  verifiedAt          DateTime?
+  /** Structured result of the last verification pass — file existence, row-count diff, checksum match, etc. */
+  verificationDetails Json?
+
+  errorMessage String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum RestoreStatus {
+  PENDING_CODE
+  CODE_VERIFIED
+  EMERGENCY_BACKUP_RUNNING
+  EMERGENCY_BACKUP_VERIFIED
+  RESTORING
+  POST_CHECKS
+  COMPLETED
+  FAILED
+  ABORTED
+  /** The executor's outcome could not be determined (e.g. process died mid-restore with no final status write). Never inferred as success. */
+  UNKNOWN_RECOVERY_REQUIRED
+}
+
+model RestoreRequest {
+  id String @id @default(cuid())
+
+  /** Id of the BackupRecord being restored. Not a Prisma relation — see file header. */
+  backupId    String
+  requestedBy String
+  status      RestoreStatus @default(PENDING_CODE)
+
+  /** sha256(code + codeSalt) — the plaintext code is never persisted anywhere, including logs. */
+  codeHash      String?
+  codeSalt      String?
+  codeExpiresAt DateTime?
+  codeAttempts  Int       @default(0)
+  codeConsumedAt DateTime?
+
+  /** Id of the mandatory pre-restore BackupRecord (type PRE_RESTORE). Restore cannot proceed past this without it existing and being verified. */
+  emergencyBackupId String?
+
+  /** Post-restore automated check results — row counts vs metadata, /api/version, /api/auth/get-session, homepage, admin login page. */
+  healthChecks Json?
+
+  failureReason String?
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([requestedBy])
+  @@index([backupId])
+}

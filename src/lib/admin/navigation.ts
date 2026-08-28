@@ -1,6 +1,7 @@
 import {
   Banknote,
   BarChart3,
+  DatabaseBackup,
   FolderTree,
   History,
   Image,
@@ -42,4 +43,8 @@ export const adminNavItems: AdminNavItem[] = [
   // ADMIN/SUPER_ADMIN only — MANAGER excluded (Phase 3A decision), filtered
   // out in AdminSidebar.
   { label: "Audit Log", href: "/admin/audit-log", icon: History },
+  // SUPER_ADMIN-only — filtered out for every other role in AdminSidebar.
+  // Server-side enforcement lives in the page itself (requireRole) and in
+  // every backupActions.ts action, not here — this only hides the link.
+  { label: "Backup & Recovery", href: "/admin/backup-recovery", icon: DatabaseBackup },
 ];

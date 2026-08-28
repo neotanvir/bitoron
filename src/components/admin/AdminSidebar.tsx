@@ -13,6 +13,7 @@ import { useAdminRole } from "@/components/admin/useAdminRole";
 const NAV_ITEM_ROLES: Record<string, readonly string[]> = {
   "/admin/settings/roles": ["SUPER_ADMIN"],
   "/admin/audit-log": ["ADMIN", "SUPER_ADMIN"],
+  "/admin/backup-recovery": ["SUPER_ADMIN"],
 };
 
 interface AdminSidebarProps {

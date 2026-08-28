@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 import { compressFileGzip, uploadBackupToHostingerSftp } from "./hostinger-sftp";
+import { splitConnectionCredential } from "../src/lib/backup/pgConnection";
 
 /**
  * Resolves the backup connection string from approved environment
@@ -71,6 +72,11 @@ export async function createDatabaseBackup(options?: {
   const connectionString = resolveBackupConnectionString();
 
   const cleanConnString = connectionString.replace(/[\?&]pgbouncer=true/gi, "");
+  // Password goes through PGPASSWORD, never the command line — a
+  // command-line argument is visible to other processes on the machine
+  // (tasklist/ps/Task Manager) for as long as pg_dump is running, win or
+  // fail. See src/lib/backup/pgConnection.ts's header for detail.
+  const { credentialFreeUrl, password } = splitConnectionCredential(cleanConnString);
 
   const pgDumpCandidates = [
     `"C:\\Program Files\\PostgreSQL\\17\\bin\\pg_dump.exe"`,
@@ -83,8 +89,9 @@ export async function createDatabaseBackup(options?: {
   for (const dumpCmd of pgDumpCandidates) {
     try {
       console.log(`Attempting PostgreSQL binary dump via: ${dumpCmd}...`);
-      execSync(`${dumpCmd} --dbname="${cleanConnString}" --clean --if-exists --file="${sqlBackupPath}"`, {
+      execSync(`${dumpCmd} --dbname="${credentialFreeUrl}" --clean --if-exists --file="${sqlBackupPath}"`, {
         stdio: "inherit",
+        env: { ...process.env, PGPASSWORD: password },
       });
       console.log(`✅ SQL Dump created successfully: ${sqlBackupPath}`);
       pgDumpSuccess = true;

@@ -30,6 +30,11 @@ import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPrice
 import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
 import { runHostingerSftpTests } from "./hostinger-sftp.test";
 import { runBackupConnectionStringTests } from "./db-backup.test";
+import { runRestoreCodeTests } from "../src/lib/backup/restoreCode.test";
+import { runBackupActionsRbacGuardTests } from "../src/app/actions/admin/backupActions.test";
+import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
+import { runPgConnectionTests } from "../src/lib/backup/pgConnection.test";
+import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -49,6 +54,41 @@ async function main() {
     runBackupConnectionStringTests();
   } catch (error) {
     console.error("❌ Backup Connection-String suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runRestoreCodeTests();
+  } catch (error) {
+    console.error("❌ Restore Authorization Code suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBackupActionsRbacGuardTests();
+  } catch (error) {
+    console.error("❌ Backup Actions RBAC Source-Guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runSanitizeErrorTests();
+  } catch (error) {
+    console.error("❌ Restore Error Sanitizer suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runPgConnectionTests();
+  } catch (error) {
+    console.error("❌ PG Connection Credential Split suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCredentialHandlingGuardTests();
+  } catch (error) {
+    console.error("❌ Credential Handling Source-Guard suite failed:", error);
     hasErrors = true;
   }
 

@@ -60,7 +60,11 @@ migration_seoul_*.dump
 # AI QA scratch space (screenshots, throwaway evidence — see docs/ai/PROTOCOL.md)
 scratch/
 
-# Production backup dumps & snapshots (never commit database dumps)
+# Production backup dumps & snapshots (never commit database dumps) —
+# backups/ and scratch/ above already recursively exclude everything inside
+# them, .sql/.dump included. A bare *.sql/*.dump pattern here would ALSO match
+# legitimate tracked files anywhere else in the repo — confirmed the hard way:
+# it silently shadowed a new Prisma migration.sql that every sibling
+# migration's own migration.sql file did not have a problem with, only
+# because those were committed before this line existed.
 backups/
-*.sql
-*.dump
