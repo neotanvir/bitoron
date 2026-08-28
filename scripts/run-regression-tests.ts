@@ -29,6 +29,7 @@ import { runRateLimitTests } from "../src/lib/rateLimit.test";
 import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
 import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
 import { runHostingerSftpTests } from "./hostinger-sftp.test";
+import { runBackupConnectionStringTests } from "./db-backup.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -41,6 +42,13 @@ async function main() {
     await runHostingerSftpTests();
   } catch (error) {
     console.error("❌ Hostinger SFTP suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBackupConnectionStringTests();
+  } catch (error) {
+    console.error("❌ Backup Connection-String suite failed:", error);
     hasErrors = true;
   }
 

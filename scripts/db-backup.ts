@@ -4,6 +4,27 @@ import path from "path";
 import { execSync } from "child_process";
 import { compressFileGzip, uploadBackupToHostingerSftp } from "./hostinger-sftp";
 
+/**
+ * Resolves the backup connection string from approved environment
+ * configuration ONLY. SECURITY: there is deliberately no hardcoded fallback —
+ * the production credential that used to live here was committed (9210d31)
+ * and exposed in git history, forcing a password rotation. Never reintroduce
+ * an embedded connection string.
+ */
+export function resolveBackupConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const url = (env.DIRECT_URL || env.DATABASE_URL || "").trim();
+  if (!url) {
+    throw new Error(
+      "[db-backup] Missing required environment configuration: set DIRECT_URL " +
+        "(preferred — direct :5432 session connection) or DATABASE_URL before running a backup. " +
+        "For safety there is no built-in fallback; credentials must never be hardcoded.",
+    );
+  }
+  return url;
+}
+
 export interface BackupIndexEntry {
   timestamp: string;
   timestampId: string;
@@ -47,10 +68,7 @@ export async function createDatabaseBackup(options?: {
   console.log(`Backup Directory: ${backupDir}`);
 
   // 1. PostgreSQL Binary Dump (pg_dump)
-  const connectionString =
-    process.env.DIRECT_URL ||
-    process.env.DATABASE_URL ||
-    "postgresql://postgres.uicmjpohlpninhvidsze:z8qRJFuNGkJme7@aws-1-ap-south-1.pooler.supabase.com:5432/postgres";
+  const connectionString = resolveBackupConnectionString();
 
   const cleanConnString = connectionString.replace(/[\?&]pgbouncer=true/gi, "");
 
