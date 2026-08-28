@@ -35,6 +35,7 @@ import { runBackupActionsRbacGuardTests } from "../src/app/actions/admin/backupA
 import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
 import { runPgConnectionTests } from "../src/lib/backup/pgConnection.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
+import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -42,6 +43,13 @@ async function main() {
   console.log("=======================================================\n");
 
   let hasErrors = false;
+
+  try {
+    runHomepageSliderUnitTests();
+  } catch (error) {
+    console.error("❌ Homepage Slider suite failed:", error);
+    hasErrors = true;
+  }
 
   try {
     await runHostingerSftpTests();

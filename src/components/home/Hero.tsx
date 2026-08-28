@@ -1,32 +1,27 @@
 import Container from "@/components/ui/Container";
 import CategorySidebar from "@/components/layout/CategorySidebar";
 import HeroCarousel from "@/components/home/HeroCarousel";
-import BannerNoInventory from "@/components/home/banners/BannerNoInventory";
-import BannerCatalog from "@/components/home/banners/BannerCatalog";
-import BannerProfit from "@/components/home/banners/BannerProfit";
-import BannerNetwork from "@/components/home/banners/BannerNetwork";
+import { DEFAULT_HOMEPAGE_HERO_SLIDE, getPromoBannersConfig } from "@/lib/homepage/cmsSettings";
 
 /**
  * Homepage hero. Preserves the existing two-column layout — the Categories
- * Sidebar on the left and a promotional space on the right — rendering the
- * premium banner carousel. Banners are self-contained designed components
- * (no stock photos); a future admin-managed image flow can use the carousel's
- * `slides` prop instead without touching this layout.
+ * Sidebar on the left and a promotional slider on the right. If the admin has
+ * no active custom sliders, renders the professional default fallback banner.
  */
-export default function Hero() {
+export default async function Hero() {
+  const config = await getPromoBannersConfig();
+  const cmsSlides = (config.banners || [])
+    .filter((b) => b.enabled)
+    .sort((a, b) => a.position - b.position);
+
+  const slidesToRender = cmsSlides.length > 0 ? cmsSlides : [DEFAULT_HOMEPAGE_HERO_SLIDE];
+
   return (
     <section className="bg-gradient-to-b from-primary-50 via-primary-50 to-white pb-6 pt-6 sm:pt-8">
       <Container>
         <div className="grid gap-4 lg:grid-cols-[272px_1fr] lg:items-start">
           <CategorySidebar className="hidden lg:block" />
-          <HeroCarousel
-            banners={[
-              { id: "no-inventory", node: <BannerNoInventory /> },
-              { id: "catalog", node: <BannerCatalog /> },
-              { id: "profit", node: <BannerProfit /> },
-              { id: "network", node: <BannerNetwork /> },
-            ]}
-          />
+          <HeroCarousel slides={slidesToRender} />
         </div>
       </Container>
     </section>

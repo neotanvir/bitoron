@@ -110,7 +110,7 @@ export interface PromoBannerItem {
   title?: string;
   desktopImageUrl: string;
   mobileImageUrl?: string;
-  href: string;
+  href?: string;
   enabled: boolean;
   position: number;
 }
@@ -119,27 +119,18 @@ export interface PromoBannersConfig {
   banners: PromoBannerItem[];
 }
 
+export const DEFAULT_HOMEPAGE_HERO_SLIDE: PromoBannerItem = {
+  id: "default-hero-slide",
+  title: "Next-Gen Tech & Lifestyle Essentials",
+  desktopImageUrl: "/banners/hero-default-desktop.svg",
+  mobileImageUrl: "/banners/hero-default-mobile.svg",
+  href: "/products",
+  enabled: true,
+  position: 1,
+};
+
 export const DEFAULT_PROMO_BANNERS_CONFIG: PromoBannersConfig = {
-  banners: [
-    {
-      id: "banner-1",
-      title: "Electronics Week",
-      desktopImageUrl: "/banners/electronics-sale.svg",
-      mobileImageUrl: "/banners/electronics-sale.svg",
-      href: "/products?category=electronics",
-      enabled: true,
-      position: 1,
-    },
-    {
-      id: "banner-2",
-      title: "Beauty Picks",
-      desktopImageUrl: "/banners/beauty-offer.svg",
-      mobileImageUrl: "/banners/beauty-offer.svg",
-      href: "/products?category=beauty",
-      enabled: true,
-      position: 2,
-    },
-  ],
+  banners: [DEFAULT_HOMEPAGE_HERO_SLIDE],
 };
 
 export async function getPromoBannersConfig(): Promise<PromoBannersConfig> {
@@ -156,8 +147,8 @@ export async function getPromoBannersConfig(): Promise<PromoBannersConfig> {
       id: typeof b.id === "string" ? b.id : `banner-${index + 1}`,
       title: typeof b.title === "string" ? b.title.trim() : undefined,
       desktopImageUrl: typeof b.desktopImageUrl === "string" ? b.desktopImageUrl.trim() : "",
-      mobileImageUrl: typeof b.mobileImageUrl === "string" ? b.mobileImageUrl.trim() : undefined,
-      href: typeof b.href === "string" && b.href.trim() ? b.href.trim() : "/products",
+      mobileImageUrl: typeof b.mobileImageUrl === "string" && b.mobileImageUrl.trim() ? b.mobileImageUrl.trim() : undefined,
+      href: typeof b.href === "string" && b.href.trim() ? b.href.trim() : undefined,
       enabled: typeof b.enabled === "boolean" ? b.enabled : true,
       position: typeof b.position === "number" ? b.position : index + 1,
     })),

@@ -94,10 +94,6 @@ export default function PromoBannersEditor({ initialConfig }: PromoBannersEditor
         setErrorMessage(`Banner "${b.title || b.id}" requires a Desktop Image URL.`);
         return;
       }
-      if (!b.href?.trim()) {
-        setErrorMessage(`Banner "${b.title || b.id}" requires a Destination Link URL.`);
-        return;
-      }
     }
 
     startTransition(async () => {
@@ -190,18 +186,17 @@ export default function PromoBannersEditor({ initialConfig }: PromoBannersEditor
                 placeholder="e.g. Electronics Super Sale"
               />
               <TextField
-                label="Destination Link URL"
-                value={banner.href}
+                label="Destination Link URL (Optional)"
+                value={banner.href || ""}
                 onChange={(val) => updateBanner(banner.id, { href: val })}
                 placeholder="e.g. /products?category=electronics"
-                required
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-ink-800">
-                  Desktop Image (Recommended 1920×600 or 800×300)
+                  Desktop Image — Recommended 1920 × 800 px
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -225,14 +220,14 @@ export default function PromoBannersEditor({ initialConfig }: PromoBannersEditor
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-ink-800">
-                  Mobile Image (Recommended 800×1000 — Optional)
+                  Mobile Image — Recommended 1080 × 1200 px (Optional)
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={banner.mobileImageUrl || ""}
                     onChange={(e) => updateBanner(banner.id, { mobileImageUrl: e.target.value })}
-                    placeholder="Falls back to desktop image if empty"
+                    placeholder="If empty, slide will be excluded on mobile"
                     className="h-10 flex-1 rounded-xl border border-gray-200 px-3 text-xs text-ink-900"
                   />
                   <Button
