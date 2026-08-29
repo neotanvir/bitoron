@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
 
 interface ProductImageProps {
   src: string;
@@ -12,10 +13,13 @@ interface ProductImageProps {
 }
 
 /**
- * Product artwork. Demo images are static SVGs under `public/` (see
- * `scripts/generate-demo-images.mjs`), so optimisation is skipped —
- * `next/image`'s optimiser rejects SVG by default and these files are already
- * a couple of kilobytes each.
+ * Product artwork for listing/card contexts. Demo images are static SVGs
+ * under `public/` (see `scripts/generate-demo-images.mjs`), so next/image's
+ * optimiser is skipped — it rejects SVG by default and those files are
+ * already tiny. For Cloudinary-hosted sources, the DELIVERY url is
+ * transformed instead (f_auto/q_auto, card-limited width — see
+ * cloudinaryTransform.ts); the stored URL/public id is never modified and
+ * non-Cloudinary/SVG sources pass through untouched.
  */
 export default function ProductImage({
   src,
@@ -28,7 +32,7 @@ export default function ProductImage({
   return (
     <div className={`relative overflow-hidden bg-gray-50 ${className}`}>
       <Image
-        src={src}
+        src={cloudinaryDeliveryUrl(src, "card")}
         alt={alt}
         fill
         unoptimized

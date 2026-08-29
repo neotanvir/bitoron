@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
+import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
 import type { GalleryImage } from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 
@@ -139,7 +140,7 @@ export default function ProductGallery({
           className="relative aspect-square w-full cursor-zoom-in overflow-hidden rounded-2xl border border-gray-100 bg-white"
         >
           <Image
-            src={activeImage.src}
+            src={cloudinaryDeliveryUrl(activeImage.src, "gallery-main")}
             alt={activeImage.alt}
             fill
             unoptimized
@@ -244,7 +245,7 @@ export default function ProductGallery({
                   }`}
                 >
                   <Image
-                    src={image.src}
+                    src={cloudinaryDeliveryUrl(image.src, "gallery-thumb")}
                     alt={image.alt}
                     width={120}
                     height={120}
@@ -294,7 +295,7 @@ export default function ProductGallery({
             onTouchEnd={handleTouchEnd}
           >
             <Image
-              src={activeImage.src}
+              src={cloudinaryDeliveryUrl(activeImage.src, "gallery-lightbox")}
               alt={activeImage.alt}
               fill
               unoptimized

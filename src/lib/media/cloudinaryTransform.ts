@@ -1,0 +1,86 @@
+/**
+ * Cloudinary delivery-URL transformation layer (Performance Phase 1).
+ *
+ * Bitoron stores the ORIGINAL Cloudinary URL (and public id) and, by design,
+ * never mutates them — this module only rewrites the DELIVERY URL at render
+ * time so browsers download right-sized, auto-compressed derivatives:
+ *
+ *   f_auto  → serve WebP/AVIF when the browser supports it
+ *   q_auto  → content-aware quality
+ *   c_limit,w_<N> → scale down to at most N px wide, ONLY when the original
+ *                   is larger. Aspect ratio is always preserved and the image
+ *                   is never cropped (c_limit never crops, never upscales).
+ *
+ * Context-aware widths (do not apply one width everywhere):
+ *   card            640  — product cards/category tiles (~320px CSS at 2x DPR)
+ *   gallery-main   1200  — product detail main image (~600px CSS at 2x DPR)
+ *   gallery-thumb   192  — gallery thumbnail strip (~96px CSS at 2x DPR)
+ *   gallery-lightbox 1600 — fullscreen lightbox cap
+ *
+ * Safety rules:
+ *   - Only https URLs on res.cloudinary.com are touched.
+ *   - SVGs are passed through untouched (f_auto is pointless for vector
+ *     sources and SVG behaviour must stay exactly as-is).
+ *   - URLs that ALREADY carry transformations between /upload/ and the
+ *     public id are returned unchanged (never double-apply).
+ *   - Local paths (/products/…svg) and any other host are untouched.
+ *
+ * Pure and dependency-free — safe to import from client components.
+ */
+
+export type CloudinaryImageContext =
+  | "card"
+  | "gallery-main"
+  | "gallery-thumb"
+  | "gallery-lightbox";
+
+const CONTEXT_WIDTHS: Record<CloudinaryImageContext, number> = {
+  card: 640,
+  "gallery-main": 1200,
+  "gallery-thumb": 192,
+  "gallery-lightbox": 1600,
+};
+
+const CLOUDINARY_HOST = "res.cloudinary.com";
+const UPLOAD_MARKER = "/image/upload/";
+
+/** A path segment that looks like existing Cloudinary transformations (e.g. `w_100`, `f_auto,q_auto`). */
+function looksLikeTransformation(segment: string): boolean {
+  return segment
+    .split(",")
+    .every((part) => /^[a-z][a-z0-9]*_[^/]+$/i.test(part));
+}
+
+/**
+ * Returns the delivery-optimised URL for a Cloudinary source, or the input
+ * unchanged for anything else (local paths, SVGs, other hosts, or URLs that
+ * already contain transformations).
+ */
+export function cloudinaryDeliveryUrl(
+  url: string | null | undefined,
+  context: CloudinaryImageContext,
+): string {
+  if (!url) return url ?? "";
+
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://")) return trimmed;
+  if (!trimmed.includes(`://${CLOUDINARY_HOST}/`)) return trimmed;
+
+  const uploadIndex = trimmed.indexOf(UPLOAD_MARKER);
+  if (uploadIndex === -1) return trimmed; // e.g. /image/fetch/ or raw file — leave alone
+
+  const afterUpload = trimmed.slice(uploadIndex + UPLOAD_MARKER.length);
+  if (!afterUpload) return trimmed;
+
+  // Preserve SVG behaviour: no format/quality games on vector sources.
+  const path = afterUpload.slice(afterUpload.lastIndexOf("/") + 1);
+  if (path.toLowerCase().endsWith(".svg")) return trimmed;
+
+  const firstSegment = afterUpload.split("/")[0];
+  if (looksLikeTransformation(firstSegment)) return trimmed; // already transformed
+
+  const width = CONTEXT_WIDTHS[context];
+  const transformation = `f_auto,q_auto,c_limit,w_${width}`;
+  const prefix = trimmed.slice(0, uploadIndex + UPLOAD_MARKER.length);
+  return `${prefix}${transformation}/${afterUpload}`;
+}

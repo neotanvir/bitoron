@@ -36,6 +36,7 @@ import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
 import { runPgConnectionTests } from "../src/lib/backup/pgConnection.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
+import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -48,6 +49,13 @@ async function main() {
     runHomepageSliderUnitTests();
   } catch (error) {
     console.error("❌ Homepage Slider suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCloudinaryTransformTests();
+  } catch (error) {
+    console.error("❌ Cloudinary Transform suite failed:", error);
     hasErrors = true;
   }
 
