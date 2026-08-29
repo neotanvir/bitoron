@@ -262,6 +262,16 @@ All notable changes to this project are documented here. Format follows
   double-deducting inventory.
 
 ### Fixed
+- Product detail buy box now shows a product's real database variants
+  instead of a placeholder "Standard" option. `defaultContent.variants`
+  (`src/data/productDetailContent.ts`) was a non-empty single "Standard"
+  group, so `storefrontProductService`'s
+  `extraContent.variants.length > 0 ? extraContent.variants : buildVariantGroups(dbVariants)`
+  never reached `buildVariantGroups` for any product lacking an authored
+  `productDetailContent` entry — hiding real size/colour options. Setting it
+  to `[]` restores the DB-backed variant selector (each option carries its
+  `ProductVariant.id`, so Add to Cart / checkout bind the exact variant).
+  Products with genuinely no variants now correctly show no selector.
 - Admin-created orders (`createAdminOrderAction`) no longer hardcode
   `unitCost` to `0` — cost is resolved from the catalog (`resellerPrice ??
   cost` for reseller-attributed orders, `basePrice || cost` otherwise), so

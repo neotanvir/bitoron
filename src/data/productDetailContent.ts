@@ -397,14 +397,9 @@ export const productDetailContent: Record<string, ProductDetailContent> = {
  * delivery messaging.
  */
 export const defaultContent: ProductDetailContent = {
-  variants: [
-    {
-      id: "standard",
-      name: "Variant",
-      type: "option",
-      options: [{ id: "standard", label: "Standard" }],
-    },
-  ],
+  // Empty so storefrontProductService falls through to buildVariantGroups(dbVariants)
+  // and renders a product's real DB variants instead of a placeholder "Standard".
+  variants: [],
   faqs: [...DEFAULT_FAQS],
   delivery: { ...DEFAULT_DELIVERY },
   reseller: {
