@@ -44,6 +44,7 @@ export function getLowStockItems(): LowStockItem[] {
       const productId = inventory.variantId.replace(/^var_/, "");
       return {
         variantId: inventory.variantId,
+        productId,
         productName: productName.get(productId) ?? "Unknown product",
         sku: productId,
         quantity: inventory.quantity,

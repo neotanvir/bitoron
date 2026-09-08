@@ -8,14 +8,13 @@ interface RecentOrdersWidgetProps {
   orders: {
     id: string;
     orderNumber: string;
-    userId: string;
+    customerName: string;
     status: string;
     grandTotal: number;
   }[];
-  customerName: Record<string, string>;
 }
 
-export default function RecentOrdersWidget({ orders, customerName }: RecentOrdersWidgetProps) {
+export default function RecentOrdersWidget({ orders }: RecentOrdersWidgetProps) {
   return (
     <WidgetCard title="Recent Orders" action={{ label: "View all", href: "/admin/orders" }}>
       <ul className="flex flex-col divide-y divide-gray-50">
@@ -27,9 +26,7 @@ export default function RecentOrdersWidget({ orders, customerName }: RecentOrder
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-ink-900">{order.orderNumber}</p>
-                <p className="truncate text-xs text-ink-400">
-                  {customerName[order.userId] ?? "Unknown"}
-                </p>
+                <p className="truncate text-xs text-ink-400">{order.customerName}</p>
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 <Badge tone={statusTone(order.status)}>{humanizeStatus(order.status)}</Badge>

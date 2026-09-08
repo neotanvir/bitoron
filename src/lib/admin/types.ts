@@ -35,6 +35,7 @@ export interface RevenueSummary {
 /** Flattened low-stock view (a real impl joins Inventory + Variant + Product). */
 export interface LowStockItem {
   variantId: string;
+  productId: string;
   productName: string;
   sku: string;
   quantity: number;

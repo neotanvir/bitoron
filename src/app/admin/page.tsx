@@ -40,16 +40,13 @@ export default async function AdminDashboardPage() {
     ],
   };
 
-  const customerName: Record<string, string> = {};
-  for (const o of metrics.recentOrders) {
-    customerName[o.id] = o.customerName;
-  }
-
-  // Convert real orders for the widget
+  // Convert real orders for the widget — customerName passed straight
+  // through per-item (already resolved by getAdminDashboardMetricsAction
+  // with its own "Guest" fallback); no separate lookup map needed.
   const recentOrders = metrics.recentOrders.map(o => ({
     id: o.id,
     orderNumber: o.orderNumber,
-    userId: "guest",
+    customerName: o.customerName,
     status: o.status,
     grandTotal: o.grandTotal,
   }));
@@ -63,6 +60,7 @@ export default async function AdminDashboardPage() {
   const lowStockItems = dbInventory
     .map((inv) => ({
       variantId: inv.variantId,
+      productId: inv.variant.product.id,
       productName: inv.variant.product.name,
       sku: inv.variant.sku,
       quantity: Math.max(0, inv.quantity - inv.reserved),
@@ -95,7 +93,7 @@ export default async function AdminDashboardPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
           <RevenueSummaryWidget summary={revenueSummary} />
-          <RecentOrdersWidget orders={recentOrders} customerName={customerName} />
+          <RecentOrdersWidget orders={recentOrders} />
         </div>
         <div className="flex flex-col gap-6">
           <NotificationPanel notifications={mappedNotifications} />
