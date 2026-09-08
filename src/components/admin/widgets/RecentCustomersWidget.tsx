@@ -20,7 +20,9 @@ function initials(name: string): string {
 
 export default function RecentCustomersWidget({ customers }: RecentCustomersWidgetProps) {
   return (
-    <WidgetCard title="Recent Customers" action={{ label: "View all", href: "/admin/customers" }}>
+    // /admin/customers doesn't exist as a route — the real admin user list
+    // lives at /admin/users (src/app/admin/users/page.tsx).
+    <WidgetCard title="Recent Customers" action={{ label: "View all", href: "/admin/users" }}>
       <ul className="flex flex-col gap-3">
         {customers.map((customer) => (
           <li key={customer.id} className="flex items-center gap-3">

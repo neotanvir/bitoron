@@ -24,8 +24,14 @@ export default function LowStockWidget({ items }: LowStockWidgetProps) {
         <ul className="flex flex-col divide-y divide-gray-50">
           {items.map((item) => (
             <li key={item.variantId}>
+              {/* /admin/products/[id] (no /edit) reads from the legacy
+                  client-side mock/localStorage admin store, not the real
+                  database — confirmed it 404s ("This product could not be
+                  found.") for genuinely real products. /edit uses
+                  getAdminProductDetailAction, a real prisma.product.findUnique
+                  by this same id — verified directly against production data. */}
               <Link
-                href={`/admin/products/${item.productId}`}
+                href={`/admin/products/${item.productId}/edit`}
                 className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 transition-colors hover:bg-gray-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
               >
                 <div className="min-w-0">
