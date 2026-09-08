@@ -40,12 +40,31 @@ export interface AuthenticatedUser extends AuthIdentity {
 export type AllowedRoleInput = UserRoleType | (keyof typeof UserRoleType) | string;
 
 /**
+ * Request-scoped raw session lookup. Wrapped in React's cache() so every
+ * call within one request execution — tryGetAuthenticatedUser() from the
+ * root layout, requireAuth()/requireRole()/requirePermission() from admin
+ * layouts/pages/actions — resolves from one underlying auth.api.getSession()
+ * call instead of one each. Confirmed duplicated: a plain admin page load
+ * called this twice (root layout + admin layout), independently, with no
+ * caching between them.
+ *
+ * Same pattern and same safety properties as getCurrentUserRolesAndPermissions
+ * below — request-scoped only, discarded the instant the request finishes.
+ * Never a cross-request or cross-user cache, so a role change, logout, or
+ * new login is reflected starting with the very next request; there's
+ * nothing here that could go stale, so no invalidation logic is needed.
+ */
+const getCachedSession = cache(async () => {
+  return auth.api.getSession({ headers: await headers() });
+});
+
+/**
  * Step 1: Authentication Only (Zero DB Queries)
  * Verifies session with Better Auth using headers() and returns standard AuthIdentity DTO.
  * Throws AuthenticationError if session is missing or expired.
  */
 export async function requireAuth(): Promise<AuthIdentity> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCachedSession();
   if (!session?.user?.id) {
     throw new AuthenticationError("AUTHENTICATION_REQUIRED");
   }
@@ -64,7 +83,7 @@ export async function requireAuth(): Promise<AuthIdentity> {
  */
 export async function tryGetAuthenticatedUser(): Promise<AuthenticatedUser | null> {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
+    const session = await getCachedSession();
     if (!session?.user?.id) return null;
 
     const { roles, permissions } = await getCurrentUserRolesAndPermissions(session.user.id);
