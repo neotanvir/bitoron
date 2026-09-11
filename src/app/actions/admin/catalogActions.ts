@@ -9,6 +9,24 @@ import { getMediaUrl } from "@/lib/media";
 import { ensureProductMediaFolder } from "@/lib/media/productFolder";
 import { computeImageSyncPlan } from "@/lib/admin/products/imageSync";
 
+/**
+ * Guarantees at most one default variant, server-side.
+ *
+ * The client already normalises this, but the browser is not trusted: an
+ * arbitrary payload could flag every variant. Applied immediately before
+ * persisting on both the create and update paths. First flagged wins, and a
+ * set with no flag stays without one (no default is a valid state).
+ */
+function normalizeSingleDefault(variants: AdminVariantInput[]): AdminVariantInput[] {
+  let seen = false;
+  return variants.map((v) => {
+    if (!v.isDefault) return v;
+    if (seen) return { ...v, isDefault: false };
+    seen = true;
+    return v;
+  });
+}
+
 export interface AdminProductListItem {
   id: string;
   name: string;
@@ -41,6 +59,12 @@ export interface AdminVariantInput {
   compareAtPrice?: number | null;
   stock: number;
   attributes: Record<string, string>;
+  /** Optional per-variant image URL; null/undefined means the variant has none. */
+  imageUrl?: string | null;
+  /** MediaAsset the variant image came from, keeping it linked to the media library. */
+  mediaAssetId?: string | null;
+  /** At most one per product — enforced server-side before persisting. */
+  isDefault?: boolean;
 }
 
 export interface AdminProductImageInput {
@@ -288,8 +312,12 @@ export interface AdminProductDetail extends AdminProductListItem {
     price: number;
     cost: number;
     compareAtPrice: number | null;
+    resellerPrice: number | null;
     stock: number;
     attributes: Record<string, string>;
+    imageUrl: string | null;
+    mediaAssetId: string | null;
+    isDefault: boolean;
   }>;
 }
 
@@ -331,8 +359,12 @@ export async function getAdminProductDetailAction(
       price: v.price != null ? Number(v.price) : 0,
       cost: v.cost != null ? Number(v.cost) : 0,
       compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+      resellerPrice: v.resellerPrice != null ? Number(v.resellerPrice) : null,
       stock: v.inventory?.quantity ?? 0,
       attributes: (v.attributes as Record<string, string>) ?? {},
+      imageUrl: v.imageUrl ?? null,
+      mediaAssetId: v.mediaAssetId ?? null,
+      isDefault: v.isDefault,
     }));
 
     // Reconstruct attribute definitions from the union of keys/values used
@@ -491,7 +523,7 @@ export async function createAdminProductAction(
       // single "Default" variant, exactly as before.
       const variantInputs: AdminVariantInput[] =
         input.variants && input.variants.length > 0
-          ? input.variants
+          ? normalizeSingleDefault(input.variants)
           : [
               {
                 sku,
@@ -519,6 +551,9 @@ export async function createAdminProductAction(
               price: v.price,
               cost: v.cost ?? costVal,
               compareAtPrice: v.compareAtPrice ?? null,
+              imageUrl: v.imageUrl ?? null,
+              mediaAssetId: v.mediaAssetId ?? null,
+              isDefault: Boolean(v.isDefault),
               position,
             },
           });
@@ -683,7 +718,7 @@ export async function updateAdminProductAction(
         // snapshot) are unaffected — only the live variant rows change.
         await tx.productVariant.deleteMany({ where: { productId: input.id } });
         await Promise.all(
-          input.variants.map(async (v, position) => {
+          normalizeSingleDefault(input.variants).map(async (v, position) => {
             const createdVariant = await tx.productVariant.create({
               data: {
                 productId: input.id,
@@ -693,6 +728,9 @@ export async function updateAdminProductAction(
                 price: v.price,
                 cost: v.cost ?? costVal,
                 compareAtPrice: v.compareAtPrice ?? null,
+                imageUrl: v.imageUrl ?? null,
+                mediaAssetId: v.mediaAssetId ?? null,
+                isDefault: Boolean(v.isDefault),
                 position,
               },
             });

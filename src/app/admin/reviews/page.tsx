@@ -5,59 +5,59 @@ import DataTable, { type Column } from "@/components/admin/DataTable";
 import FilterBar, { FilterSelect } from "@/components/admin/FilterBar";
 import SearchBar from "@/components/admin/SearchBar";
 import Pagination from "@/components/admin/Pagination";
-import ActionMenu from "@/components/admin/ActionMenu";
 import Badge, { humanizeStatus, statusTone } from "@/components/admin/Badge";
-import { formatDate, getAdminRepositories, parsePageParam } from "@/lib/admin";
-import type { Review } from "@/lib/database";
+import ReviewModerationActions from "@/components/admin/reviews/ReviewModerationActions";
+import { formatDate, parsePageParam } from "@/lib/admin";
+import { listAdminReviewsAction, type AdminReviewRow } from "@/app/actions/reviewActions";
 
 const PAGE_SIZE = 10;
 
+/**
+ * Review moderation queue.
+ *
+ * Now backed by real `Review` rows via `listAdminReviewsAction`. It previously
+ * rendered `mockReviews` — a deterministic generator over the static catalog
+ * (`src/data/catalog/reviews.ts`) exposed through a read-only repository, which
+ * is why Approve/Reject were permanently disabled. Those fixtures were never
+ * database rows and are no longer read here.
+ */
 export default async function AdminReviewsPage({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
   const page = parsePageParam((await searchParams).page);
-  const repos = getAdminRepositories();
-  const [result, products, customers] = await Promise.all([
-    repos.reviews.query({ pagination: { page, pageSize: PAGE_SIZE } }),
-    repos.products.findMany({ pagination: { page: 1, pageSize: 100 } }),
-    repos.users.findMany({ pagination: { page: 1, pageSize: 100 } }),
-  ]);
+  const result = await listAdminReviewsAction(page, PAGE_SIZE);
 
-  const productName: Record<string, string> = {};
-  const productSlug: Record<string, string> = {};
-  for (const product of products.items) {
-    productName[product.id] = product.name;
-    productSlug[product.id] = product.slug;
-  }
-  const customerName: Record<string, string> = {};
-  for (const customer of customers.items) customerName[customer.id] = customer.name;
-
-  const columns: Column<Review>[] = [
+  const columns: Column<AdminReviewRow>[] = [
     {
       header: "Product",
-      cell: (review) => {
-        const slug = productSlug[review.productId];
-        const name = productName[review.productId] ?? "Unknown";
-        return (
-          <div>
-            {slug ? (
-              <Link
-                href={`/products/${slug}`}
-                className="font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-              >
-                {name}
-              </Link>
-            ) : (
-              <p className="font-medium text-ink-900">{name}</p>
-            )}
-            <p className="line-clamp-1 text-xs text-ink-400">{review.body}</p>
-          </div>
-        );
-      },
+      cell: (review) => (
+        <div>
+          {review.productSlug ? (
+            <Link
+              href={`/products/${review.productSlug}`}
+              className="font-medium text-ink-900 underline-offset-2 hover:text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              {review.productName}
+            </Link>
+          ) : (
+            <p className="font-medium text-ink-900">{review.productName}</p>
+          )}
+          <p className="line-clamp-1 text-xs text-ink-400">{review.title || review.body}</p>
+        </div>
+      ),
     },
-    { header: "Customer", hideOnMobile: true, cell: (review) => customerName[review.userId] ?? "Unknown" },
+    {
+      header: "Reviewer",
+      hideOnMobile: true,
+      cell: (review) => (
+        <div>
+          <p className="text-ink-900">{review.authorName}</p>
+          {review.verifiedPurchase && <p className="text-xs text-ink-400">Verified purchase</p>}
+        </div>
+      ),
+    },
     {
       header: "Rating",
       align: "right",
@@ -69,18 +69,14 @@ export default async function AdminReviewsPage({
       ),
     },
     { header: "Date", hideOnMobile: true, cell: (review) => formatDate(review.createdAt) },
-    { header: "Status", cell: (review) => <Badge tone={statusTone(review.status)}>{humanizeStatus(review.status)}</Badge> },
+    {
+      header: "Status",
+      cell: (review) => <Badge tone={statusTone(review.status)}>{humanizeStatus(review.status)}</Badge>,
+    },
     {
       header: "",
       align: "right",
-      cell: () => (
-        <ActionMenu
-          items={[
-            { label: "Approve", disabled: true },
-            { label: "Reject", danger: true, disabled: true },
-          ]}
-        />
-      ),
+      cell: (review) => <ReviewModerationActions reviewId={review.id} status={review.status} />,
     },
   ];
 
@@ -90,11 +86,16 @@ export default async function AdminReviewsPage({
       <FilterBar search={<SearchBar placeholder="Search reviews…" />}>
         <FilterSelect label="Status" options={["Pending", "Published", "Rejected"]} />
       </FilterBar>
+      {result.error && (
+        <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-700">
+          {result.error}
+        </p>
+      )}
       <DataTable
         columns={columns}
-        rows={result.items}
+        rows={result.rows}
         getRowId={(review) => review.id}
-        emptyTitle="No reviews found"
+        emptyTitle="No reviews yet"
       />
       <Pagination page={page} pageSize={PAGE_SIZE} total={result.total} baseHref="/admin/reviews" />
     </div>

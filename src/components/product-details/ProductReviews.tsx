@@ -6,6 +6,8 @@ interface ProductReviewsProps {
   reviews: ProductReview[];
   rating: number;
   reviewCount: number;
+  /** "Write a Review" form / sign-in prompt, rendered under the review list. */
+  reviewForm?: React.ReactNode;
 }
 
 /** Distribution bar for one star level. */
@@ -22,8 +24,23 @@ function RatingBar({ stars, count, total }: { stars: number; count: number; tota
   );
 }
 
-export default function ProductReviews({ reviews, rating, reviewCount }: ProductReviewsProps) {
-  if (reviews.length === 0) return null;
+export default function ProductReviews({ reviews, rating, reviewCount, reviewForm }: ProductReviewsProps) {
+  // A product with no published reviews still renders, so signed-in shoppers
+  // can reach the "Write a Review" form. Previously this returned null and the
+  // tab was empty.
+  if (reviews.length === 0) {
+    return (
+      <section aria-labelledby="reviews-heading" className="flex flex-col gap-6">
+        <h2 id="reviews-heading" className="text-lg font-bold text-ink-900">
+          Customer Reviews
+        </h2>
+        <p className="rounded-2xl border border-gray-100 bg-white p-5 text-sm text-ink-500">
+          No reviews yet. Be the first to review this product.
+        </p>
+        {reviewForm}
+      </section>
+    );
+  }
 
   const distribution = [5, 4, 3, 2, 1].map((stars) => ({
     stars,
@@ -81,11 +98,15 @@ export default function ProductReviews({ reviews, rating, reviewCount }: Product
               <RatingStars rating={review.rating} starClassName="size-3.5" />
             </div>
 
-            <p className="mt-3 text-sm font-semibold text-ink-900">{review.title}</p>
+            {review.title && (
+              <p className="mt-3 text-sm font-semibold text-ink-900">{review.title}</p>
+            )}
             <p className="mt-1 text-sm leading-relaxed text-ink-600">{review.body}</p>
           </li>
         ))}
       </ul>
+
+      {reviewForm}
     </section>
   );
 }

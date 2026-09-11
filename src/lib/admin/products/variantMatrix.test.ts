@@ -3,6 +3,8 @@ import {
   NEW_VARIANT_DEFAULT_STOCK,
   combinationKey,
   generateVariantsFromAttributes,
+  normalizeDefaultVariant,
+  setDefaultVariant,
 } from "./variantMatrix";
 import type { ProductAttribute, ProductVariant } from "@/lib/admin/store/types";
 
@@ -237,6 +239,183 @@ export function runVariantMatrixUnitTests() {
     const afterCleared = generateVariantsFromAttributes([attr("Color", ["Red"])], 0, "", cleared);
     assert.strictEqual(afterCleared[0].compareAtPrice, null);
     console.log("  ✅ PASS: 10. Optional cost/compareAtPrice handled safely");
+  }
+
+  // 11. Variant image (imageUrl + mediaAssetId) survives adding an option.
+  {
+    const before = generateVariantsFromAttributes(
+      [attr("Color", ["Red", "Blue"]), attr("Size", ["S", "M"])],
+      0,
+      "",
+    );
+    const withImages = before.map((v) =>
+      v.name === "Red / S"
+        ? { ...v, imageUrl: "https://res.cloudinary.com/x/red-s.jpg", mediaAssetId: "asset_red_s" }
+        : v,
+    );
+    const after = generateVariantsFromAttributes(
+      [attr("Color", ["Red", "Blue"]), attr("Size", ["S", "M", "L"])],
+      0,
+      "",
+      withImages,
+    );
+    const redS = byName(after, "Red / S");
+    assert.strictEqual(redS.imageUrl, "https://res.cloudinary.com/x/red-s.jpg", "image url preserved");
+    assert.strictEqual(redS.mediaAssetId, "asset_red_s", "media asset link preserved");
+    console.log("  ✅ PASS: 11. Adding an option preserves the variant image");
+  }
+
+  // 12. Variant image survives removing an option, on surviving combinations.
+  {
+    const withL = generateVariantsFromAttributes(
+      [attr("Color", ["Red"]), attr("Size", ["S", "M", "L"])],
+      0,
+      "",
+    );
+    const withImages = withL.map((v) =>
+      v.name === "Red / M" ? { ...v, imageUrl: "keep.jpg", mediaAssetId: "asset_keep" } : v,
+    );
+    const after = generateVariantsFromAttributes(
+      [attr("Color", ["Red"]), attr("Size", ["S", "M"])],
+      0,
+      "",
+      withImages,
+    );
+    assert.strictEqual(after.length, 2);
+    assert.strictEqual(byName(after, "Red / M").imageUrl, "keep.jpg");
+    assert.strictEqual(byName(after, "Red / M").mediaAssetId, "asset_keep");
+    console.log("  ✅ PASS: 12. Removing an option preserves surviving variant images");
+  }
+
+  // 13. A jsonb key-order change still preserves the variant image.
+  {
+    const reloaded: ProductVariant[] = [
+      {
+        id: "db_1",
+        name: "S / Red",
+        sku: "DB-RED-S",
+        price: 100,
+        stock: 5,
+        attributes: { Size: "S", Color: "Red" },
+        imageUrl: "variant.jpg",
+        mediaAssetId: "asset_1",
+        isDefault: true,
+      },
+    ];
+    const after = generateVariantsFromAttributes(
+      [attr("Color", ["Red"]), attr("Size", ["S"])],
+      0,
+      "",
+      reloaded,
+    );
+    assert.strictEqual(after[0].imageUrl, "variant.jpg", "image survives jsonb reordering");
+    assert.strictEqual(after[0].mediaAssetId, "asset_1");
+    assert.strictEqual(after[0].isDefault, true, "default flag survives jsonb reordering");
+    console.log("  ✅ PASS: 13. jsonb key-order change preserves image and default");
+  }
+
+  // 14. New combinations have no image by default.
+  {
+    const before = generateVariantsFromAttributes([attr("Size", ["S"])], 0, "");
+    const withImage = before.map((v) => ({ ...v, imageUrl: "s.jpg", mediaAssetId: "asset_s" }));
+    const after = generateVariantsFromAttributes([attr("Size", ["S", "M"])], 0, "", withImage);
+    const fresh = byName(after, "M");
+    assert.strictEqual(fresh.imageUrl, undefined, "new combination has no image");
+    assert.strictEqual(fresh.mediaAssetId, undefined, "new combination has no media link");
+    assert.ok(!fresh.isDefault, "new combination is not default");
+    // And it did not inherit the neighbour's image.
+    assert.strictEqual(byName(after, "S").imageUrl, "s.jpg");
+    console.log("  ✅ PASS: 14. New combinations have no image by default");
+  }
+
+  // 15. Multi-attribute combinations keep their own images (no cross-talk).
+  {
+    const base = generateVariantsFromAttributes(
+      [attr("Color", ["Red", "Blue"]), attr("Size", ["S", "M"])],
+      0,
+      "",
+    );
+    const tagged = base.map((v) => ({ ...v, imageUrl: `${v.name.replace(/\s|\//g, "")}.jpg` }));
+    const after = generateVariantsFromAttributes(
+      [attr("Color", ["Red", "Blue", "Green"]), attr("Size", ["S", "M"])],
+      0,
+      "",
+      tagged,
+    );
+    assert.strictEqual(after.length, 6);
+    assert.strictEqual(byName(after, "Red / S").imageUrl, "RedS.jpg");
+    assert.strictEqual(byName(after, "Red / M").imageUrl, "RedM.jpg");
+    assert.strictEqual(byName(after, "Blue / S").imageUrl, "BlueS.jpg");
+    assert.strictEqual(byName(after, "Blue / M").imageUrl, "BlueM.jpg");
+    assert.strictEqual(byName(after, "Green / S").imageUrl, undefined);
+    console.log("  ✅ PASS: 15. Multi-attribute images stay with their own combination");
+  }
+
+  // 16. Only one variant may be default.
+  {
+    const variants = generateVariantsFromAttributes([attr("Size", ["S", "M", "L"])], 0, "");
+    const manyDefaults = variants.map((v) => ({ ...v, isDefault: true }));
+    const normalized = normalizeDefaultVariant(manyDefaults);
+    assert.strictEqual(normalized.filter((v) => v.isDefault).length, 1, "exactly one default survives");
+    assert.strictEqual(normalized[0].isDefault, true, "first flagged wins");
+
+    // Regeneration must also collapse multiple flags.
+    const regenerated = generateVariantsFromAttributes([attr("Size", ["S", "M", "L"])], 0, "", manyDefaults);
+    assert.strictEqual(regenerated.filter((v) => v.isDefault).length, 1);
+    console.log("  ✅ PASS: 16. Only one variant may be default");
+  }
+
+  // 17. No default variant is a valid state.
+  {
+    const variants = generateVariantsFromAttributes([attr("Size", ["S", "M"])], 0, "");
+    assert.strictEqual(variants.filter((v) => v.isDefault).length, 0, "nothing is default by default");
+    const cleared = setDefaultVariant(variants, null);
+    assert.strictEqual(cleared.filter((v) => v.isDefault).length, 0, "clearing leaves no default");
+    const unknown = setDefaultVariant(variants, "does-not-exist");
+    assert.strictEqual(unknown.filter((v) => v.isDefault).length, 0, "unknown id clears rather than throws");
+    console.log("  ✅ PASS: 17. No default variant is a valid state");
+  }
+
+  // 18. setDefaultVariant targets the stable id, not array position.
+  {
+    const variants = generateVariantsFromAttributes([attr("Size", ["S", "M", "L"])], 0, "");
+    const targetId = variants[2].id;
+    const marked = setDefaultVariant(variants, targetId);
+    assert.strictEqual(marked.filter((v) => v.isDefault).length, 1);
+    assert.strictEqual(marked.find((v) => v.isDefault)?.id, targetId);
+
+    // Reversing the array must not move the default to a different variant.
+    const reversed = [...marked].reverse();
+    assert.strictEqual(reversed.find((v) => v.isDefault)?.id, targetId, "default follows identity, not index");
+    console.log("  ✅ PASS: 18. Default variant is keyed on stable id, not position");
+  }
+
+  // 19. A removed combination must not leak its default flag onto a survivor.
+  {
+    const variants = generateVariantsFromAttributes([attr("Size", ["S", "M", "L"])], 0, "");
+    const withDefaultOnL = setDefaultVariant(variants, byName(variants, "L").id);
+    const after = generateVariantsFromAttributes([attr("Size", ["S", "M"])], 0, "", withDefaultOnL);
+    assert.strictEqual(after.length, 2, "L is gone");
+    assert.strictEqual(
+      after.filter((v) => v.isDefault).length,
+      0,
+      "removing the default combination leaves no default rather than reassigning it",
+    );
+    assert.ok(!after.some((v) => v.name === "L"), "obsolete combination does not leak through");
+    console.log("  ✅ PASS: 19. Removed default combination does not leak onto a survivor");
+  }
+
+  // 20. resellerPrice is preserved, including a deliberate null.
+  {
+    const before = generateVariantsFromAttributes([attr("Size", ["S", "M"])], 0, "");
+    const edited2 = before.map((v) =>
+      v.name === "S" ? { ...v, resellerPrice: 275 } : { ...v, resellerPrice: null },
+    );
+    const after = generateVariantsFromAttributes([attr("Size", ["S", "M", "L"])], 0, "", edited2);
+    assert.strictEqual(byName(after, "S").resellerPrice, 275, "reseller price preserved");
+    assert.strictEqual(byName(after, "M").resellerPrice, null, "deliberate null preserved (inherit)");
+    assert.strictEqual(byName(after, "L").resellerPrice, undefined, "new combination has none");
+    console.log("  ✅ PASS: 20. resellerPrice preserved across regeneration");
   }
 
   console.log("=== ALL VARIANT MATRIX TESTS PASSED ===\n");

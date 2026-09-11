@@ -39,8 +39,12 @@ export default function EditProductClient({ product, categories, brands }: EditP
       price: v.price,
       compareAtPrice: v.compareAtPrice,
       cost: v.cost,
+      resellerPrice: v.resellerPrice,
       stock: v.stock,
       attributes: v.attributes,
+      imageUrl: v.imageUrl,
+      mediaAssetId: v.mediaAssetId,
+      isDefault: v.isDefault,
     })),
     costPrice: String(product.cost),
     minSellingPrice: String(product.minSellingPrice),
@@ -126,6 +130,9 @@ export default function EditProductClient({ product, categories, brands }: EditP
                       compareAtPrice: v.compareAtPrice,
                       stock: v.stock,
                       attributes: v.attributes,
+                      imageUrl: v.imageUrl,
+                      mediaAssetId: v.mediaAssetId,
+                      isDefault: v.isDefault,
                     }))
                   : undefined,
             });
@@ -171,6 +178,9 @@ export default function EditProductClient({ product, categories, brands }: EditP
                       compareAtPrice: v.compareAtPrice,
                       stock: v.stock,
                       attributes: v.attributes,
+                      imageUrl: v.imageUrl,
+                      mediaAssetId: v.mediaAssetId,
+                      isDefault: v.isDefault,
                     }))
                   : undefined,
               saveAsDraft: true,

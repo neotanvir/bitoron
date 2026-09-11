@@ -51,6 +51,14 @@ export interface VariantOption {
   variantId?: string;
   /** The variant's own price, when it differs from the product-level price. */
   price?: number;
+  /**
+   * Optional per-variant image. When set, it is shown as the FIRST gallery
+   * image while this option is selected; the product's own gallery images are
+   * kept and follow it. Null/undefined means "show the normal gallery".
+   */
+  imageUrl?: string | null;
+  /** True for the product's default variant, which is pre-selected on load. */
+  isDefault?: boolean;
 }
 
 /** A group of mutually exclusive options, e.g. "Color" or "Size". */
@@ -92,6 +100,65 @@ export function resolveSelectedVariant(
     }
   }
   return undefined;
+}
+
+/**
+ * Initial option selection for a product page.
+ *
+ * When a group contains the product's default variant, that option is
+ * pre-selected. Groups without a default are left unset, so the selector falls
+ * back to its existing "first option" behaviour and pages on products with no
+ * default variant behave exactly as before.
+ */
+export function initialVariantSelections(groups: VariantGroup[]): Record<string, string> {
+  const selections: Record<string, string> = {};
+  for (const group of groups) {
+    const preferred = group.options.find((option) => option.isDefault);
+    if (preferred) selections[group.id] = preferred.id;
+  }
+  return selections;
+}
+
+/** The option currently selected in a group, honouring the first-option fallback. */
+function selectedOption(
+  groups: VariantGroup[],
+  selections: Record<string, string>,
+): VariantOption | undefined {
+  for (const group of groups) {
+    const selectedId = selections[group.id] ?? group.options[0]?.id;
+    const option = group.options.find((o) => o.id === selectedId);
+    if (option) return option;
+  }
+  return undefined;
+}
+
+/**
+ * Composes the gallery shown for the current variant selection.
+ *
+ * - Selected variant has an image → it leads, followed by the product's own
+ *   gallery. The product gallery is never replaced or truncated.
+ * - Selected variant has no image → the product gallery is returned unchanged,
+ *   so the normal main image is shown again.
+ *
+ * A variant image that already exists in the product gallery is not repeated:
+ * the duplicate is dropped from its later position so the same picture never
+ * appears twice.
+ */
+export function galleryForSelection(
+  gallery: GalleryImage[],
+  groups: VariantGroup[],
+  selections: Record<string, string>,
+): GalleryImage[] {
+  const option = selectedOption(groups, selections);
+  const variantImage = option?.imageUrl?.trim();
+  if (!variantImage) return gallery;
+
+  const lead: GalleryImage = {
+    id: `variant-${option?.variantId ?? option?.id ?? "image"}`,
+    src: variantImage,
+    alt: option?.label ? `${option.label} variant image` : "Variant image",
+  };
+  return [lead, ...gallery.filter((image) => image.src !== variantImage)];
 }
 
 /** A question/answer pair shown in the FAQ tab. */

@@ -475,7 +475,8 @@ model MediaAsset {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  productImages ProductImage[]
+  productImages   ProductImage[]
+  productVariants ProductVariant[]
 
   @@index([provider])
 }
@@ -507,16 +508,24 @@ model ProductVariant {
   cost           Decimal? @db.Decimal(12, 2)
   /** Per-variant override of Product.resellerPrice — null means inherit, same pattern as price/cost. */
   resellerPrice  Decimal? @db.Decimal(12, 2)
+  /** Optional per-variant image URL. Null means "no variant image" — the product gallery is shown unchanged. Mirrors ProductImage.url so the same media resolver renders both. */
+  imageUrl       String?
+  /** Links the variant image back to the shared media library, exactly as ProductImage does. SetNull on asset delete so a variant never blocks media cleanup. */
+  mediaAssetId   String?
+  /** At most one variant per product may be the default; pre-selected on the storefront. Uniqueness is enforced in application code (normalizeSingleDefault in catalogActions, normalizeDefaultVariant in variantMatrix) rather than by a partial unique index, which Prisma cannot express and which would surface as permanent schema drift. */
+  isDefault      Boolean  @default(false)
   position       Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   inventory  Inventory?
   cartItems  CartItem[]
   orderItems OrderItem[]
 
   @@index([productId])
+  @@index([mediaAssetId])
 }
 
 model Inventory {

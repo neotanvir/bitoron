@@ -7,10 +7,12 @@ import Button from "@/components/ui/Button";
 import { TextField, TextareaField, SelectField, ToggleField } from "@/components/admin/form";
 import ProductImageUploader from "@/components/admin/products/ProductImageUploader";
 import { formatTaka } from "@/lib/format";
+import VariantImageControl from "@/components/admin/products/VariantImageControl";
 import {
   PRODUCT_STATUS_OPTIONS,
   generateVariantsFromAttributes,
   productFormToInput,
+  setDefaultVariant,
   slugify,
 } from "@/lib/admin/products";
 import type { BrandOption, CategoryOption, ProductFormValues } from "@/lib/admin/products";
@@ -150,6 +152,11 @@ export default function ProductForm({
   function removeVariant(index: number) {
     const updated = values.variants.filter((_, i) => i !== index);
     patch({ variants: updated });
+  }
+
+  /** Marks one variant as default by stable id, clearing every other. */
+  function selectDefaultVariant(variantId: string | null) {
+    patch({ variants: setDefaultVariant(values.variants, variantId) });
   }
 
   /**
@@ -401,17 +408,33 @@ export default function ProductForm({
           {/* Variants Table */}
           {values.variants.length > 0 && (
             <div className="mt-2 flex flex-col gap-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-400">
-                Generated Variants ({values.variants.length})
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+                  Generated Variants ({values.variants.length})
+                </h4>
+                {values.variants.some((v) => v.isDefault) && (
+                  <button
+                    type="button"
+                    onClick={() => selectDefaultVariant(null)}
+                    className="rounded-md px-2 py-1 text-[11px] font-semibold text-ink-500 transition-colors hover:bg-gray-100 hover:text-ink-800"
+                  >
+                    Clear default variant
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-ink-400">
+                Image is optional per variant. The default variant is pre-selected on the product page.
+              </p>
               <div className="overflow-x-auto rounded-xl border border-gray-100 bg-white">
                 <table className="w-full min-w-[600px] text-xs">
                   <thead className="bg-gray-50 text-left font-semibold text-ink-600">
                     <tr>
                       <th className="px-3 py-2">Variant</th>
+                      <th className="px-3 py-2">Image</th>
                       <th className="px-3 py-2">SKU</th>
                       <th className="px-3 py-2 text-right">Price (৳)</th>
                       <th className="px-3 py-2 text-right">Stock</th>
+                      <th className="px-3 py-2 text-center">Default</th>
                       <th className="px-3 py-2 text-right">Action</th>
                     </tr>
                   </thead>
@@ -419,6 +442,14 @@ export default function ProductForm({
                     {values.variants.map((variant, index) => (
                       <tr key={variant.id} className="hover:bg-gray-50/50">
                         <td className="px-3 py-2 font-medium text-ink-900">{variant.name}</td>
+                        <td className="px-3 py-2">
+                          <VariantImageControl
+                            imageUrl={variant.imageUrl}
+                            variantName={variant.name}
+                            productId={productId}
+                            onChange={(image) => updateVariant(index, image)}
+                          />
+                        </td>
                         <td className="px-3 py-2">
                           <input
                             type="text"
@@ -441,6 +472,18 @@ export default function ProductForm({
                             value={variant.stock}
                             onChange={(e) => updateVariant(index, { stock: Number(e.target.value) })}
                             className="h-8 w-20 rounded border border-gray-200 px-2 text-right font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          {/* Keyed on the stable variant id, never the row index —
+                              regeneration and reordering both move positions. */}
+                          <input
+                            type="radio"
+                            name="default-variant"
+                            checked={Boolean(variant.isDefault)}
+                            onChange={() => selectDefaultVariant(variant.id)}
+                            aria-label={`Set ${variant.name} as the default variant`}
+                            className="size-4 cursor-pointer accent-primary-600"
                           />
                         </td>
                         <td className="px-3 py-2 text-right">

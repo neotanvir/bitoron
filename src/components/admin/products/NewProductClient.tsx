@@ -81,6 +81,9 @@ export default function NewProductClient({ categories, brands }: NewProductClien
                       compareAtPrice: v.compareAtPrice,
                       stock: v.stock,
                       attributes: v.attributes,
+                      imageUrl: v.imageUrl,
+                      mediaAssetId: v.mediaAssetId,
+                      isDefault: v.isDefault,
                     }))
                   : undefined,
             });
@@ -121,6 +124,9 @@ export default function NewProductClient({ categories, brands }: NewProductClien
                       compareAtPrice: v.compareAtPrice,
                       stock: v.stock,
                       attributes: v.attributes,
+                      imageUrl: v.imageUrl,
+                      mediaAssetId: v.mediaAssetId,
+                      isDefault: v.isDefault,
                     }))
                   : undefined,
               saveAsDraft: true,

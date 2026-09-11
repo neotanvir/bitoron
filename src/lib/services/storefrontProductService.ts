@@ -46,6 +46,8 @@ interface PrismaVariantWithInventory {
   sku: string;
   name: string;
   price?: number | object | null;
+  imageUrl?: string | null;
+  isDefault?: boolean;
   inventory?: {
     quantity: number;
     reserved: number;
@@ -59,13 +61,33 @@ interface PrismaImage {
   mediaAsset?: { publicUrl: string } | null;
 }
 
+/**
+ * Mirrors the real `Review` model. It previously declared `authorName` and
+ * `comment`, which do not exist on the model — the mismatch silently defeated
+ * type checking and made every review render with a placeholder author and an
+ * empty body. Keep this in sync with prisma/schema.prisma.
+ */
 interface PrismaReview {
   id: string;
-  authorName?: string | null;
   rating: number;
   title?: string | null;
-  comment?: string | null;
+  body: string;
+  orderItemId?: string | null;
   createdAt?: Date | string | null;
+  user?: { name?: string | null; email?: string | null } | null;
+}
+
+/**
+ * Display name for a reviewer, from their real User row. Falls back to the
+ * email local-part, then to "Bitoron Customer" — never to a fabricated
+ * "verified buyer" identity.
+ */
+function reviewerDisplayName(user?: { name?: string | null; email?: string | null } | null): string {
+  const name = user?.name?.trim();
+  if (name) return name;
+  const local = user?.email?.split("@")[0]?.trim();
+  if (local) return local;
+  return "Bitoron Customer";
 }
 
 interface PrismaProductWithRelations {
@@ -154,8 +176,12 @@ export class StorefrontProductService {
       profit: includeResellerPricing ? profit : 0,
       resellerCost: includeResellerPricing ? resellerCost : 0,
       minSellingPrice: includeResellerPricing ? Number(p.minSellingPrice ?? 0) : 0,
-      rating: Number(p.ratingAverage || 4.5),
-      reviewCount: Number(p.ratingCount || 12),
+      // Real aggregates only. These used to fall back to a hardcoded 4.5 stars
+      // and 12 reviews whenever a product had none, so an unreviewed product
+      // advertised a rating it had never earned. A product with no published
+      // reviews now correctly reports 0/0.
+      rating: Number(p.ratingAverage ?? 0),
+      reviewCount: Number(p.ratingCount ?? 0),
       soldCount: 15 + Number(p.ratingCount || 0) * 4,
       inStock,
       stock,
@@ -257,6 +283,9 @@ export class StorefrontProductService {
         reviews: {
           where: { status: "PUBLISHED" },
           orderBy: { createdAt: "desc" },
+          // The reviewer's real identity comes from the related User row —
+          // reviews have no denormalised author field.
+          include: { user: { select: { name: true, email: true } } },
         },
       },
     });
@@ -287,14 +316,21 @@ export class StorefrontProductService {
     ];
 
     // Build Reviews
+    // Real reviews only. This previously read `r.authorName` and `r.comment` —
+    // neither field exists on the Review model — so every review rendered as
+    // "Verified Buyer" with an empty body and a hardcoded "verified purchase"
+    // mark. Author now comes from the related User, the body from `body`, and
+    // the verified mark from whether an OrderItem is actually linked.
     const reviews: ProductReview[] = (typedRecord.reviews || []).map((r) => ({
       id: r.id,
-      author: r.authorName || "Verified Buyer",
+      author: reviewerDisplayName(r.user),
       rating: r.rating,
-      title: r.title || "Great quality product",
-      body: r.comment || "",
-      date: r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Recent",
-      verifiedPurchase: true,
+      title: r.title || "",
+      body: r.body || "",
+      date: r.createdAt
+        ? new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+        : "Recent",
+      verifiedPurchase: Boolean(r.orderItemId),
     }));
 
     // Build Content (variants, FAQs, reseller content)
@@ -332,6 +368,10 @@ export class StorefrontProductService {
       variantId: v.id,
       price: v.price != null ? Number(v.price) : undefined,
       stock: v.inventory ? Math.max(0, v.inventory.quantity - v.inventory.reserved) : 0,
+      // Optional per-variant image and the default flag ride along so the
+      // gallery and the initial selection need no second query.
+      imageUrl: v.imageUrl ?? null,
+      isDefault: Boolean(v.isDefault),
     }));
 
     return [

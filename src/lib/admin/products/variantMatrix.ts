@@ -86,6 +86,27 @@ function newVariantFor(
 }
 
 /**
+ * Normalises the default flag so at most one variant carries it.
+ *
+ * Single-default is enforced here and again server-side before persisting,
+ * rather than by a DB constraint: PostgreSQL would need a partial unique index
+ * (`... WHERE "isDefault"`), which Prisma cannot express in the datamodel and
+ * which would therefore surface as permanent schema drift.
+ *
+ * The first flagged variant in array order wins; the rest are cleared. A
+ * variant list with no flag is returned unchanged (no default is valid).
+ */
+export function normalizeDefaultVariant(variants: ProductVariant[]): ProductVariant[] {
+  let seen = false;
+  return variants.map((variant) => {
+    if (!variant.isDefault) return variant.isDefault === undefined ? variant : { ...variant, isDefault: false };
+    if (seen) return { ...variant, isDefault: false };
+    seen = true;
+    return variant;
+  });
+}
+
+/**
  * Builds the variant matrix for the current attributes, preserving admin edits
  * on every combination that survives.
  *
@@ -95,10 +116,14 @@ function newVariantFor(
  * array position or the previously index-and-timestamp-based variant id.
  *
  * - Surviving combination → keeps its id, sku, price, compareAtPrice, cost,
- *   stock and imageUrl; adopts the freshly generated `name`/`attributes` so a
- *   case or whitespace correction still reaches the label.
- * - New combination → generated SKU, base price, default stock.
- * - Combination no longer produced → omitted.
+ *   resellerPrice, stock, image (imageUrl + mediaAssetId) and default flag;
+ *   adopts the freshly generated `name`/`attributes` so a case or whitespace
+ *   correction still reaches the label.
+ * - New combination → generated SKU, base price, default stock, no image, not
+ *   default.
+ * - Combination no longer produced → omitted. If the removed combination held
+ *   the default flag, the product is simply left with no default rather than
+ *   the flag jumping to an unrelated row.
  */
 export function generateVariantsFromAttributes(
   attributes: ProductAttribute[],
@@ -114,7 +139,7 @@ export function generateVariantsFromAttributes(
     if (!previous.has(key)) previous.set(key, variant);
   }
 
-  return buildCombinations(attributes).map((combo) => {
+  const merged = buildCombinations(attributes).map((combo) => {
     const generated = newVariantFor(combo, basePrice, baseSku);
     const kept = previous.get(combinationKey(combo));
     if (!kept) return generated;
@@ -124,13 +149,38 @@ export function generateVariantsFromAttributes(
       id: kept.id,
       sku: kept.sku,
       price: kept.price,
-      // compareAtPrice and cost are optional on ProductVariant, and
-      // compareAtPrice is legitimately null when the admin cleared it — so
-      // only fall back to the generated default when the field is absent.
+      // compareAtPrice, cost and resellerPrice are optional on ProductVariant,
+      // and compareAtPrice/resellerPrice are legitimately null when the admin
+      // cleared them — so only fall back to the generated default when the
+      // field is absent entirely.
       compareAtPrice: kept.compareAtPrice !== undefined ? kept.compareAtPrice : generated.compareAtPrice,
       cost: kept.cost !== undefined ? kept.cost : generated.cost,
       stock: kept.stock,
+      ...(kept.resellerPrice !== undefined ? { resellerPrice: kept.resellerPrice } : {}),
+      // The image is a pair: the rendered URL and its media-library link. Both
+      // are carried together so a surviving combination never loses one half.
       ...(kept.imageUrl !== undefined ? { imageUrl: kept.imageUrl } : {}),
+      ...(kept.mediaAssetId !== undefined ? { mediaAssetId: kept.mediaAssetId } : {}),
+      ...(kept.isDefault !== undefined ? { isDefault: kept.isDefault } : {}),
     };
   });
+
+  // A surviving combination may carry the default flag; guarantee uniqueness.
+  return normalizeDefaultVariant(merged);
+}
+
+/**
+ * Marks exactly one variant (by stable id) as the default, clearing every
+ * other. Passing an id that matches nothing — or `null` — clears the default
+ * entirely, which is a valid state.
+ *
+ * Deliberately keyed on variant id rather than array index: regeneration and
+ * reordering both change positions, and the previous variant bug came from
+ * exactly that kind of positional assumption.
+ */
+export function setDefaultVariant(
+  variants: ProductVariant[],
+  variantId: string | null,
+): ProductVariant[] {
+  return variants.map((variant) => ({ ...variant, isDefault: variant.id === variantId }));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   ChevronLeft,
@@ -9,7 +9,9 @@ import {
   X,
 } from "lucide-react";
 import WishlistButton from "@/components/home/product-card/WishlistButton";
+import { useVariantSelection } from "@/components/product-details/VariantSelectionProvider";
 import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
+import { galleryForSelection } from "@/lib/productDetail";
 import type { GalleryImage } from "@/lib/productDetail";
 import type { Product } from "@/lib/types";
 
@@ -35,10 +37,29 @@ interface ProductGalleryProps {
 export default function ProductGallery({
   productName,
   product,
-  gallery,
+  gallery: productGallery,
   discountPercent,
 }: ProductGalleryProps) {
+  // The selected variant's image, when it has one, leads the gallery; the
+  // product's own images are always kept and follow it. Outside a provider
+  // (or with no variant image) this is the unchanged product gallery.
+  const sharedSelection = useVariantSelection();
+  const gallery = useMemo(
+    () =>
+      sharedSelection
+        ? galleryForSelection(productGallery, sharedSelection.groups, sharedSelection.selections)
+        : productGallery,
+    [productGallery, sharedSelection],
+  );
+  const leadImageSrc = gallery[0]?.src;
+
   const [activeIndex, setActiveIndex] = useState(0);
+
+  // Switching variants swaps the leading image, so return to it rather than
+  // leaving the shopper on a stale index that now points at another picture.
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [leadImageSrc]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [zoom, setZoom] = useState({ active: false, x: 50, y: 50 });
   const [reducedMotion, setReducedMotion] = useState(false);

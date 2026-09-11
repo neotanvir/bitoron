@@ -11,6 +11,10 @@ import ProductReviews from "@/components/product-details/ProductReviews";
 import FaqAccordion from "@/components/product-details/FaqAccordion";
 import ProductTabs from "@/components/product-details/ProductTabs";
 import RelatedProducts from "@/components/product-details/RelatedProducts";
+import ResellerKitSection from "@/components/product-details/ResellerKitSection";
+import ReviewForm from "@/components/product-details/ReviewForm";
+import { getViewerReviewStateAction } from "@/app/actions/reviewActions";
+import VariantSelectionProvider from "@/components/product-details/VariantSelectionProvider";
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
@@ -75,9 +79,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     redirect(`/products/${product.slug}`);
   }
 
-  const [allProducts, deliveryCharges] = await Promise.all([
+  const [allProducts, deliveryCharges, viewerReviewState] = await Promise.all([
     storefrontProductService.getAllProducts(viewerIsReseller),
     getDeliveryCharges(),
+    // Resolved server-side so the form never decides authentication itself.
+    getViewerReviewStateAction(product.id),
   ]);
   const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const relatedProducts = getRelatedProducts(allProducts, product);
@@ -127,30 +133,34 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           ]}
         />
 
-        {/* Gallery + sticky info panel */}
-        <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-          <ProductGallery
-            productName={product.name}
-            product={product}
-            gallery={product.gallery}
-            discountPercent={product.discountPercent}
-          />
+        {/* Gallery + sticky info panel. The provider shares the shopper's
+            variant choice between the two columns so the gallery can lead with
+            the selected variant's image. */}
+        <VariantSelectionProvider groups={product.content.variants}>
+          <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+            <ProductGallery
+              productName={product.name}
+              product={product}
+              gallery={product.gallery}
+              discountPercent={product.discountPercent}
+            />
 
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <div className="flex flex-col gap-6">
-              <ProductMeta
-                name={product.name}
-                brand={product.brand}
-                categoryLabel={categoryLabel}
-                rating={product.rating}
-                reviewCount={product.reviewCount}
-                soldCount={product.soldCount}
-              />
+            <div className="lg:sticky lg:top-24 lg:self-start">
+              <div className="flex flex-col gap-6">
+                <ProductMeta
+                  name={product.name}
+                  brand={product.brand}
+                  categoryLabel={categoryLabel}
+                  rating={product.rating}
+                  reviewCount={product.reviewCount}
+                  soldCount={product.soldCount}
+                />
 
-              <PurchasePanel product={product} productUrl={productUrl} deliveryCharges={deliveryCharges} />
+                <PurchasePanel product={product} productUrl={productUrl} deliveryCharges={deliveryCharges} />
+              </div>
             </div>
           </div>
-        </div>
+        </VariantSelectionProvider>
 
         {/* Below the fold: tabs */}
         <ProductTabs
@@ -173,6 +183,15 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                   reviews={product.reviews}
                   rating={product.rating}
                   reviewCount={product.reviewCount}
+                  reviewForm={
+                    <ReviewForm
+                      productId={product.id}
+                      productSlug={product.slug}
+                      signedIn={viewerReviewState.signedIn}
+                      canReview={viewerReviewState.canReview}
+                      alreadyReviewed={viewerReviewState.alreadyReviewed}
+                    />
+                  }
                 />
               ),
             },
@@ -183,6 +202,10 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
             },
           ]}
         />
+
+        {/* Reseller Kit — after the Description tabs, before Related Products.
+            Renders nothing for customers (reseller/admin gated internally). */}
+        <ResellerKitSection product={product} productUrl={productUrl} />
 
         {/* Related products */}
         <RelatedProducts products={relatedProducts} />

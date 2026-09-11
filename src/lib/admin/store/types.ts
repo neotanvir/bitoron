@@ -49,9 +49,16 @@ export interface ProductVariant {
   price: number;
   compareAtPrice?: number | null;
   cost?: number;
+  /** Per-variant override of the product's reseller price — null/undefined means inherit. */
+  resellerPrice?: number | null;
   stock: number;
   attributes: Record<string, string>;
+  /** Optional variant image URL. Null/undefined means this variant shows the normal product gallery. */
   imageUrl?: string | null;
+  /** Links the variant image to the shared media library (MediaAsset), same as ProductImage. */
+  mediaAssetId?: string | null;
+  /** At most one variant per product is the default; it is pre-selected on the storefront. */
+  isDefault?: boolean;
 }
 
 export interface AdminProduct {
