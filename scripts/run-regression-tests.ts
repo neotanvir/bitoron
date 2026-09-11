@@ -10,6 +10,7 @@ import { runIdempotencyUnitTests } from "../src/lib/orders/idempotency.test";
 import { runTemplateRendererUnitTests } from "../src/lib/email/templateRenderer.test";
 import { runEmailServiceUnitTests } from "../src/lib/email/service.test";
 import { runImageSyncUnitTests } from "../src/lib/admin/products/imageSync.test";
+import { runVariantMatrixUnitTests } from "../src/lib/admin/products/variantMatrix.test";
 import { runMediaResolverUnitTests } from "../src/lib/media/resolver.test";
 import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
 import { runEarlySettlementUnitTests } from "../src/lib/finance/earlySettlement.test";
@@ -182,6 +183,13 @@ async function main() {
     runImageSyncUnitTests();
   } catch (error) {
     console.error("❌ Product Image Sync Planner suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runVariantMatrixUnitTests();
+  } catch (error) {
+    console.error("❌ Product Variant Matrix suite failed:", error);
     hasErrors = true;
   }
 

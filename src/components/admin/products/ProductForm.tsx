@@ -7,7 +7,12 @@ import Button from "@/components/ui/Button";
 import { TextField, TextareaField, SelectField, ToggleField } from "@/components/admin/form";
 import ProductImageUploader from "@/components/admin/products/ProductImageUploader";
 import { formatTaka } from "@/lib/format";
-import { PRODUCT_STATUS_OPTIONS, productFormToInput, slugify } from "@/lib/admin/products";
+import {
+  PRODUCT_STATUS_OPTIONS,
+  generateVariantsFromAttributes,
+  productFormToInput,
+  slugify,
+} from "@/lib/admin/products";
 import type { BrandOption, CategoryOption, ProductFormValues } from "@/lib/admin/products";
 import type { ProductAttribute, ProductInput, ProductVariant } from "@/lib/admin/store";
 import type { ProductStatus } from "@/lib/database";
@@ -51,49 +56,6 @@ const FIELD_LABELS: Record<RequiredFieldKey, string> = {
   stock: "Stock Quantity",
   images: "Product Image",
 };
-
-function generateVariantsFromAttributes(
-  attributes: ProductAttribute[],
-  basePrice: number,
-  baseSku: string,
-): ProductVariant[] {
-  // Options are cleaned (trimmed, deduped, blanks dropped) here rather than
-  // while typing — see updateAttributeOptions for why.
-  const cleaned = attributes.map((a) => ({
-    ...a,
-    options: Array.from(new Set(a.options.map((o) => o.trim()).filter(Boolean))),
-  }));
-  const active = cleaned.filter((a) => a.name.trim() && a.options.length > 0);
-  if (active.length === 0) return [];
-
-  let combinations: Record<string, string>[] = [{}];
-  for (const attr of active) {
-    const temp: Record<string, string>[] = [];
-    for (const combo of combinations) {
-      for (const option of attr.options) {
-        temp.push({ ...combo, [attr.name.trim()]: option });
-      }
-    }
-    combinations = temp;
-  }
-
-  return combinations.map((combo, index) => {
-    const name = Object.values(combo).join(" / ");
-    const skuSuffix = Object.values(combo)
-      .map((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3))
-      .join("-");
-    return {
-      id: `var_${index}_${Date.now()}`,
-      name,
-      sku: baseSku ? `${baseSku}-${skuSuffix}` : `SKU-${skuSuffix}`,
-      price: basePrice || 0,
-      compareAtPrice: null,
-      cost: 0,
-      stock: 10,
-      attributes: combo,
-    };
-  });
-}
 
 /**
  * Reusable create/edit product form with Simple and Variable product support.
@@ -167,10 +129,14 @@ export default function ProductForm({
   }
 
   function generateVariants() {
+    // Existing variants are passed in so combinations that survive the
+    // regeneration keep the admin's edited SKU/price/stock — see
+    // generateVariantsFromAttributes.
     const variants = generateVariantsFromAttributes(
       values.attributes,
       price,
       values.sku,
+      values.variants,
     );
     patch({ variants });
   }
