@@ -41,6 +41,7 @@ import { runPgConnectionTests } from "../src/lib/backup/pgConnection.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
 import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
+import { runProductSaveFeedbackGuardTests } from "../src/components/admin/products/productSaveFeedback.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -60,6 +61,13 @@ async function main() {
     runCloudinaryTransformTests();
   } catch (error) {
     console.error("❌ Cloudinary Transform suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runProductSaveFeedbackGuardTests();
+  } catch (error) {
+    console.error("❌ Product Save Feedback suite failed:", error);
     hasErrors = true;
   }
 

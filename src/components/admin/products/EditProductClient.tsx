@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import ProductForm from "@/components/admin/products/ProductForm";
+import { useToast } from "@/components/ui/ToastProvider";
 import {
   updateAdminProductAction,
   type AdminProductDetail,
@@ -23,6 +24,7 @@ interface EditProductClientProps {
 
 export default function EditProductClient({ product, categories, brands, placements }: EditProductClientProps) {
   const router = useRouter();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
 
   const initialValues: ProductFormValues = {
@@ -103,103 +105,125 @@ export default function EditProductClient({ product, categories, brands, placeme
           productId={product.id}
           onSubmit={async (input) => {
             setError(null);
-            const res = await updateAdminProductAction({
-              id: product.id,
-              name: input.name,
-              slug: input.slug,
-              sku: input.sku,
-              categoryId: input.categoryId,
-              brandId: input.brandId,
-              description: input.description,
-              price: input.price,
-              minSellingPrice: input.minSellingPrice ?? input.price,
-              basePrice: input.cost,
-              cost: input.cost,
-              resellerPrice: input.resellerPrice ?? null,
-              isAvailableForCustomers: input.isAvailableForCustomers,
-              isAvailableForResellers: input.isAvailableForResellers,
-              compareAtPrice: input.compareAtPrice,
-              stockQuantity: input.stock,
-              status: input.status as ProductStatus,
-              images: input.images.map((image) => ({
-                id: image.id,
-                url: image.url,
-                name: image.name,
-                mediaAssetId: image.mediaAssetId,
-              })),
-              homepagePlacements: input.homepagePlacements,
-              variants:
-                input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
-                  ? input.variants!.map((v) => ({
-                      sku: v.sku,
-                      name: v.name,
-                      price: v.price,
-                      cost: v.cost,
-                      compareAtPrice: v.compareAtPrice,
-                      stock: v.stock,
-                      attributes: v.attributes,
-                      imageUrl: v.imageUrl,
-                      mediaAssetId: v.mediaAssetId,
-                      isDefault: v.isDefault,
-                    }))
-                  : undefined,
-            });
+            try {
+              const res = await updateAdminProductAction({
+                id: product.id,
+                name: input.name,
+                slug: input.slug,
+                sku: input.sku,
+                categoryId: input.categoryId,
+                brandId: input.brandId,
+                description: input.description,
+                price: input.price,
+                minSellingPrice: input.minSellingPrice ?? input.price,
+                basePrice: input.cost,
+                cost: input.cost,
+                resellerPrice: input.resellerPrice ?? null,
+                isAvailableForCustomers: input.isAvailableForCustomers,
+                isAvailableForResellers: input.isAvailableForResellers,
+                compareAtPrice: input.compareAtPrice,
+                stockQuantity: input.stock,
+                status: input.status as ProductStatus,
+                images: input.images.map((image) => ({
+                  id: image.id,
+                  url: image.url,
+                  name: image.name,
+                  mediaAssetId: image.mediaAssetId,
+                })),
+                homepagePlacements: input.homepagePlacements,
+                variants:
+                  input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
+                    ? input.variants!.map((v) => ({
+                        sku: v.sku,
+                        name: v.name,
+                        price: v.price,
+                        cost: v.cost,
+                        compareAtPrice: v.compareAtPrice,
+                        stock: v.stock,
+                        attributes: v.attributes,
+                        imageUrl: v.imageUrl,
+                        mediaAssetId: v.mediaAssetId,
+                        isDefault: v.isDefault,
+                      }))
+                    : undefined,
+              });
 
-            if (!res.success) {
-              setError(res.error || "Failed to update product.");
-              return;
+              if (!res.success) {
+                const message = res.error || "Failed to update product. Please try again.";
+                setError(message);
+                toast.error(message);
+                return;
+              }
+
+              toast.success("Product updated successfully.");
+              router.push("/admin/products");
+            } catch (err) {
+              console.error("[EditProductClient] update failed:", err);
+              const message = "Failed to update product. Please try again.";
+              setError(message);
+              toast.error(message);
             }
-            router.push("/admin/products");
           }}
           onSaveDraft={async (input) => {
             setError(null);
-            const res = await updateAdminProductAction({
-              id: product.id,
-              name: input.name,
-              slug: input.slug,
-              sku: input.sku,
-              categoryId: input.categoryId,
-              brandId: input.brandId,
-              description: input.description,
-              price: input.price,
-              minSellingPrice: input.minSellingPrice ?? input.price,
-              basePrice: input.cost,
-              cost: input.cost,
-              resellerPrice: input.resellerPrice ?? null,
-              isAvailableForCustomers: input.isAvailableForCustomers,
-              isAvailableForResellers: input.isAvailableForResellers,
-              compareAtPrice: input.compareAtPrice,
-              stockQuantity: input.stock,
-              images: input.images.map((image) => ({
-                id: image.id,
-                url: image.url,
-                name: image.name,
-                mediaAssetId: image.mediaAssetId,
-              })),
-              homepagePlacements: input.homepagePlacements,
-              variants:
-                input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
-                  ? input.variants!.map((v) => ({
-                      sku: v.sku,
-                      name: v.name,
-                      price: v.price,
-                      cost: v.cost,
-                      compareAtPrice: v.compareAtPrice,
-                      stock: v.stock,
-                      attributes: v.attributes,
-                      imageUrl: v.imageUrl,
-                      mediaAssetId: v.mediaAssetId,
-                      isDefault: v.isDefault,
-                    }))
-                  : undefined,
-              saveAsDraft: true,
-            });
+            try {
+              const res = await updateAdminProductAction({
+                id: product.id,
+                name: input.name,
+                slug: input.slug,
+                sku: input.sku,
+                categoryId: input.categoryId,
+                brandId: input.brandId,
+                description: input.description,
+                price: input.price,
+                minSellingPrice: input.minSellingPrice ?? input.price,
+                basePrice: input.cost,
+                cost: input.cost,
+                resellerPrice: input.resellerPrice ?? null,
+                isAvailableForCustomers: input.isAvailableForCustomers,
+                isAvailableForResellers: input.isAvailableForResellers,
+                compareAtPrice: input.compareAtPrice,
+                stockQuantity: input.stock,
+                images: input.images.map((image) => ({
+                  id: image.id,
+                  url: image.url,
+                  name: image.name,
+                  mediaAssetId: image.mediaAssetId,
+                })),
+                homepagePlacements: input.homepagePlacements,
+                variants:
+                  input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
+                    ? input.variants!.map((v) => ({
+                        sku: v.sku,
+                        name: v.name,
+                        price: v.price,
+                        cost: v.cost,
+                        compareAtPrice: v.compareAtPrice,
+                        stock: v.stock,
+                        attributes: v.attributes,
+                        imageUrl: v.imageUrl,
+                        mediaAssetId: v.mediaAssetId,
+                        isDefault: v.isDefault,
+                      }))
+                    : undefined,
+                saveAsDraft: true,
+              });
 
-            if (!res.success) {
-              setError(res.error || "Failed to save draft.");
-              return;
+              if (!res.success) {
+                const message = res.error || "Failed to save draft. Please try again.";
+                setError(message);
+                toast.error(message);
+                return;
+              }
+
+              toast.success("Draft saved successfully.");
+              router.push("/admin/products");
+            } catch (err) {
+              console.error("[EditProductClient] draft save failed:", err);
+              const message = "Failed to save draft. Please try again.";
+              setError(message);
+              toast.error(message);
             }
-            router.push("/admin/products");
           }}
         />
       </div>
