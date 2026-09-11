@@ -415,6 +415,7 @@ model Product {
   reviews  Review[]
   wishlist Wishlist[]
   mediaFolder MediaFolder?
+  homepagePlacements HomepageProductPlacement[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -495,6 +496,45 @@ model ProductImage {
 
   @@index([productId])
   @@index([mediaAssetId])
+}
+
+/**
+ * The three MANUALLY curated homepage product rails. New Arrival is
+ * deliberately absent: it is derived automatically from Product.createdAt and
+ * has no membership rows.
+ */
+enum HomepageSectionSlot {
+  TRENDING
+  FEATURED
+  BEST_SELLING
+}
+
+/**
+ * Membership of one product in one manually curated homepage rail.
+ *
+ * A join table rather than columns on Product, so each rail has a genuinely
+ * independent membership and priority: removing a product from Trending cannot
+ * disturb its Featured placement, and the same product may sit in all three.
+ *
+ * Priority is ascending (1 shows first). Duplicate priorities within a section
+ * are permitted and broken deterministically by (priority, createdAt, id) — see
+ * comparePlacements in lib/homepage/productPlacement.ts. The 10-item cap is
+ * enforced server-side on write and again when reading.
+ */
+model HomepageProductPlacement {
+  id        String              @id @default(cuid())
+  productId String
+  section   HomepageSectionSlot
+  priority  Int                 @default(1)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /** One membership row per product per section. */
+  @@unique([section, productId])
+  @@index([section, priority])
+  @@index([productId])
 }
 
 model ProductVariant {

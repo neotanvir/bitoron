@@ -62,6 +62,14 @@ export function productToFormValues(product: AdminProduct): ProductFormValues {
     images: product.images,
     seoTitle: product.seoTitle,
     seoDescription: product.seoDescription,
+    // Placements are supplied separately by the edit page (they come from a
+    // different table); default to "not placed" so a product is never shown as
+    // a rail member it isn't.
+    homepagePlacements: [
+      { section: "TRENDING", enabled: false, priority: "1" },
+      { section: "FEATURED", enabled: false, priority: "1" },
+      { section: "BEST_SELLING", enabled: false, priority: "1" },
+    ],
   };
 }
 
@@ -112,5 +120,10 @@ export function productFormToInput(values: ProductFormValues): ProductInput {
     images,
     seoTitle: values.seoTitle.trim(),
     seoDescription: values.seoDescription.trim(),
+    homepagePlacements: values.homepagePlacements.map((placement) => ({
+      section: placement.section,
+      enabled: placement.enabled,
+      priority: placement.priority,
+    })),
   };
 }

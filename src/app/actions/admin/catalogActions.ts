@@ -8,6 +8,85 @@ import { Prisma, type ProductStatus } from "@prisma/client";
 import { getMediaUrl } from "@/lib/media";
 import { ensureProductMediaFolder } from "@/lib/media/productFolder";
 import { computeImageSyncPlan } from "@/lib/admin/products/imageSync";
+import {
+  HOMEPAGE_SECTION_MAX_PRODUCTS,
+  buildPlacementPlan,
+  sectionLabel,
+  type ManualHomepageSection,
+  type PlacementPlanResult,
+} from "@/lib/homepage/productPlacement";
+
+/** Homepage rail membership submitted from the product form. */
+export interface HomepagePlacementInput {
+  section: ManualHomepageSection;
+  enabled: boolean;
+  priority?: number | string;
+}
+
+/**
+ * Writes one product's homepage rail membership.
+ *
+ * Each section is handled independently: ticked sections are upserted (so an
+ * existing membership keeps its row and only the priority changes), unticked
+ * sections have their row deleted. Nothing here touches a section the plan does
+ * not mention, which is what keeps the three rails from interfering.
+ *
+ * Passing a null plan means the caller submitted no placement fields — existing
+ * placements are then left exactly as they are.
+ */
+async function applyPlacementPlan(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  plan: Extract<PlacementPlanResult, { ok: true }> | null,
+): Promise<void> {
+  if (!plan) return;
+
+  for (const removal of plan.removals) {
+    await tx.homepageProductPlacement.deleteMany({ where: { productId, section: removal } });
+  }
+
+  for (const upsert of plan.upserts) {
+    await tx.homepageProductPlacement.upsert({
+      where: { section_productId: { section: upsert.section, productId } },
+      create: { productId, section: upsert.section, priority: upsert.priority },
+      update: { priority: upsert.priority },
+    });
+  }
+}
+
+/**
+ * Validates a placement submission and enforces the 10-product cap per rail.
+ *
+ * The cap is checked against what the section would contain *after* this write,
+ * excluding the product being edited so re-saving an existing member is never
+ * blocked by its own row.
+ */
+async function preparePlacementPlan(
+  placements: HomepagePlacementInput[] | undefined,
+  productId: string | null,
+): Promise<{ ok: true; plan: Extract<PlacementPlanResult, { ok: true }> | null } | { ok: false; error: string }> {
+  if (!placements) return { ok: true, plan: null };
+
+  const plan = buildPlacementPlan(placements);
+  if (!plan.ok) return { ok: false, error: plan.error };
+
+  for (const upsert of plan.upserts) {
+    const existing = await prisma.homepageProductPlacement.count({
+      where: {
+        section: upsert.section,
+        ...(productId ? { productId: { not: productId } } : {}),
+      },
+    });
+    if (existing >= HOMEPAGE_SECTION_MAX_PRODUCTS) {
+      return {
+        ok: false,
+        error: `${sectionLabel(upsert.section)} already has the maximum of ${HOMEPAGE_SECTION_MAX_PRODUCTS} products. Remove one before adding another.`,
+      };
+    }
+  }
+
+  return { ok: true, plan };
+}
 
 /**
  * Guarantees at most one default variant, server-side.
@@ -100,6 +179,8 @@ export interface CreateAdminProductInput {
   images?: AdminProductImageInput[];
   /** Variable-product variant matrix. Omitted/empty → a single "Default" variant is created (simple product). */
   variants?: AdminVariantInput[];
+  /** Homepage rail membership. Omit entirely to leave existing placements untouched. */
+  homepagePlacements?: HomepagePlacementInput[];
   /**
    * Saves as a DRAFT instead of publishing — bypasses the required-fields
    * and pricing-invariant checks below (a draft may be incomplete) and
@@ -129,6 +210,8 @@ export interface UpdateAdminProductInput {
   images?: AdminProductImageInput[];
   /** When provided, replaces the product's full variant set (see updateAdminProductAction). Omit to leave variants untouched. */
   variants?: AdminVariantInput[];
+  /** Homepage rail membership. Omit entirely to leave existing placements untouched. */
+  homepagePlacements?: HomepagePlacementInput[];
   /** Same meaning as on `CreateAdminProductInput` — see there. */
   saveAsDraft?: boolean;
 }
@@ -493,6 +576,12 @@ export async function createAdminProductAction(
     const slug = isDraft ? await ensureUniqueDraftSlug(baseSlug) : baseSlug;
     const sku = input.sku?.trim().toUpperCase() || `${slug.toUpperCase()}-DEF`;
 
+    // Validated before the transaction opens so an invalid priority or a full
+    // rail fails fast with a clear message instead of rolling back a product.
+    const placementPrep = await preparePlacementPlan(input.homepagePlacements, null);
+    if (!placementPrep.ok) return { success: false, error: placementPrep.error };
+    const placementPlan = placementPrep.plan;
+
     const productId = await prisma.$transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
@@ -596,11 +685,18 @@ export async function createAdminProductAction(
         },
       });
 
+      // Homepage rail membership. Applied inside the same transaction so a
+      // product is never created with half its placements. A product with no
+      // selections gets no rows at all — new products never silently join a
+      // manual rail.
+      await applyPlacementPlan(tx, product.id, placementPlan);
+
       return product.id;
     }, { timeout: 15000 });
 
     revalidatePath("/admin/products");
     revalidatePath("/products");
+    revalidatePath("/");
     return { success: true, productId };
   } catch (error) {
     return handleActionError(error, "Failed to create product.");
@@ -668,6 +764,12 @@ export async function updateAdminProductAction(
         };
       }
     }
+
+    // Same pre-validation as create; the edited product is excluded from the
+    // cap count so re-saving an existing member never trips the limit.
+    const placementPrep = await preparePlacementPlan(input.homepagePlacements, input.id);
+    if (!placementPrep.ok) return { success: false, error: placementPrep.error };
+    const placementPlan = placementPrep.plan;
 
     await prisma.$transaction(async (tx) => {
       const updatedSlug = input.slug?.trim() ? slugify(input.slug) : undefined;
@@ -847,10 +949,16 @@ export async function updateAdminProductAction(
           },
         },
       });
+
+      // Homepage rail membership. `undefined` means the caller did not submit
+      // placement fields at all, in which case existing placements are left
+      // untouched rather than silently cleared.
+      await applyPlacementPlan(tx, input.id, placementPlan);
     }, { timeout: 15000 });
 
     revalidatePath("/admin/products");
     revalidatePath("/products");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     return handleActionError(error, "Failed to update product.");

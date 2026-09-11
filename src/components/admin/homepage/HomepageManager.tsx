@@ -1,4 +1,9 @@
 "use client";
+import {
+  HOMEPAGE_SECTION_DEFAULT_PRODUCTS,
+  HOMEPAGE_SECTION_MAX_PRODUCTS,
+  normalizeProductCount,
+} from "@/lib/homepage/productPlacement";
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -13,6 +18,14 @@ import {
   type HomepageSectionDefinition,
 } from "@/lib/homepage/sectionConfigSettings";
 import { useToast } from "@/components/ui/ToastProvider";
+
+/** The four product rails — the only sections with a configurable product count. */
+const PRODUCT_RAIL_SECTION_IDS = [
+  "sec_trending",
+  "sec_new_arrivals",
+  "sec_featured_products",
+  "sec_best_sellers",
+];
 
 const GROUP_LABELS: Record<HomepageSectionDefinition["group"], string> = {
   top: "Above the fold",
@@ -78,6 +91,21 @@ export default function HomepageManager({
     if (!entry) return;
     saveConfig({
       sections: { ...config.sections, [id]: { ...entry, enabled: !entry.enabled } },
+    });
+  }
+
+  /**
+   * Sets how many products one rail shows. Clamped to 1..10 before saving, so a
+   * typed value can never raise a rail above the hard cap.
+   */
+  function setProductCount(id: string, raw: string) {
+    const entry = config.sections[id];
+    if (!entry) return;
+    saveConfig({
+      sections: {
+        ...config.sections,
+        [id]: { ...entry, productCount: normalizeProductCount(raw) },
+      },
     });
   }
 
@@ -172,6 +200,24 @@ export default function HomepageManager({
               </div>
 
               <div className="flex items-center gap-3">
+                {/* Product count — only the four product rails have one. Membership
+                    itself is edited on each product, not here. */}
+                {PRODUCT_RAIL_SECTION_IDS.includes(definition.id) && (
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
+                    Products
+                    <input
+                      type="number"
+                      min={1}
+                      max={HOMEPAGE_SECTION_MAX_PRODUCTS}
+                      value={entry.productCount ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS}
+                      disabled={isPending}
+                      aria-label={`${definition.label} product count`}
+                      onChange={(event) => setProductCount(definition.id, event.target.value)}
+                      className="h-8 w-16 rounded border border-gray-200 px-2 text-right font-mono text-xs disabled:cursor-not-allowed disabled:bg-gray-50"
+                    />
+                  </label>
+                )}
+
                 <button
                   type="button"
                   role="switch"

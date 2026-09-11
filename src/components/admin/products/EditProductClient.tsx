@@ -17,9 +17,11 @@ interface EditProductClientProps {
   product: AdminProductDetail;
   categories: Array<{ id: string; name: string }>;
   brands: Array<{ id: string; name: string }>;
+  /** Current homepage rail membership, read server-side from HomepageProductPlacement. */
+  placements: Record<string, { enabled: boolean; priority: number }>;
 }
 
-export default function EditProductClient({ product, categories, brands }: EditProductClientProps) {
+export default function EditProductClient({ product, categories, brands, placements }: EditProductClientProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -66,6 +68,11 @@ export default function EditProductClient({ product, categories, brands }: EditP
     images: product.images,
     seoTitle: "",
     seoDescription: "",
+    homepagePlacements: (["TRENDING", "FEATURED", "BEST_SELLING"] as const).map((section) => ({
+      section,
+      enabled: placements[section]?.enabled ?? false,
+      priority: String(placements[section]?.priority ?? 1),
+    })),
   };
 
   return (
@@ -120,6 +127,7 @@ export default function EditProductClient({ product, categories, brands }: EditP
                 name: image.name,
                 mediaAssetId: image.mediaAssetId,
               })),
+              homepagePlacements: input.homepagePlacements,
               variants:
                 input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
                   ? input.variants!.map((v) => ({
@@ -168,6 +176,7 @@ export default function EditProductClient({ product, categories, brands }: EditP
                 name: image.name,
                 mediaAssetId: image.mediaAssetId,
               })),
+              homepagePlacements: input.homepagePlacements,
               variants:
                 input.productType === "VARIABLE" && (input.variants?.length ?? 0) > 0
                   ? input.variants!.map((v) => ({

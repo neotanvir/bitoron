@@ -62,6 +62,14 @@ export interface ProductImageDraft {
  * Tags are edited as a comma-separated string and split on save.
  */
 import type { ProductAttribute, ProductType, ProductVariant } from "@/lib/admin/store";
+import type { ManualHomepageSection } from "@/lib/homepage/productPlacement";
+
+/** One rail's membership state in the product form. Priority is a string so an emptied input isn't coerced to 0. */
+export interface HomepagePlacementFormValue {
+  section: ManualHomepageSection;
+  enabled: boolean;
+  priority: string;
+}
 
 export interface ProductFormValues {
   name: string;
@@ -94,6 +102,8 @@ export interface ProductFormValues {
   images: ProductImageDraft[];
   seoTitle: string;
   seoDescription: string;
+  /** Homepage rail membership + per-rail priority, edited in the Homepage Placement section. */
+  homepagePlacements: HomepagePlacementFormValue[];
 }
 
 export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
@@ -126,4 +136,9 @@ export const EMPTY_PRODUCT_FORM_VALUES: ProductFormValues = {
   images: [],
   seoTitle: "",
   seoDescription: "",
+  homepagePlacements: [
+    { section: "TRENDING", enabled: false, priority: "1" },
+    { section: "FEATURED", enabled: false, priority: "1" },
+    { section: "BEST_SELLING", enabled: false, priority: "1" },
+  ],
 };

@@ -5,6 +5,7 @@ import {
   getAdminBrandsAction,
 } from "@/app/actions/admin/catalogActions";
 import { notFound } from "next/navigation";
+import { getProductPlacements } from "@/lib/services/homepagePlacementQueries";
 
 export default async function EditAdminProductPage({
   params,
@@ -12,10 +13,11 @@ export default async function EditAdminProductPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [productRes, categoriesRes, brandsRes] = await Promise.all([
+  const [productRes, categoriesRes, brandsRes, placements] = await Promise.all([
     getAdminProductDetailAction(id),
     getAdminCategoriesAction(),
     getAdminBrandsAction(),
+    getProductPlacements(id),
   ]);
 
   const product = productRes.product;
@@ -26,6 +28,7 @@ export default async function EditAdminProductPage({
   return (
     <EditProductClient
       product={product}
+      placements={placements}
       categories={categoriesRes.categories.map((c) => ({ id: c.id, name: c.name }))}
       brands={brandsRes.brands.map((b) => ({ id: b.id, name: b.name }))}
     />

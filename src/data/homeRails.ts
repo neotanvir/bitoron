@@ -9,12 +9,16 @@ export interface HomepageRailsData {
 }
 
 /**
- * Fetches the catalog once and returns all four homepage rails, instead of
- * each rail independently re-querying the full catalog. Same sort/slice
- * logic as before (trending: sold count, new arrivals: sold count asc,
- * featured: rating, best selling: price × sold count), delegated to the
- * existing `getHomepageRails` service method.
+ * Returns all four homepage rails.
+ *
+ * Trending, Featured and Best Selling come from the admin-curated
+ * HomepageProductPlacement rows; New Arrival is derived automatically from
+ * Product.createdAt. The previous sold-count/rating heuristics are gone — see
+ * getHomepageRails for why.
  */
-export async function getHomepageRailsData(viewerIsReseller = false): Promise<HomepageRailsData> {
-  return storefrontProductService.getHomepageRails(viewerIsReseller);
+export async function getHomepageRailsData(
+  viewerIsReseller = false,
+  limits?: Partial<Record<"trending" | "newArrivals" | "featured" | "bestSelling", number>>,
+): Promise<HomepageRailsData> {
+  return storefrontProductService.getHomepageRails(viewerIsReseller, limits);
 }

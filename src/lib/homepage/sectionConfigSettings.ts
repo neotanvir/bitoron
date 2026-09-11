@@ -1,4 +1,5 @@
 import { PrismaSystemSettingRepository } from "@/lib/repositories/prisma";
+import { normalizeProductCount } from "./productPlacement";
 
 const repository = new PrismaSystemSettingRepository();
 
@@ -20,6 +21,12 @@ export interface HomepageSectionConfigEntry {
   title?: string;
   /** Optional storefront subheading override. Absent = component default. */
   subtitle?: string;
+  /**
+   * How many products this rail shows. Only meaningful for the four product
+   * rails. Absent = HOMEPAGE_SECTION_DEFAULT_PRODUCTS; the hard maximum of
+   * HOMEPAGE_SECTION_MAX_PRODUCTS is enforced when the value is read.
+   */
+  productCount?: number;
 }
 
 export interface HomepageSectionConfig {
@@ -86,12 +93,18 @@ function defaultEntry(definition: HomepageSectionDefinition): HomepageSectionCon
 /** Read the stored row and merge it onto the defaults (unknown ids dropped). */
 export async function getHomepageSectionConfig(): Promise<HomepageSectionConfig> {
   const setting = await repository.findByKey("homepage_section_config");
+  // `sections` is a Record keyed by section id, not an array. This guard used
+  // to call Array.isArray on it, which is always false, so the stored row was
+  // silently discarded and the storefront always rendered the defaults —
+  // hiding a section, reordering, or renaming a heading in the admin had no
+  // effect on the live homepage. Checked as a plain object now.
+  const storedSections =
+    setting && typeof setting.value === "object" && setting.value !== null
+      ? (setting.value as { sections?: unknown }).sections
+      : undefined;
   const stored =
-    setting &&
-    typeof setting.value === "object" &&
-    setting.value !== null &&
-    Array.isArray((setting.value as HomepageSectionConfig).sections)
-      ? ((setting.value as HomepageSectionConfig).sections as Record<string, unknown>)
+    storedSections && typeof storedSections === "object" && !Array.isArray(storedSections)
+      ? (storedSections as Record<string, unknown>)
       : {};
 
   const sections: Record<string, HomepageSectionConfigEntry> = {};
@@ -112,6 +125,10 @@ export async function getHomepageSectionConfig(): Promise<HomepageSectionConfig>
       title: typeof val.title === "string" && val.title.trim() ? val.title.trim() : undefined,
       subtitle:
         typeof val.subtitle === "string" && val.subtitle.trim() ? val.subtitle.trim() : undefined,
+      productCount:
+        typeof val.productCount === "number" && Number.isFinite(val.productCount)
+          ? normalizeProductCount(val.productCount)
+          : undefined,
     };
   }
   return { sections };
@@ -138,6 +155,10 @@ export async function setHomepageSectionConfig(
       subtitle:
         typeof base?.subtitle === "string" && base.subtitle.trim()
           ? base.subtitle.trim()
+          : undefined,
+      productCount:
+        typeof base?.productCount === "number" && Number.isFinite(base.productCount)
+          ? normalizeProductCount(base.productCount)
           : undefined,
     };
   }

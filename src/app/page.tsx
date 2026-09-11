@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import { HOMEPAGE_SECTION_DEFAULT_PRODUCTS, normalizeProductCount } from "@/lib/homepage/productPlacement";
 import { Flame, Sparkles, Star, Crown } from "lucide-react";
 import Container from "@/components/ui/Container";
 import Hero from "@/components/home/Hero";
@@ -35,8 +36,20 @@ export default async function Home() {
     isEnabled("sec_featured_products") ||
     isEnabled("sec_best_sellers");
 
+  // Per-rail product counts from the Homepage Manager; absent = the default of
+  // 10, and the hard maximum is enforced inside the placement helpers.
+  const countOf = (id: string) =>
+    normalizeProductCount(sectionConfig.sections[id]?.productCount ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS);
+
   const [rails, featuredCategoriesData] = await Promise.all([
-    anyRailEnabled ? getHomepageRailsData(viewerIsReseller) : null,
+    anyRailEnabled
+      ? getHomepageRailsData(viewerIsReseller, {
+          trending: countOf("sec_trending"),
+          newArrivals: countOf("sec_new_arrivals"),
+          featured: countOf("sec_featured_products"),
+          bestSelling: countOf("sec_best_sellers"),
+        })
+      : null,
     isEnabled("sec_featured_categories") ? getFeaturedCategoriesForHomepage() : null,
   ]);
 
@@ -115,7 +128,7 @@ export default async function Home() {
                   key={definition.id}
                   title={titleOf("sec_best_sellers") ?? "Best Selling"}
                   icon={Crown}
-                  subtitle={subtitleOf("sec_best_sellers") ?? "Highest revenue movers"}
+                  subtitle={subtitleOf("sec_best_sellers") ?? "Hand-picked favourites"}
                   accent="emerald"
                   products={bestSelling}
                 />

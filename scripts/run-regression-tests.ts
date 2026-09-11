@@ -13,6 +13,7 @@ import { runImageSyncUnitTests } from "../src/lib/admin/products/imageSync.test"
 import { runVariantMatrixUnitTests } from "../src/lib/admin/products/variantMatrix.test";
 import { runVariantGalleryUnitTests } from "../src/lib/productDetailVariantGallery.test";
 import { runReviewRulesUnitTests } from "../src/lib/reviews/reviewRules.test";
+import { runHomepagePlacementUnitTests } from "../src/lib/homepage/productPlacement.test";
 import { runMediaResolverUnitTests } from "../src/lib/media/resolver.test";
 import { runProductFolderUnitTests } from "../src/lib/media/productFolder.test";
 import { runEarlySettlementUnitTests } from "../src/lib/finance/earlySettlement.test";
@@ -206,6 +207,13 @@ async function main() {
     runReviewRulesUnitTests();
   } catch (error) {
     console.error("❌ Review Rules suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runHomepagePlacementUnitTests();
+  } catch (error) {
+    console.error("❌ Homepage Product Placement suite failed:", error);
     hasErrors = true;
   }
 

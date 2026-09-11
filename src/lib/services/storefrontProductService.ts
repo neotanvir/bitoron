@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { getNewArrivalProductIds, getPlacedProductIds } from "@/lib/services/homepagePlacementQueries";
+import { HOMEPAGE_SECTION_DEFAULT_PRODUCTS } from "@/lib/homepage/productPlacement";
 import type { Product, FilterOption } from "@/lib/types";
 import type {
   ProductDetail,
@@ -389,22 +391,51 @@ export class StorefrontProductService {
    * catalog exactly once and derives all four rails from that single
    * result, instead of each rail querying independently.
    */
-  async getHomepageRails(viewerIsReseller = false): Promise<{
+  /**
+   * The four homepage product rails.
+   *
+   * Trending, Featured and Best Selling are MANUALLY curated: membership and
+   * per-rail priority come from HomepageProductPlacement. None of them is
+   * derived from sales, revenue or popularity — Best Selling in particular is
+   * a curated label, not a computed ranking. They previously sorted the whole
+   * catalog by a fabricated `soldCount` (`15 + ratingCount * 4`), which is why
+   * this no longer uses it.
+   *
+   * New Arrival stays automatic: newest ACTIVE products by createdAt.
+   *
+   * `limits` lets the admin's configured product count shrink a rail; the hard
+   * cap of 10 is applied inside the placement helpers regardless.
+   */
+  async getHomepageRails(
+    viewerIsReseller = false,
+    limits?: Partial<Record<"trending" | "newArrivals" | "featured" | "bestSelling", number>>,
+  ): Promise<{
     trending: Product[];
     newArrivals: Product[];
     featured: Product[];
     bestSelling: Product[];
   }> {
-    const products = await this.getAllProducts(viewerIsReseller);
+    const [products, trendingIds, featuredIds, bestSellingIds, newArrivalIds] = await Promise.all([
+      this.getAllProducts(viewerIsReseller),
+      getPlacedProductIds("TRENDING", limits?.trending ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
+      getPlacedProductIds("FEATURED", limits?.featured ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
+      getPlacedProductIds("BEST_SELLING", limits?.bestSelling ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
+      getNewArrivalProductIds(limits?.newArrivals ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
+    ]);
 
-    const trending = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 10);
-    const newArrivals = [...products].sort((a, b) => a.soldCount - b.soldCount).slice(0, 10);
-    const featured = [...products].sort((a, b) => b.rating - a.rating).slice(0, 10);
-    const bestSelling = [...products]
-      .sort((a, b) => b.price * b.soldCount - a.price * a.soldCount)
-      .slice(0, 10);
+    // getAllProducts already excludes non-ACTIVE/deleted products, so an id it
+    // doesn't know about is one that must not render; mapping through it is the
+    // second guard after the query-level publication filter.
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const pick = (ids: string[]): Product[] =>
+      ids.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
 
-    return { trending, newArrivals, featured, bestSelling };
+    return {
+      trending: pick(trendingIds),
+      newArrivals: pick(newArrivalIds),
+      featured: pick(featuredIds),
+      bestSelling: pick(bestSellingIds),
+    };
   }
 
   /**

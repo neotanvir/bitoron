@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { TextField, TextareaField } from "@/components/admin/form";
 import ListEditor from "@/components/admin/homepage/ListEditor";
@@ -350,16 +351,36 @@ export default function SectionContentEditor({
       );
     }
 
+    // Product membership for these rails is owned by Product Create/Edit
+    // (Homepage Placement), not by a second picker here. New Arrival is fully
+    // automatic. Visibility, order, heading, subtitle and product count for
+    // these sections are still edited in the Homepage Manager.
     case "TRENDING_PRODUCTS":
     case "NEW_ARRIVALS":
     case "BEST_SELLERS":
       return (
-        <PickerEditor
-          selectedIds={content.productIds}
-          onChange={(productIds) => onChange({ type: content.type, productIds })}
-          options={productOptions}
-          addLabel="Add a product…"
-        />
+        <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-sm text-ink-600">
+          <p className="font-semibold text-ink-800">Products are chosen on each product</p>
+          <p className="mt-1">
+            {content.type === "NEW_ARRIVALS" ? (
+              <>
+                New Arrival is automatic — it always shows the newest active products, so there is
+                nothing to pick here.
+              </>
+            ) : (
+              <>
+                Open a product and use <span className="font-medium">Homepage Placement</span> to add
+                it to this section and set its priority.
+              </>
+            )}
+          </p>
+          <Link
+            href="/admin/products"
+            className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-600 underline-offset-2 hover:underline"
+          >
+            Go to Products
+          </Link>
+        </div>
       );
 
     case "FEATURED_CATEGORIES":

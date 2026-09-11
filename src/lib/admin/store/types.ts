@@ -1,4 +1,5 @@
 import type { ProductStatus } from "@/lib/database";
+import type { ManualHomepageSection } from "@/lib/homepage/productPlacement";
 
 /**
  * Editable, UI-facing entity shapes for the admin content-management store.
@@ -618,6 +619,12 @@ export interface ProductInput {
   images: AdminImage[];
   seoTitle: string;
   seoDescription: string;
+  /** Homepage rail membership; omitted leaves existing placements untouched. */
+  homepagePlacements?: Array<{
+    section: ManualHomepageSection;
+    enabled: boolean;
+    priority?: string | number;
+  }>;
 }
 
 export interface CategoryInput {

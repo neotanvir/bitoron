@@ -15,7 +15,18 @@ import {
   setDefaultVariant,
   slugify,
 } from "@/lib/admin/products";
-import type { BrandOption, CategoryOption, ProductFormValues } from "@/lib/admin/products";
+import type {
+  BrandOption,
+  CategoryOption,
+  HomepagePlacementFormValue,
+  ProductFormValues,
+} from "@/lib/admin/products";
+import {
+  HOMEPAGE_SECTION_MAX_PRODUCTS,
+  PRIORITY_MAX,
+  PRIORITY_MIN,
+  sectionLabel,
+} from "@/lib/homepage/productPlacement";
 import type { ProductAttribute, ProductInput, ProductVariant } from "@/lib/admin/store";
 import type { ProductStatus } from "@/lib/database";
 
@@ -157,6 +168,14 @@ export default function ProductForm({
   /** Marks one variant as default by stable id, clearing every other. */
   function selectDefaultVariant(variantId: string | null) {
     patch({ variants: setDefaultVariant(values.variants, variantId) });
+  }
+
+  /** Updates one homepage rail's membership without touching the other two. */
+  function updatePlacement(index: number, changes: Partial<HomepagePlacementFormValue>) {
+    const updated = values.homepagePlacements.map((placement, i) =>
+      i === index ? { ...placement, ...changes } : placement,
+    );
+    patch({ homepagePlacements: updated });
   }
 
   /**
@@ -661,6 +680,52 @@ export default function ProductForm({
           rows={5}
           placeholder="What makes this product sell…"
         />
+      </section>
+
+      {/* Homepage Placement — the single place manual rail membership is
+          edited. Deliberately three independent controls rather than one
+          "Show on Homepage" toggle. New Arrival is automatic and absent. */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+        <div>
+          <h3 className="text-sm font-bold text-ink-900">Homepage Placement</h3>
+          <p className="mt-0.5 text-xs text-ink-500">
+            Each section holds up to {HOMEPAGE_SECTION_MAX_PRODUCTS} products. Priority 1 shows first.
+            New Arrival is automatic and cannot be set here.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          {values.homepagePlacements.map((placement, index) => (
+            <div
+              key={placement.section}
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5"
+            >
+              <label className="flex flex-1 items-center gap-2.5 text-sm font-medium text-ink-800">
+                <input
+                  type="checkbox"
+                  checked={placement.enabled}
+                  onChange={(event) => updatePlacement(index, { enabled: event.target.checked })}
+                  className="size-4 cursor-pointer accent-primary-600"
+                />
+                {sectionLabel(placement.section)}
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-ink-600">
+                Priority
+                <input
+                  type="number"
+                  min={PRIORITY_MIN}
+                  max={PRIORITY_MAX}
+                  value={placement.priority}
+                  disabled={!placement.enabled}
+                  onChange={(event) => updatePlacement(index, { priority: event.target.value })}
+                  aria-label={`${sectionLabel(placement.section)} priority`}
+                  className="h-8 w-20 rounded border border-gray-200 px-2 text-right font-mono text-xs disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-ink-300"
+                />
+              </label>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
