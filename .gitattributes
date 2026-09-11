@@ -1,0 +1,4 @@
+# Prisma migration checksums are computed from the exact bytes of each
+# migration.sql — a CRLF re-write by a Windows checkout silently invalidates
+# them and breaks `migrate deploy` on other machines. Force LF for SQL.
+*.sql text eol=lf
