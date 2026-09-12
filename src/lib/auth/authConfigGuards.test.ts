@@ -93,5 +93,36 @@ export function runAuthConfigGuardTests() {
     console.log("  ✅ PASS: 5. better-auth pinned exactly; admin demo banner dev-only");
   }
 
+  // 6. Phase A: email stays OPTIONAL on /register (phone-first product rule).
+  //    The page must keep requireEmail={false}, the client must derive the
+  //    sentinel identifier for blank emails, and the pre-flight duplicate
+  //    check (which works around Better Auth's email-only duplicate
+  //    pre-check — the root cause of the historical "Failed to create user")
+  //    must stay wired.
+  {
+    const pagePath = resolve(process.cwd(), "src/app/(auth)/register/page.tsx");
+    const pageSource = readFileSync(pagePath, "utf8");
+    assert.ok(
+      /requireEmail=\{false\}/.test(pageSource),
+      "register/page.tsx must pass requireEmail={false} — email is optional for customers AND resellers (460bb6b)",
+    );
+
+    const clientPath = resolve(process.cwd(), "src/lib/auth/betterAuthClient.ts");
+    const clientSource = readFileSync(clientPath, "utf8");
+    assert.ok(
+      /const identifier = trimmedEmail\s*\?\s*trimmedEmail\s*:\s*createPhoneEmail\(normalizedPhone\)/.test(clientSource),
+      "register() must derive the {phone}@phone.bitoron.bd sentinel when the email is blank",
+    );
+    assert.ok(
+      clientSource.includes("checkRegistrationConflictsAction("),
+      "register() must keep the pre-flight duplicate check (duplicate phones otherwise surface as the generic 'Failed to create user')",
+    );
+    assert.ok(
+      clientSource.includes("mapSignUpErrorMessage("),
+      "register() error branches must use mapSignUpErrorMessage — never surface the generic library failure raw",
+    );
+    console.log("  ✅ PASS: 6. /register keeps email optional (sentinel + pre-flight conflict check wired)");
+  }
+
   console.log("  Auth config guard: all tests passed.\n");
 }

@@ -2,9 +2,11 @@ import assert from "node:assert";
 import {
   createPhoneEmail,
   isPhoneEmail,
+  mapSignUpErrorMessage,
   normalizePhone,
   phoneError,
   requiredError,
+  validateRegister,
 } from "./validation";
 
 /**
@@ -125,6 +127,68 @@ export function runRegistrationValidationTests() {
       );
     }
     console.log("  ✅ PASS: 5. synthetic phone-email synchronized with normalized phone");
+  }
+
+  // 6. Email is OPTIONAL for customer registration (default mode): a blank
+  // email passes client-side validation; the sentinel is derived later.
+  {
+    const res = validateRegister({
+      name: "Phone Only",
+      email: "",
+      phone: "01712345678",
+      password: "Password!123",
+      confirmPassword: "Password!123",
+      acceptTerms: true,
+    });
+    assert.strictEqual(res.email, undefined, "blank email must be accepted in optional mode");
+    console.log("  ✅ PASS: 6. blank email accepted when email is optional (customer default)");
+  }
+
+  // 7. The requireEmail option still enforces a mandatory email when asked.
+  {
+    const res = validateRegister(
+      {
+        name: "Email Required",
+        email: "   ",
+        phone: "01712345678",
+        password: "Password!123",
+        confirmPassword: "Password!123",
+        acceptTerms: true,
+      },
+      { requireEmail: true },
+    );
+    assert.strictEqual(res.email, "Email is required.");
+    console.log("  ✅ PASS: 7. requireEmail=true keeps rejecting a blank email");
+  }
+
+  // 8. Sign-up error mapping — the historical "Failed to create user" bug.
+  // Better Auth collapses a duplicate-phone P2002 into that generic message;
+  // the mapper must turn it (and the recognizable duplicate variants) into
+  // actionable text, and must never leak the generic message raw.
+  {
+    const phoneMsg = "This phone number is already registered. Please login or use another number.";
+    const emailMsg = "This email is already registered. Please login or use another email.";
+
+    assert.strictEqual(mapSignUpErrorMessage("Unique constraint failed on the fields: (`phone`)", false), phoneMsg);
+    assert.strictEqual(mapSignUpErrorMessage("user_phone_key", false), phoneMsg);
+    assert.strictEqual(mapSignUpErrorMessage("Invalid email or password", false), emailMsg);
+    assert.strictEqual(mapSignUpErrorMessage("User already exists", true), emailMsg);
+    assert.strictEqual(mapSignUpErrorMessage("User already exists", false), phoneMsg);
+
+    // The historical generic message (pre-flight conflict check missed it)
+    const noEmail = mapSignUpErrorMessage("Failed to create user", false);
+    assert.ok(!/failed to create user/i.test(noEmail), "the generic message must not leak to the user");
+    assert.match(noEmail, /phone number may already be registered/i);
+    const withEmail = mapSignUpErrorMessage("Failed to create user", true);
+    assert.match(withEmail, /email may already be registered/i);
+
+    // Unknown messages: shown raw only when explicitly allowed (res.error branch)
+    assert.strictEqual(
+      mapSignUpErrorMessage("Password must be at least 8 characters", false, { passthroughRaw: true }),
+      "Password must be at least 8 characters",
+    );
+    assert.strictEqual(mapSignUpErrorMessage(undefined, false), "Failed to create account. Please try again.");
+    console.log("  ✅ PASS: 8. sign-up error mapper handles all duplicate variants + the generic historical message");
   }
 
   console.log("  Registration server-side validation: all tests passed.\n");

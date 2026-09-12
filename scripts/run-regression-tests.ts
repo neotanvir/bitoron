@@ -28,6 +28,11 @@ import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvaila
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
 import { runRegistrationValidationTests } from "../src/lib/auth/registrationValidation.test";
+import { runManualCreditUnitTests } from "../src/lib/finance/manualCredit.test";
+import { runResellerFormModalGuardTests } from "../src/components/admin/resellers/resellerFormModal.test";
+import { runFinanceActionsGuardTests } from "../src/app/actions/admin/financeActions.test";
+import { runResellerAdminActionsGuardTests } from "../src/app/actions/admin/resellerAdminActions.test";
+import { runOrderUserIdResolutionGuardTests } from "../src/lib/checkout/orderUserIdResolution.test";
 import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 import { runRateLimitTests } from "../src/lib/rateLimit.test";
 import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
@@ -364,6 +369,41 @@ async function main() {
     runRegistrationValidationTests();
   } catch (error) {
     console.error("❌ Registration Server Validation suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runManualCreditUnitTests();
+  } catch (error) {
+    console.error("❌ Manual Wallet Credit (Phase A) suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runResellerFormModalGuardTests();
+  } catch (error) {
+    console.error("❌ Reseller Form Modal (Phase A) guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runFinanceActionsGuardTests();
+  } catch (error) {
+    console.error("❌ Finance Actions (Phase A) guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runResellerAdminActionsGuardTests();
+  } catch (error) {
+    console.error("❌ Reseller Admin Actions (Phase A) guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runOrderUserIdResolutionGuardTests();
+  } catch (error) {
+    console.error("❌ Order userId Resolution (Phase A) guard suite failed:", error);
     hasErrors = true;
   }
 

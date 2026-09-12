@@ -91,6 +91,47 @@ export function isPhoneEmail(email: string | null | undefined): boolean {
   return !!email && email.endsWith(PHONE_EMAIL_DOMAIN);
 }
 
+/**
+ * Maps a raw Better Auth / network sign-up failure message onto the actionable
+ * message shown to the user.
+ *
+ * Better Auth pre-checks duplicates by EMAIL only, so a duplicate PHONE reaches
+ * Prisma and comes back as the generic "Failed to create user" — the historical
+ * "Failed to create user when tried to create an account" bug. The pre-flight
+ * conflict check catches most of these; this mapping covers the rest (check
+ * failed open, or a race between check and sign-up). `hasEmail` decides which
+ * identifier an ambiguous duplicate message should blame.
+ */
+export function mapSignUpErrorMessage(
+  rawMessage: string | null | undefined,
+  hasEmail: boolean,
+  options: { passthroughRaw?: boolean } = {},
+): string {
+  const raw = (rawMessage || "").toLowerCase();
+
+  if (raw.includes("user_phone_key") || raw.includes("phone")) {
+    return "This phone number is already registered. Please login or use another number.";
+  }
+  if (raw.includes("user_email_key") || raw.includes("email")) {
+    return "This email is already registered. Please login or use another email.";
+  }
+  if (raw.includes("user already exists") || raw.includes("already registered")) {
+    return hasEmail
+      ? "This email is already registered. Please login or use another email."
+      : "This phone number is already registered. Please login or use another number.";
+  }
+  if (raw.includes("failed to create user")) {
+    return hasEmail
+      ? "We could not create your account — this email may already be registered. Please try again or log in."
+      : "We could not create your account — this phone number may already be registered. Please try again or log in.";
+  }
+
+  // The res.error branch shows Better Auth's own message when nothing matches;
+  // thrown exceptions (network layer) don't — they may leak internals.
+  if (options.passthroughRaw && rawMessage) return rawMessage;
+  return "Failed to create account. Please try again.";
+}
+
 export function matchError(value: string, other: string): string | undefined {
   if (!value) return "Please confirm your password.";
   return value === other ? undefined : "Passwords do not match.";

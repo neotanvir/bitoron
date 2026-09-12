@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { revalidatePath } from "next/cache";
 import { walletProjectionService } from "@/lib/finance/WalletProjectionService";
+import { appendManualWalletCredit } from "@/lib/finance/manualCredit";
 import { ResellerEarningsService } from "@/lib/finance/ResellerEarningsService";
 
 // ---------------------------------------------------------------------------
@@ -519,11 +520,18 @@ export async function rejectWithdrawalAction(input: {
  * appending a `deposit` entry to the immutable ledger — the same source of
  * truth WalletProjectionService reads from. Never mutates a stored balance
  * directly.
+ *
+ * `input.reference` is an optional idempotency key: when a ledger row with the
+ * same reference already exists on this wallet, the call succeeds as a no-op
+ * replay instead of crediting again. This is the server-side guarantee that a
+ * retried submission (e.g. after a later step in the admin flow failed) can
+ * never double-credit — see lib/finance/manualCredit.ts.
  */
 export async function addWalletBalanceAction(input: {
   walletId: string;
   amount: number;
   remarks?: string;
+  reference?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const admin = await requireRole(["ADMIN", "SUPER_ADMIN"]);
@@ -533,34 +541,27 @@ export async function addWalletBalanceAction(input: {
     }
 
     await prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.findUnique({ where: { id: input.walletId } });
-      if (!wallet) {
-        throw new Error("Wallet not found.");
-      }
-
-      const projection = await walletProjectionService.getProjectedBalance(wallet.userId, tx);
-
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: "deposit",
-          status: "COMPLETED",
-          amount: input.amount,
-          balanceBefore: projection.availableBalance,
-          balanceAfter: projection.availableBalance + input.amount,
-          remarks: input.remarks ?? "Manual balance credit by admin",
-          description: input.remarks ?? "Manual balance credit by admin",
-          createdBy: admin.id,
-        },
+      const result = await appendManualWalletCredit(tx, {
+        walletId: input.walletId,
+        amount: input.amount,
+        remarks: input.remarks,
+        reference: input.reference,
+        createdBy: admin.id,
       });
+
+      if (!result.appended) {
+        // Idempotent replay of an already-applied credit — no new ledger row,
+        // and no audit entry either (nothing changed).
+        return;
+      }
 
       await tx.auditLog.create({
         data: {
           userId: admin.id,
           action: "WALLET_BALANCE_ADDED",
           entityType: "Wallet",
-          entityId: wallet.id,
-          details: { amount: input.amount, remarks: input.remarks ?? null },
+          entityId: input.walletId,
+          details: { amount: input.amount, remarks: input.remarks ?? null, reference: input.reference ?? null },
         },
       });
     });

@@ -6,6 +6,7 @@ import type { SessionStorage } from "./storage";
 import {
   createPhoneEmail,
   isPhoneEmail,
+  mapSignUpErrorMessage,
   normalizePhone,
 } from "./validation";
 import {
@@ -155,21 +156,9 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         });
 
         if (res.error) {
-          const rawMsg = (res.error.message || "").toLowerCase();
-          let userMessage = "Failed to create account. Please try again.";
-
-          if (rawMsg.includes("phone") || rawMsg.includes("user_phone_key")) {
-            userMessage = "This phone number is already registered. Please login or use another number.";
-          } else if (rawMsg.includes("email") || rawMsg.includes("user_email_key")) {
-            userMessage = "This email is already registered. Please login or use another email.";
-          } else if (rawMsg.includes("user already exists") || rawMsg.includes("already registered")) {
-            userMessage = trimmedEmail
-              ? "This email is already registered. Please login or use another email."
-              : "This phone number is already registered. Please login or use another number.";
-          } else if (res.error.message) {
-            userMessage = res.error.message;
-          }
-
+          const userMessage = mapSignUpErrorMessage(res.error.message, !!trimmedEmail, {
+            passthroughRaw: true,
+          });
           return { ok: false, error: userMessage };
         }
 
@@ -202,19 +191,10 @@ export function createBetterAuthClient(storage: SessionStorage): AuthClient {
         storage.save(session);
         return { ok: true, session };
       } catch (err: unknown) {
-        const rawMsg = err instanceof Error ? err.message.toLowerCase() : "";
-        let userMessage = "Failed to create account. Please try again.";
-
-        if (rawMsg.includes("phone") || rawMsg.includes("user_phone_key")) {
-          userMessage = "This phone number is already registered. Please login or use another number.";
-        } else if (rawMsg.includes("email") || rawMsg.includes("user_email_key")) {
-          userMessage = "This email is already registered. Please login or use another email.";
-        } else if (rawMsg.includes("user already exists") || rawMsg.includes("already registered")) {
-          userMessage = trimmedEmail
-            ? "This email is already registered. Please login or use another email."
-            : "This phone number is already registered. Please login or use another number.";
-        }
-
+        const userMessage = mapSignUpErrorMessage(
+          err instanceof Error ? err.message : undefined,
+          !!trimmedEmail,
+        );
         return { ok: false, error: userMessage };
       }
     },

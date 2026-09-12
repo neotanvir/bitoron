@@ -19,6 +19,8 @@ import {
   type AdminWalletTransactionRow,
 } from "@/app/actions/admin/financeActions";
 import { useToast } from "@/components/ui/ToastProvider";
+import { manualCreditReference } from "@/lib/finance/manualCredit";
+import { createId } from "@/lib/admin/store/ids";
 
 interface WalletsManagerProps {
   initialWallets?: AdminWalletRow[];
@@ -35,6 +37,10 @@ export default function WalletsManager({
   const [addBalanceTarget, setAddBalanceTarget] = useState<AdminWalletRow | null>(null);
   const [amount, setAmount] = useState("");
   const [remarks, setRemarks] = useState("");
+  // One idempotency intent per modal-open: a retried submission of the same
+  // top-up (e.g. after an error) is a server-side no-op replay, not a second
+  // credit — see lib/finance/manualCredit.ts.
+  const [creditIntentId, setCreditIntentId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isReleasing, setIsReleasing] = useState(false);
@@ -53,6 +59,7 @@ export default function WalletsManager({
     setAddBalanceTarget(wallet);
     setAmount("");
     setRemarks("");
+    setCreditIntentId(createId("credit"));
     setFormError(null);
   }
 
@@ -69,6 +76,9 @@ export default function WalletsManager({
         walletId: addBalanceTarget.walletId,
         amount: parsed,
         remarks: remarks.trim() || undefined,
+        reference: creditIntentId
+          ? manualCreditReference(addBalanceTarget.walletId, creditIntentId, parsed)
+          : undefined,
       });
       if (!result.success) {
         setFormError(result.error ?? "Failed to add balance.");
@@ -77,6 +87,7 @@ export default function WalletsManager({
       }
       success(`Added ${formatTaka(parsed)} to ${addBalanceTarget.resellerName}'s wallet`);
       setAddBalanceTarget(null);
+      setCreditIntentId(null);
       await refresh();
     });
   }

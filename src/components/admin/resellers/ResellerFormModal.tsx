@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Modal from "@/components/admin/Modal";
 import { TextField, SelectField, ToggleField } from "@/components/admin/form";
 import { formatTaka } from "@/lib/format";
@@ -12,6 +12,8 @@ import {
   type AdminResellerListItem,
 } from "@/app/actions/admin/resellerAdminActions";
 import { addWalletBalanceAction } from "@/app/actions/admin/financeActions";
+import { computeWalletCreditDelta, resellerAdjustmentReference } from "@/lib/finance/manualCredit";
+import { createId } from "@/lib/admin/store/ids";
 
 export interface ResellerFormInput {
   fullName: string;
@@ -127,6 +129,14 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Wallet-balance tracking for the edit flow. `baseline` is captured once at
+  // mount: the credit action's revalidatePath("/admin/resellers") can refresh
+  // the `reseller` prop mid-session, and rebasing on a refreshed prop while
+  // also counting `credited` would double-subtract the same credit.
+  const baselineBalanceRef = useRef(reseller ? reseller.walletBalance : 0);
+  const creditedRef = useRef(0);
+  const creditIntentIdRef = useRef<string | null>(null);
+
   function patch(update: Partial<ResellerFormInput>) {
     setDraft((current) => ({ ...current, ...update }));
   }
@@ -149,11 +159,22 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
         // ledger, so an increase here is applied as a credit transaction via
         // the same action /admin/wallets uses. Decreases aren't supported
         // from this field (the ledger has no debit-adjustment entry type).
-        // Run this before updateAdminResellerAction: that action's
-        // revalidatePath triggers an automatic route refresh as soon as it
-        // resolves, which was cancelling this second request when it ran
-        // after — the balance credit silently never happened.
-        const delta = draft.walletBalance - reseller.walletBalance;
+        //
+        // Ordering and idempotency are both load-bearing:
+        //  1. Run this before updateAdminResellerAction: that action's
+        //     revalidatePath triggers an automatic route refresh as soon as it
+        //     resolves, which was cancelling this second request when it ran
+        //     after — the balance credit silently never happened.
+        //  2. The credit carries a stable `reference` idempotency key, so if
+        //     the update fails and the admin retries, the server treats the
+        //     repeated credit as a no-op replay (see lib/finance/manualCredit).
+        //     The `credited` ref below is only UX bookkeeping — financial
+        //     integrity is enforced server-side.
+        const delta = computeWalletCreditDelta(
+          draft.walletBalance,
+          baselineBalanceRef.current,
+          creditedRef.current,
+        );
         if (delta > 0) {
           let walletId = reseller.walletId;
           if (!walletId) {
@@ -167,16 +188,19 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
             }
             walletId = walletRes.walletId;
           }
+          creditIntentIdRef.current ??= createId("credit");
           const balanceRes = await addWalletBalanceAction({
             walletId,
             amount: delta,
             remarks: "Adjusted via reseller profile",
+            reference: resellerAdjustmentReference(reseller.id, creditIntentIdRef.current, delta),
           });
           if (!balanceRes.success) {
             setError(balanceRes.error || "Failed to update wallet balance.");
             setSaving(false);
             return;
           }
+          creditedRef.current += delta;
         }
 
         const res = await updateAdminResellerAction({
@@ -194,7 +218,12 @@ export default function ResellerFormModal({ reseller, onClose, onSuccess }: Rese
           securityDepositOverride: draft.securityDepositMode === "custom" ? draft.securityDepositCustomAmount : null,
         });
         if (!res.success) {
-          setError(res.error || "Failed to update reseller.");
+          setError(
+            (res.error || "Failed to update reseller.") +
+              (creditedRef.current > 0
+                ? " The wallet balance increase was already applied — retrying will not credit it again."
+                : ""),
+          );
           setSaving(false);
           return;
         }
