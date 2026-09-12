@@ -13,6 +13,7 @@ import { getSeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
 import { DEFAULT_THEME_CONFIG, getThemeConfig, generateThemeCssVariables } from "@/lib/theme/themeSettings";
 import GlobalTrackingScripts from "@/components/seo/GlobalTrackingScripts";
 import ServiceWorkerRegistrar from "@/components/pwa/ServiceWorkerRegistrar";
+import { InstallPromptProvider } from "@/components/pwa/InstallPromptProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -77,9 +78,15 @@ export default async function RootLayout({
           <ToastProvider>
             <CartProvider>
               <WishlistProvider>
-                <StorefrontFrame footerContactInfo={footerContactInfo} siteIdentity={siteIdentity}>
-                  {children}
-                </StorefrontFrame>
+                {/* PWA install UX: captures beforeinstallprompt and drives the
+                    mobile sheet + desktop header action. Renders no
+                    device-specific markup on the server (no hydration
+                    mismatch); all detection runs client-side post-mount. */}
+                <InstallPromptProvider>
+                  <StorefrontFrame footerContactInfo={footerContactInfo} siteIdentity={siteIdentity}>
+                    {children}
+                  </StorefrontFrame>
+                </InstallPromptProvider>
               </WishlistProvider>
             </CartProvider>
           </ToastProvider>

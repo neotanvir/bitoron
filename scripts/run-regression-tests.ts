@@ -43,6 +43,7 @@ import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test
 import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
 import { runProductSaveFeedbackGuardTests } from "../src/components/admin/products/productSaveFeedback.test";
 import { runServiceWorkerBehaviorTests } from "../src/components/pwa/sw-behavior.test";
+import { runInstallPromptDetectionTests } from "../src/lib/pwa/installDetection.test";
 
 async function main() {
   console.log("\n=======================================================");
@@ -76,6 +77,13 @@ async function main() {
     await runServiceWorkerBehaviorTests();
   } catch (error) {
     console.error("❌ Service Worker Behavior suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runInstallPromptDetectionTests();
+  } catch (error) {
+    console.error("❌ Install Prompt Detection suite failed:", error);
     hasErrors = true;
   }
 

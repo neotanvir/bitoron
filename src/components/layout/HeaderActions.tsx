@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Heart } from "lucide-react";
 import CartHeaderButton from "@/components/layout/CartHeaderButton";
 import AccountMenu from "@/components/auth/AccountMenu";
+import InstallAppHeaderButton from "@/components/pwa/InstallAppHeaderButton";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 
 interface IconLinkProps {
@@ -40,6 +41,7 @@ export default function HeaderActions() {
   const { count } = useWishlist();
   return (
     <div className="flex w-full items-center gap-5">
+      <InstallAppHeaderButton />
       <IconLink href="/wishlist" label="Wishlist" count={count} icon={Heart} />
       <CartHeaderButton />
       <div className="ml-auto flex items-center justify-end">
