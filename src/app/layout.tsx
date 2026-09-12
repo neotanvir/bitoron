@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import StorefrontFrame from "@/components/layout/StorefrontFrame";
@@ -10,8 +10,9 @@ import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { rootMetadata } from "@/lib/seo";
 import { getSeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
-import { getThemeConfig, generateThemeCssVariables } from "@/lib/theme/themeSettings";
+import { DEFAULT_THEME_CONFIG, getThemeConfig, generateThemeCssVariables } from "@/lib/theme/themeSettings";
 import GlobalTrackingScripts from "@/components/seo/GlobalTrackingScripts";
+import ServiceWorkerRegistrar from "@/components/pwa/ServiceWorkerRegistrar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,6 +28,24 @@ export async function generateMetadata(): Promise<Metadata> {
   const config = await getSeoAndTrackingConfig();
   return rootMetadata(config);
 }
+
+/**
+ * PWA Phase 2A. Previously there was no viewport export at all, so Next applied
+ * its built-in default; `width`/`initialScale` are restated here verbatim so
+ * declaring the export does not silently change mobile layout.
+ *
+ * `themeColor` colours the mobile browser chrome and the standalone title bar.
+ * It uses the shipped default rather than `getThemeConfig()` on purpose: this
+ * renders on every page, and an admin theme edit is not worth a database read
+ * per request. The manifest — fetched once at install — does track the live
+ * theme. Apple-specific metadata is deferred to Phase 2B, since it is only
+ * useful alongside a real apple-touch-icon.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: DEFAULT_THEME_CONFIG.primaryColor,
+};
 
 export default async function RootLayout({
   children,
@@ -51,6 +70,9 @@ export default async function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <GlobalTrackingScripts config={seoConfig} />
+        {/* PWA Phase 3: registers public/sw.js (scope "/") in production.
+            Renders nothing; failures are swallowed — see the component. */}
+        <ServiceWorkerRegistrar />
         <AuthProvider initialUser={initialUser}>
           <ToastProvider>
             <CartProvider>
