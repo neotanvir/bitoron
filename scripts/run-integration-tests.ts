@@ -1,50 +1,93 @@
 import assert from "node:assert";
-import { PrismaClient } from "@prisma/client";
+// Type-only imports are erased at runtime. Every application module that
+// reaches the shared Prisma singleton is loaded with a dynamic import in
+// loadAppModules(), strictly AFTER the test database boundary is installed.
+import type { PrismaClient } from "@prisma/client";
+import type { PrismaOrderRepository } from "../src/lib/repositories/prisma/PrismaOrderRepository";
+import type { walletProjectionService } from "../src/lib/finance/WalletProjectionService";
+import type { appendManualWalletCredit } from "../src/lib/finance/manualCredit";
+import type { auth } from "../src/lib/auth/betterAuth";
 import { generateOrderNumber } from "../src/lib/orders/orderNumber";
-import { PrismaOrderRepository } from "../src/lib/repositories/prisma/PrismaOrderRepository";
-import { walletProjectionService } from "../src/lib/finance/WalletProjectionService";
-import { appendManualWalletCredit } from "../src/lib/finance/manualCredit";
 import { createPhoneEmail } from "../src/lib/auth/validation";
+import {
+  IntegrationDbSafetyError,
+  assertAppClientIsTestClient,
+  describeDatabaseUrl,
+  installIntegrationTestDatabase,
+} from "./integration-test-db";
 
 /**
  * Real PostgreSQL Concurrency & Database Constraint Integration Test Suite.
  *
  * SAFETY INVARIANT:
- * This suite requires a dedicated, disposable PostgreSQL database specified
- * via `process.env.TEST_DATABASE_URL` (e.g. `postgresql://postgres:postgres@localhost:5432/bitoron_test`).
- * It WILL NEVER connect to or modify production Supabase credentials (`DATABASE_URL`).
+ * This suite requires a dedicated, disposable, LOCAL PostgreSQL database
+ * specified via `process.env.TEST_DATABASE_URL`
+ * (e.g. `postgresql://postgres:postgres@localhost:5432/bitoron_test`).
+ *
+ * It fails closed: installIntegrationTestDatabase() (scripts/integration-test-db.ts)
+ * refuses to run without a safe local TEST_DATABASE_URL, points DATABASE_URL at
+ * it for this process, installs the test client as the application's shared
+ * Prisma singleton and verifies — by identity and by a live current_database()
+ * query — that the suite's client and the app layer (Better Auth, wallet
+ * projection, order repository) reach the same test database. No code path in
+ * this suite can fall back to the `.env` DATABASE_URL.
  */
+
+interface AppModules {
+  PrismaOrderRepository: typeof PrismaOrderRepository;
+  walletProjectionService: typeof walletProjectionService;
+  appendManualWalletCredit: typeof appendManualWalletCredit;
+  auth: typeof auth;
+}
+
+let appModules: AppModules | null = null;
+
+/** Loads the app modules that use the shared Prisma singleton. Boundary must already be installed. */
+async function loadAppModules(): Promise<AppModules> {
+  const [orderRepo, projection, manualCredit, betterAuth] = await Promise.all([
+    import("../src/lib/repositories/prisma/PrismaOrderRepository"),
+    import("../src/lib/finance/WalletProjectionService"),
+    import("../src/lib/finance/manualCredit"),
+    import("../src/lib/auth/betterAuth"),
+  ]);
+  return {
+    PrismaOrderRepository: orderRepo.PrismaOrderRepository,
+    walletProjectionService: projection.walletProjectionService,
+    appendManualWalletCredit: manualCredit.appendManualWalletCredit,
+    auth: betterAuth.auth,
+  };
+}
+
+function app(): AppModules {
+  if (!appModules) {
+    throw new IntegrationDbSafetyError("Application modules used before the integration test database boundary was installed.");
+  }
+  return appModules;
+}
 
 export async function runIntegrationSuite() {
   console.log("\n=======================================================");
   console.log("  BITORON REAL POSTGRESQL INTEGRATION TEST RUNNER  ");
   console.log("=======================================================\n");
 
-  const testDbUrl = process.env.TEST_DATABASE_URL;
-
-  if (!testDbUrl) {
-    console.log("⚠️  TEST_DATABASE_URL environment variable is not defined.");
-    console.log("   Real PostgreSQL integration tests require a disposable test database.");
-    console.log("   To run integration tests locally, set:");
-    console.log("   TEST_DATABASE_URL=\"postgresql://postgres:pass@localhost:5432/bitoron_test\"\n");
-    console.log("   [INFRASTRUCTURE LIMITATION REPORTED CLEANLY — NO PRODUCTION ACCESS]\n");
-    return { executed: false, reason: "TEST_DATABASE_URL_NOT_SET" };
+  let prisma: PrismaClient;
+  try {
+    ({ prisma } = await installIntegrationTestDatabase());
+  } catch (err) {
+    if (err instanceof IntegrationDbSafetyError) {
+      console.error(`❌ SAFETY FAILURE: ${err.message}`);
+      console.error(`   TEST_DATABASE_URL: ${describeDatabaseUrl(process.env.TEST_DATABASE_URL)}`);
+      console.error("   Integration tests can only run against a dedicated local disposable database.");
+      console.error("   Example: TEST_DATABASE_URL=\"postgresql://postgres:pass@localhost:5432/bitoron_test\"\n");
+      process.exit(1);
+    }
+    throw err;
   }
-
-  // Safety check: ensure caller didn't point TEST_DATABASE_URL to production Supabase!
-  if (testDbUrl.includes("supabase.com") || testDbUrl.includes("pooler.supabase.com")) {
-    console.error("❌ SAFETY FAILURE: TEST_DATABASE_URL appears to point to production/remote database!");
-    console.error("   Integration tests can only run against a dedicated local disposable database.");
-    process.exit(1);
-  }
-
-  const prisma = new PrismaClient({
-    datasources: { db: { url: testDbUrl } },
-  });
 
   try {
-    await prisma.$connect();
-    console.log("Connected to disposable test database at:", testDbUrl.replace(/:[^:@]+@/, ":***@"));
+    appModules = await loadAppModules();
+    // Loading Better Auth & co. must not have swapped the shared client.
+    await assertAppClientIsTestClient(prisma);
 
     await runConcurrentInventoryOversellTest(prisma);
     await runConcurrentOrderNumberTest(prisma);
@@ -156,7 +199,7 @@ async function runConcurrentInventoryOversellTest(prisma: PrismaClient) {
   console.log("  Seeded 1 unit of stock for variant:", variant.id);
 
   // 5. Launch TWO independent concurrent order placement transactions
-  const repository = new PrismaOrderRepository();
+  const repository = new (app().PrismaOrderRepository)();
   const placeOrderTask = (idempotencyKey: string) =>
     prisma.$transaction(async (tx) => {
       return repository.createOrder(
@@ -367,8 +410,7 @@ async function signUpViaRealAuth(
   body: { email: string; password: string; name: string; phone: string },
   clientIp: string,
 ) {
-  const { auth } = await import("../src/lib/auth/betterAuth");
-  return auth.api.signUpEmail({
+  return app().auth.api.signUpEmail({
     body,
     headers: new Headers({ origin: "https://bitoron.bd", "x-forwarded-for": clientIp }),
   });
@@ -488,7 +530,7 @@ async function runWalletLedgerConsistencyTests(prisma: PrismaClient) {
   // writes them: projection-derived before/after inside one transaction.
   for (const amount of [1500, 500]) {
     await prisma.$transaction(async (tx) => {
-      const projection = await walletProjectionService.getProjectedBalance(user.id, tx);
+      const projection = await app().walletProjectionService.getProjectedBalance(user.id, tx);
       await tx.walletTransaction.create({
         data: {
           walletId: wallet.id,
@@ -514,7 +556,7 @@ async function runWalletLedgerConsistencyTests(prisma: PrismaClient) {
   assert.strictEqual(Number(rows[1].balanceBefore), 1500, "balanceBefore chains to previous balanceAfter");
   assert.strictEqual(Number(rows[1].balanceAfter), 2000);
 
-  const projection = await walletProjectionService.getProjectedBalance(user.id);
+  const projection = await app().walletProjectionService.getProjectedBalance(user.id, prisma);
   assert.strictEqual(projection.availableBalance, 2000, "projected balance equals the ledger sum");
 
   const stored = await prisma.wallet.findUnique({ where: { id: wallet.id } });
@@ -559,7 +601,7 @@ async function runManualCreditIdempotencyTests(prisma: PrismaClient) {
   const reference = "phasea-idem-test:retry-intent";
 
   // First submission of the intent → appended
-  const first = await appendManualWalletCredit(prisma, {
+  const first = await app().appendManualWalletCredit(prisma, {
     walletId: wallet.id,
     amount: 1000,
     reference,
@@ -570,7 +612,7 @@ async function runManualCreditIdempotencyTests(prisma: PrismaClient) {
 
   // Retry of the SAME intent (e.g. admin clicked save again after a later
   // step failed) → server-side no-op, not a second credit
-  const retry = await appendManualWalletCredit(prisma, {
+  const retry = await app().appendManualWalletCredit(prisma, {
     walletId: wallet.id,
     amount: 1000,
     reference,
@@ -583,7 +625,7 @@ async function runManualCreditIdempotencyTests(prisma: PrismaClient) {
   assert.strictEqual(rowCount, 1, "exactly one ledger row for the retried intent");
 
   // A different reference is a genuinely new credit and appends normally
-  const second = await appendManualWalletCredit(prisma, {
+  const second = await app().appendManualWalletCredit(prisma, {
     walletId: wallet.id,
     amount: 500,
     reference: "phasea-idem-test:new-intent",
@@ -595,7 +637,7 @@ async function runManualCreditIdempotencyTests(prisma: PrismaClient) {
   rowCount = await prisma.walletTransaction.count({ where: { walletId: wallet.id } });
   assert.strictEqual(rowCount, 2);
 
-  const projection = await walletProjectionService.getProjectedBalance(user.id);
+  const projection = await app().walletProjectionService.getProjectedBalance(user.id, prisma);
   assert.strictEqual(projection.availableBalance, 1500, "projection equals the deduplicated ledger sum");
 
   await prisma.walletTransaction.deleteMany({ where: { walletId: wallet.id } });

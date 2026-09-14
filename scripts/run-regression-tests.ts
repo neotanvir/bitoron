@@ -39,6 +39,7 @@ import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPrice
 import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
 import { runHostingerSftpTests } from "./hostinger-sftp.test";
 import { runBackupConnectionStringTests } from "./db-backup.test";
+import { runIntegrationTestDbGuardTests } from "./integration-test-db.test";
 import { runRestoreCodeTests } from "../src/lib/backup/restoreCode.test";
 import { runBackupActionsRbacGuardTests } from "../src/app/actions/admin/backupActions.test";
 import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
@@ -103,6 +104,13 @@ async function main() {
     runBackupConnectionStringTests();
   } catch (error) {
     console.error("❌ Backup Connection-String suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runIntegrationTestDbGuardTests();
+  } catch (error) {
+    console.error("❌ Integration Test Database Boundary suite failed:", error);
     hasErrors = true;
   }
 
