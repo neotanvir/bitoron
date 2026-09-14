@@ -262,6 +262,26 @@ All notable changes to this project are documented here. Format follows
   double-deducting inventory.
 
 ### Fixed
+- Registration no longer shows the generic "Failed to create user" when a
+  phone number is already registered. Better Auth only pre-checks duplicate
+  emails, so a duplicate phone that slipped past the pre-flight conflict
+  check surfaced as that library message. Sign-up errors now go through one
+  shared mapper (`mapSignUpErrorMessage` in `src/lib/auth/validation.ts`)
+  that turns duplicate-phone, duplicate-email, and the generic failure into
+  actionable "already registered" guidance, without exposing internal
+  errors. Phone-first registration is unchanged: email stays optional, and a
+  blank email still registers with the phone-derived identifier.
+- Manual reseller wallet credits can no longer be applied twice by a retry.
+  `addWalletBalanceAction` accepts an idempotency reference and skips the
+  credit when the wallet already has a ledger entry with that reference
+  (`src/lib/finance/manualCredit.ts`); both "Add balance" on
+  `/admin/wallets` and the balance field in the reseller edit modal send
+  one. If the reseller update fails after its balance increase was applied,
+  the modal now says so, and saving again does not re-credit it. Uses the
+  existing `WalletTransaction.reference` column — no schema change, and the
+  append-only ledger is unchanged. Protection covers sequential retries;
+  there is no database uniqueness constraint yet, so two truly simultaneous
+  identical submissions are not blocked.
 - Product detail buy box now shows a product's real database variants
   instead of a placeholder "Standard" option. `defaultContent.variants`
   (`src/data/productDetailContent.ts`) was a non-empty single "Standard"
