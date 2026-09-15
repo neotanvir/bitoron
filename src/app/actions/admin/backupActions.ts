@@ -1,185 +1,161 @@
 "use server";
 
-import { spawn } from "child_process";
-import path from "path";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/auth/serverAuth";
 import { AuditLogService } from "@/lib/services/AuditLogService";
-import { runBackupAndRecord, reverifyBackup } from "@/lib/backup/core";
-import { readBackupIndex, readBackupMetadata, checkLocalBackupFiles } from "@/lib/backup";
-import { readRestoreLogForRequest } from "@/lib/backup/restoreLog";
+import { BackupAuthorizationError, requireSuperAdmin } from "@/lib/backup/authz";
+import { runBackupJob, runRestoreTrialJob, verifyBackupRecordJob } from "@/lib/backup/backupJob";
+import { readBackupConfig } from "@/lib/backup/config";
+import { getBackupCenterState, type BackupCenterState } from "@/lib/backup/monitoring";
 import {
-  createRestoreRequest,
-  sendRestoreCode,
-  verifyRestoreRequestCode,
   abortRestoreRequest,
+  claimRestoreExecution,
+  createRestoreRequest,
+  getActiveRestoreOverview,
+  getRestoreRequestForActor,
+  sendRestoreCode,
+  startRestoreExecutor,
+  verifyRestoreCodeForRequest,
 } from "@/lib/backup/restoreFlow";
+import type { RestoreRequestDTO } from "@/lib/backup/restoreDto";
+import type { RestoreLogEntry } from "@/lib/backup/restoreLog";
+import { sanitizeRestoreErrorMessage } from "@/lib/backup/sanitizeError";
+import { buildBackupJobDeps, buildRestoreFlowDeps } from "@/lib/backup/serverDeps";
 
 /**
- * Every action in this file is SUPER_ADMIN-only — no exceptions, matching
- * the emailTemplateActions.ts precedent (updateEmailTemplateAction). ADMIN
- * and MANAGER must be blocked here even though they already can't see the
- * nav link or reach the page guard — this is the layer that actually
- * matters; see AdminSidebar's NAV_ITEM_ROLES comment and
- * app/admin/backup-recovery/page.tsx's own requireRole re-check for the
- * other two layers of the same rule.
+ * Backup & Recovery Center server actions.
+ *
+ * EVERY action starts with `await requireSuperAdmin()` — identity from the
+ * verified session, role from the database — before touching the database,
+ * the filesystem, or any other argument. Actions only ever return sanitized
+ * DTOs (lib/backup/restoreDto.ts): code hashes, salts, session bindings,
+ * connection strings and credentials can never reach the browser.
  */
 
-function handleActionError(error: unknown, fallback: string): { success: false; error: string } {
-  const message = error instanceof Error ? error.message : fallback;
-  return { success: false, error: message };
+type ActionError = { success: false; error: string };
+
+function toActionError(err: unknown, fallback: string): ActionError {
+  if (err instanceof BackupAuthorizationError) return { success: false, error: "Not authorized." };
+  const message = sanitizeRestoreErrorMessage(err);
+  console.error(`[backupActions] ${fallback}:`, message);
+  return { success: false, error: fallback };
 }
 
-// ---------------------------------------------------------------------------
-// Status
-// ---------------------------------------------------------------------------
-
-export interface BackupStatusSummary {
-  lastSuccessfulBackup: { timestampId: string; timestamp: string; totalSizeKb: number; verifiedAt: string | null } | null;
-  lastVerification: { timestampId: string; verifiedAt: string; passed: boolean } | null;
-  backupCount: number;
-  hostingerConfigured: boolean;
-}
-
-export async function getBackupStatusAction(): Promise<{ success: boolean; data?: BackupStatusSummary; error?: string }> {
+function safeRevalidate(): void {
   try {
-    await requireRole(["SUPER_ADMIN"]);
+    revalidatePath("/admin/backup-recovery");
+  } catch {
+    // outside a Next.js request (tests/CLI)
+  }
+}
 
-    const [lastCompleted, lastVerified, count] = await Promise.all([
-      prisma.backupRecord.findFirst({ where: { status: "COMPLETED", type: "MANUAL" }, orderBy: { createdAt: "desc" } }),
-      prisma.backupRecord.findFirst({ where: { verifiedAt: { not: null } }, orderBy: { verifiedAt: "desc" } }),
-      prisma.backupRecord.count({ where: { type: "MANUAL" } }),
-    ]);
+async function audit(actorId: string, action: string, targetType: string, targetId: string, details?: Record<string, unknown>): Promise<void> {
+  try {
+    await AuditLogService.logAction({ actorId, action, targetType, targetId, details });
+  } catch {
+    // AuditLog must never block a backup/restore action; the restore file log is canonical.
+  }
+}
 
+// ---------------------------------------------------------------------------
+// Read
+// ---------------------------------------------------------------------------
+
+export async function getBackupCenterStateAction(): Promise<{ success: true; data: BackupCenterState } | ActionError> {
+  try {
+    const actor = await requireSuperAdmin();
+    const deps = buildBackupJobDeps();
+    const data = await getBackupCenterState({ prisma: deps.prisma, env: deps.env, now: deps.now, root: deps.root, actorId: actor.id });
+    return { success: true, data };
+  } catch (err) {
+    return toActionError(err, "Failed to load backup status.");
+  }
+}
+
+export async function getActiveRestoreAction(): Promise<
+  { success: true; data: { mine: RestoreRequestDTO | null; other: { status: string; createdAt: string } | null } } | ActionError
+> {
+  try {
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    return { success: true, data: await getActiveRestoreOverview(deps, actor) };
+  } catch (err) {
+    return toActionError(err, "Failed to load active restore.");
+  }
+}
+
+export async function getRestoreStatusAction(
+  requestId: string,
+): Promise<{ success: true; data: { request: RestoreRequestDTO; log: RestoreLogEntry[] } } | ActionError> {
+  try {
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const r = await getRestoreRequestForActor(deps, actor, String(requestId));
+    if (!r.ok) return { success: false, error: r.message };
+    return { success: true, data: { request: r.request, log: r.log } };
+  } catch (err) {
+    return toActionError(err, "Failed to load restore status.");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Backup / verify / trial
+// ---------------------------------------------------------------------------
+
+export async function createManualBackupAction(): Promise<
+  { success: true; backupId: string; recoverable: true; offsiteStatus: string | null } | (ActionError & { busy?: boolean; backupId?: string | null })
+> {
+  try {
+    const actor = await requireSuperAdmin();
+    const deps = buildBackupJobDeps();
+    const result = await runBackupJob(deps, { type: "MANUAL", createdBy: actor.id, runRetention: false });
+    await audit(actor.id, result.ok ? "BACKUP_CREATED" : result.busy ? "BACKUP_REJECTED_BUSY" : "BACKUP_FAILED", "BackupRecord", result.recordId ?? "none", {
+      backupId: result.backupId,
+      status: result.status,
+      failureStage: result.failureStage,
+    });
+    safeRevalidate();
+    if (result.ok && result.backupId) return { success: true, backupId: result.backupId, recoverable: true, offsiteStatus: result.offsiteStatus };
     return {
-      success: true,
-      data: {
-        lastSuccessfulBackup: lastCompleted
-          ? {
-              timestampId: lastCompleted.timestampId,
-              timestamp: lastCompleted.createdAt.toISOString(),
-              totalSizeKb: lastCompleted.totalSizeKb ?? 0,
-              verifiedAt: lastCompleted.verifiedAt?.toISOString() ?? null,
-            }
-          : null,
-        lastVerification: lastVerified
-          ? {
-              timestampId: lastVerified.timestampId,
-              verifiedAt: lastVerified.verifiedAt!.toISOString(),
-              passed: lastVerified.status === "COMPLETED",
-            }
-          : null,
-        backupCount: count,
-        hostingerConfigured: Boolean(process.env.HOSTINGER_SFTP_HOST && process.env.HOSTINGER_SFTP_USER),
-      },
+      success: false,
+      busy: result.busy,
+      backupId: result.backupId,
+      error: result.busy ? "Another backup is already running." : `Backup is NOT recoverable (${result.failureStage ?? "unknown stage"}): ${result.error ?? "see history"}`,
     };
-  } catch (error) {
-    return handleActionError(error, "Failed to load backup status.");
+  } catch (err) {
+    return toActionError(err, "Backup failed unexpectedly.");
   }
 }
 
-export interface BackupHistoryRow {
-  id: string | null; // null when the row only exists in backup_index.json, not yet in BackupRecord
-  timestampId: string;
-  timestamp: string;
-  gitCommit: string;
-  type: "MANUAL" | "PRE_RESTORE" | "UNKNOWN";
-  totalSizeKb: number;
-  sqlDumpPresent: boolean;
-  jsonSnapshotPresent: boolean;
-  verified: boolean | null;
-  sftpUploaded: boolean;
-  status: string;
-}
-
-export async function getBackupHistoryAction(): Promise<{ success: boolean; data?: BackupHistoryRow[]; error?: string }> {
+export async function verifyBackupAction(backupRecordId: string): Promise<
+  { success: true; recoverable: boolean; status: string | null; checks: Array<{ check: string; status: string; details: string }> } | ActionError
+> {
   try {
-    await requireRole(["SUPER_ADMIN"]);
-
-    const [indexEntries, records] = await Promise.all([
-      Promise.resolve(readBackupIndex()),
-      prisma.backupRecord.findMany({ orderBy: { createdAt: "desc" } }),
-    ]);
-    const byTimestampId = new Map(records.map((r) => [r.timestampId, r]));
-
-    const rows: BackupHistoryRow[] = indexEntries.map((entry) => {
-      const record = byTimestampId.get(entry.timestampId);
-      const files = checkLocalBackupFiles(entry);
-      return {
-        id: record?.id ?? null,
-        timestampId: entry.timestampId,
-        timestamp: entry.timestamp,
-        gitCommit: entry.gitCommit,
-        type: record?.type ?? "UNKNOWN",
-        totalSizeKb: entry.totalSizeKb,
-        sqlDumpPresent: files.some((f) => (f.file.endsWith(".sql") || f.file.endsWith(".sql.gz")) && f.exists),
-        jsonSnapshotPresent: files.some((f) => f.file.includes("_data_") && f.exists),
-        verified: record ? record.status === "COMPLETED" : null,
-        sftpUploaded: record?.sftpUploaded ?? false,
-        status: entry.status,
-      };
-    });
-
-    return { success: true, data: rows };
-  } catch (error) {
-    return handleActionError(error, "Failed to load backup history.");
+    const actor = await requireSuperAdmin();
+    const deps = buildBackupJobDeps();
+    const result = await verifyBackupRecordJob(deps, String(backupRecordId));
+    await audit(actor.id, "BACKUP_VERIFIED", "BackupRecord", String(backupRecordId), { recoverable: result.ok, status: result.status });
+    safeRevalidate();
+    if (!result.verification) return { success: false, error: result.error ?? "Verification could not run." };
+    return { success: true, recoverable: result.ok, status: result.status, checks: result.verification.checks };
+  } catch (err) {
+    return toActionError(err, "Verification failed unexpectedly.");
   }
 }
 
-export async function getBackupDetailAction(timestampId: string) {
+export async function runRestoreTrialAction(backupRecordId: string): Promise<
+  { success: true; ok: boolean; problems: string[]; tables: number; dataRows: number } | ActionError
+> {
   try {
-    await requireRole(["SUPER_ADMIN"]);
-    const entry = readBackupIndex().find((e) => e.timestampId === timestampId);
-    if (!entry) return { success: false as const, error: "Backup not found." };
-    const metadata = readBackupMetadata(entry);
-    const files = checkLocalBackupFiles(entry);
-    const record = await prisma.backupRecord.findUnique({ where: { timestampId } });
-    return { success: true as const, data: { entry, metadata, files, record } };
-  } catch (error) {
-    return handleActionError(error, "Failed to load backup detail.");
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Backup Now / Verify
-// ---------------------------------------------------------------------------
-
-export async function createManualBackupAction() {
-  try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const result = await runBackupAndRecord({ type: "MANUAL", createdBy: admin.id });
-
-    await AuditLogService.logAction({
-      actorId: admin.id,
-      action: result.success ? "BACKUP_CREATED" : "BACKUP_FAILED",
-      targetType: "BackupRecord",
-      targetId: result.backupRecordId ?? "unknown",
-      details: { timestampId: result.timestampId, error: result.error },
-    });
-
-    revalidatePath("/admin/backup-recovery");
-    return result;
-  } catch (error) {
-    return handleActionError(error, "Backup failed unexpectedly.");
-  }
-}
-
-export async function reverifyBackupAction(backupRecordId: string) {
-  try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const result = await reverifyBackup(backupRecordId);
-    await AuditLogService.logAction({
-      actorId: admin.id,
-      action: "BACKUP_REVERIFIED",
-      targetType: "BackupRecord",
-      targetId: backupRecordId,
-      details: { success: result.success },
-    });
-    revalidatePath("/admin/backup-recovery");
-    return result;
-  } catch (error) {
-    return handleActionError(error, "Verification failed unexpectedly.");
+    const actor = await requireSuperAdmin();
+    if (!readBackupConfig().trialEnabled) return { success: false, error: "Trial restores are disabled (BACKUP_RESTORE_TRIAL_ENABLED is not \"true\")." };
+    const deps = buildBackupJobDeps();
+    const result = await runRestoreTrialJob(deps, String(backupRecordId));
+    await audit(actor.id, "BACKUP_RESTORE_TRIAL", "BackupRecord", String(backupRecordId), { ok: result.ok });
+    safeRevalidate();
+    if (!result.report) return { success: false, error: result.error ?? "Trial restore could not run." };
+    return { success: true, ok: result.ok, problems: result.report.problems, tables: result.report.tables, dataRows: result.report.dataRows };
+  } catch (err) {
+    return toActionError(err, "Trial restore failed unexpectedly.");
   }
 }
 
@@ -187,111 +163,81 @@ export async function reverifyBackupAction(backupRecordId: string) {
 // Restore flow
 // ---------------------------------------------------------------------------
 
-export async function requestRestoreAction(backupId: string) {
+type RestoreActionResult = { success: true; request: RestoreRequestDTO } | (ActionError & { reason?: string });
+
+export async function requestRestoreAction(backupRecordId: string): Promise<RestoreActionResult> {
   try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const result = await createRestoreRequest({ backupId, requestedBy: admin.id });
-    if (!result.ok) return { success: false as const, error: result.reason };
-
-    await AuditLogService.logAction({
-      actorId: admin.id,
-      action: "RESTORE_REQUESTED",
-      targetType: "RestoreRequest",
-      targetId: result.requestId,
-      details: { backupId },
-    });
-
-    const codeResult = await sendRestoreCode({ requestId: result.requestId, requestedByEmail: admin.email ?? "" });
-    if (!codeResult.ok) return { success: false as const, error: codeResult.reason, requestId: result.requestId };
-
-    return { success: true as const, requestId: result.requestId };
-  } catch (error) {
-    return handleActionError(error, "Failed to start restore request.");
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const created = await createRestoreRequest(deps, actor, String(backupRecordId));
+    if (!created.ok) return { success: false, error: created.message, reason: created.reason };
+    await audit(actor.id, "RESTORE_REQUESTED", "RestoreRequest", created.request.id, { backupRecordId });
+    const sent = await sendRestoreCode(deps, actor, created.request.id);
+    if (!sent.ok) return { success: false, error: sent.message, reason: sent.reason };
+    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", created.request.id);
+    safeRevalidate();
+    return { success: true, request: sent.request };
+  } catch (err) {
+    return toActionError(err, "Failed to start restore request.");
   }
 }
 
-export async function verifyRestoreCodeAction(requestId: string, code: string) {
+export async function resendRestoreCodeAction(requestId: string): Promise<RestoreActionResult> {
   try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const result = await verifyRestoreRequestCode({ requestId, submittedCode: code });
-    if (result.ok) {
-      await AuditLogService.logAction({
-        actorId: admin.id,
-        action: "RESTORE_CODE_VERIFIED",
-        targetType: "RestoreRequest",
-        targetId: requestId,
-      });
-    }
-    return result.ok ? { success: true as const } : { success: false as const, error: result.reason };
-  } catch (error) {
-    return handleActionError(error, "Code verification failed unexpectedly.");
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const sent = await sendRestoreCode(deps, actor, String(requestId));
+    if (!sent.ok) return { success: false, error: sent.message, reason: sent.reason };
+    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", String(requestId), { resend: true });
+    return { success: true, request: sent.request };
+  } catch (err) {
+    return toActionError(err, "Failed to resend the authorization code.");
   }
 }
 
-export async function abortRestoreAction(requestId: string) {
+export async function verifyRestoreCodeAction(requestId: string, code: string): Promise<RestoreActionResult> {
   try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const result = await abortRestoreRequest(requestId, `Aborted by ${admin.email ?? admin.id}`);
-    if (result.ok) {
-      await AuditLogService.logAction({
-        actorId: admin.id,
-        action: "RESTORE_ABORTED",
-        targetType: "RestoreRequest",
-        targetId: requestId,
-      });
-    }
-    return result.ok ? { success: true as const } : { success: false as const, error: result.reason };
-  } catch (error) {
-    return handleActionError(error, "Failed to abort restore request.");
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const r = await verifyRestoreCodeForRequest(deps, actor, String(requestId), String(code ?? ""));
+    await audit(actor.id, r.ok ? "RESTORE_CODE_VERIFIED" : "RESTORE_CODE_REJECTED", "RestoreRequest", String(requestId), r.ok ? undefined : { reason: r.reason });
+    if (!r.ok) return { success: false, error: r.message, reason: r.reason };
+    return { success: true, request: r.request };
+  } catch (err) {
+    return toActionError(err, "Code verification failed unexpectedly.");
+  }
+}
+
+export async function abortRestoreAction(requestId: string): Promise<{ success: true } | (ActionError & { reason?: string })> {
+  try {
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const r = await abortRestoreRequest(deps, actor, String(requestId));
+    if (!r.ok) return { success: false, error: r.message, reason: r.reason };
+    await audit(actor.id, "RESTORE_ABORTED", "RestoreRequest", String(requestId));
+    safeRevalidate();
+    return { success: true };
+  } catch (err) {
+    return toActionError(err, "Failed to cancel the restore request.");
   }
 }
 
 /**
- * Spawns the restore executor detached and returns immediately — the actual
- * emergency-backup→restore→health-check sequence runs out-of-process (see
- * scripts/db-restore.ts's header for why). This action's only job is to
- * confirm CODE_VERIFIED and start the process; it does not wait for it.
+ * Atomically claims the authorized request for execution (exactly once) and
+ * starts the executor in this server process. Returns immediately; the UI
+ * polls getRestoreStatusAction.
  */
-export async function beginRestoreAction(requestId: string) {
+export async function beginRestoreAction(requestId: string): Promise<RestoreActionResult> {
   try {
-    const admin = await requireRole(["SUPER_ADMIN"]);
-    const request = await prisma.restoreRequest.findUnique({ where: { id: requestId } });
-    if (!request) return { success: false as const, error: "Restore request not found." };
-    if (request.status !== "CODE_VERIFIED") {
-      return { success: false as const, error: `Request is not authorized to execute (status: ${request.status}).` };
-    }
-
-    const projectRoot = path.resolve(process.cwd());
-    const child = spawn(
-      process.execPath,
-      [path.join(projectRoot, "node_modules", ".bin", "tsx"), path.join(projectRoot, "scripts", "db-restore.ts"), requestId],
-      { cwd: projectRoot, detached: true, stdio: "ignore" },
-    );
-    child.unref();
-
-    await AuditLogService.logAction({
-      actorId: admin.id,
-      action: "RESTORE_EXECUTOR_SPAWNED",
-      targetType: "RestoreRequest",
-      targetId: requestId,
-      details: { pid: child.pid },
-    });
-
-    revalidatePath("/admin/backup-recovery");
-    return { success: true as const };
-  } catch (error) {
-    return handleActionError(error, "Failed to start the restore executor.");
-  }
-}
-
-export async function getRestoreStatusAction(requestId: string) {
-  try {
-    await requireRole(["SUPER_ADMIN"]);
-    const request = await prisma.restoreRequest.findUnique({ where: { id: requestId } });
-    if (!request) return { success: false as const, error: "Restore request not found." };
-    const log = readRestoreLogForRequest(requestId);
-    return { success: true as const, data: { request, log } };
-  } catch (error) {
-    return handleActionError(error, "Failed to load restore status.");
+    const actor = await requireSuperAdmin();
+    const deps = buildRestoreFlowDeps();
+    const claimed = await claimRestoreExecution(deps, actor, String(requestId));
+    if (!claimed.ok) return { success: false, error: claimed.message, reason: claimed.reason };
+    await audit(actor.id, "RESTORE_EXECUTION_CLAIMED", "RestoreRequest", String(requestId));
+    startRestoreExecutor(deps, String(requestId));
+    safeRevalidate();
+    return { success: true, request: claimed.request };
+  } catch (err) {
+    return toActionError(err, "Failed to start the restore.");
   }
 }

@@ -3,73 +3,57 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * Source-guard regression tests for this security-fix round: confirms the
- * fixes are actually wired into the files that need them, not just that
- * the underlying helper functions work in isolation (sanitizeError.test.ts
- * and pgConnection.test.ts already cover that). Static checks on purpose —
- * exercising a real pg_dump/psql failure needs a live database, which this
- * regression suite doesn't have — but this still catches the actual risk:
- * someone editing one of these files later and reintroducing a raw
- * connection string or an unsanitized error write without noticing.
+ * Secondary source guards for credential handling in the backup system. The
+ * primary guarantees are behavioural (offsite.test.ts scrubs SFTP passwords,
+ * restoreCode.test.ts proves DTOs never carry code hashes/salts,
+ * sanitizeError.test.ts covers connection-string redaction); these guards
+ * catch structural regressions those tests cannot: re-introducing shell
+ * execution or raw error text into the backup engine.
  */
 export function runCredentialHandlingGuardTests() {
-  console.log("=== CREDENTIAL HANDLING SOURCE-GUARD TESTS ===");
+  console.log("=== BACKUP CREDENTIAL HANDLING SOURCE GUARDS ===");
+  const libDir = __dirname;
+  const libFiles = fs
+    .readdirSync(libDir)
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".testutil.ts"))
+    .map((f) => ({ name: f, source: fs.readFileSync(path.join(libDir, f), "utf8") }));
 
-  // 1. core.ts: both catch blocks that write BackupRecord.errorMessage
-  // must route through the sanitizer, not raw err.message.
+  // 1. No shell execution anywhere in the backup engine (no pg_dump/psql command lines carrying credentials)
   {
-    const source = fs.readFileSync(path.join(__dirname, "core.ts"), "utf8");
-    assert.ok(source.includes('import { sanitizeRestoreErrorMessage } from "./sanitizeError";'), "core.ts imports the sanitizer");
-
-    // 3 call sites: runBackupAndRecord's createDatabaseBackup catch, its
-    // verifyDatabaseBackup catch (missed in an earlier pass — found and
-    // fixed during final pre-commit review, since verifyError flows into
-    // both verificationDetails and errorMessage below it), and reverifyBackup's catch.
-    const sanitizerCallCount = (source.match(/sanitizeRestoreErrorMessage\(err\)/g) || []).length;
-    assert.strictEqual(sanitizerCallCount, 3, `expected exactly 3 call sites, found ${sanitizerCallCount}`);
-
-    // Guard against the exact regression this fix addresses: a bare
-    // `err.message` (or `err instanceof Error ? err.message : ...`) used
-    // directly as the value written to errorMessage, or assigned to
-    // verifyError (which itself flows into errorMessage/verificationDetails).
-    assert.ok(!/errorMessage:\s*message/.test(source) || sanitizerCallCount >= 1, "errorMessage: message must come from the sanitizer");
-    assert.ok(
-      !/verifyError\s*=\s*err\b/.test(source),
-      "verifyError must be assigned from the sanitizer, not raw err.message or an inline ternary on err",
-    );
-    console.log("  ✅ PASS: 1. core.ts routes both error-write paths through the sanitizer");
+    for (const f of libFiles) {
+      assert.ok(!/from\s+["'](node:)?child_process["']/.test(f.source), `${f.name} must not import child_process`);
+      // `exec` is also the SqlTx method name, so bare `exec(` is covered by the child_process import ban above.
+      assert.ok(!/(?<![.\w])(execSync|spawn|spawnSync|execFile|execFileSync)\(/.test(f.source), `${f.name} must not execute shell commands`);
+    }
+    const restoreScript = fs.readFileSync(path.join(libDir, "..", "..", "..", "scripts", "db-restore.ts"), "utf8");
+    assert.ok(!/child_process/.test(restoreScript), "db-restore.ts must not shell out");
+    const actions = fs.readFileSync(path.join(libDir, "..", "..", "app", "actions", "admin", "backupActions.ts"), "utf8");
+    assert.ok(!/child_process|spawn\(/.test(actions), "backupActions.ts must not spawn processes");
+    console.log("  ✅ PASS: 1. backup engine never shells out (no credential-bearing command lines)");
   }
 
-  // 2. db-backup.ts: the pg_dump execSync call must use the credential-free
-  // URL + PGPASSWORD, never the raw connection string in --dbname.
+  // 2. Errors persisted or returned by the job/flow go through the sanitizer
   {
-    const source = fs.readFileSync(path.join(__dirname, "..", "..", "..", "scripts", "db-backup.ts"), "utf8");
-    assert.ok(
-      source.includes('import { splitConnectionCredential } from "../src/lib/backup/pgConnection";'),
-      "db-backup.ts imports the credential splitter",
-    );
-    assert.ok(source.includes("splitConnectionCredential(cleanConnString)"), "db-backup.ts splits the connection string before use");
-    assert.ok(source.includes('--dbname="${credentialFreeUrl}"'), "pg_dump's --dbname uses the credential-free URL");
-    assert.ok(!source.includes('--dbname="${cleanConnString}"'), "pg_dump's --dbname no longer embeds the raw (password-bearing) connection string");
-    assert.ok(source.includes("PGPASSWORD: password"), "PGPASSWORD is passed via the child process environment");
-    console.log("  ✅ PASS: 2. db-backup.ts's pg_dump invocation no longer puts the password on the command line");
+    for (const name of ["backupJob.ts", "restoreFlow.ts", "offsite.ts"]) {
+      const source = libFiles.find((f) => f.name === name)!.source;
+      assert.ok(source.includes("sanitizeRestoreErrorMessage"), `${name} must sanitize errors`);
+      assert.ok(!/errorMessage:\s*(err|error)\.message/.test(source), `${name} must not persist raw err.message`);
+      assert.ok(!/failureReason:\s*(err|error)\.message/.test(source), `${name} must not persist raw err.message`);
+    }
+    console.log("  ✅ PASS: 2. persisted backup/restore errors are sanitized");
   }
 
-  // 3. db-restore.ts: same guard for the psql invocation.
+  // 3. The manifest type has no field that could hold a credential or row data
   {
-    const source = fs.readFileSync(path.join(__dirname, "..", "..", "..", "scripts", "db-restore.ts"), "utf8");
-    assert.ok(
-      source.includes('import { splitConnectionCredential } from "../src/lib/backup/pgConnection";'),
-      "db-restore.ts imports the credential splitter",
-    );
-    assert.ok(source.includes("splitConnectionCredential(connectionString)"), "db-restore.ts splits the connection string before use");
-    assert.ok(source.includes('--dbname="${credentialFreeUrl}"'), "psql's --dbname uses the credential-free URL");
-    assert.ok(!source.includes('--dbname="${connectionString}"'), "psql's --dbname no longer embeds the raw (password-bearing) connection string");
-    assert.ok(source.includes("PGPASSWORD: password"), "PGPASSWORD is passed via the child process environment");
-    console.log("  ✅ PASS: 3. db-restore.ts's psql invocation no longer puts the password on the command line");
+    const manifest = libFiles.find((f) => f.name === "manifest.ts")!.source;
+    const iface = manifest.slice(manifest.indexOf("export interface BackupManifest"), manifest.indexOf("export function isBackupManifest"));
+    for (const forbidden of ["password", "url", "connection", "token", "secret", "rows:"]) {
+      assert.ok(!new RegExp(`\\b${forbidden}`, "i").test(iface.replace(/\/\*\*[\s\S]*?\*\//g, "")), `BackupManifest must not declare a "${forbidden}" field`);
+    }
+    console.log("  ✅ PASS: 3. manifest schema cannot carry credentials or table rows");
   }
 
-  console.log("✅ ALL CREDENTIAL HANDLING SOURCE-GUARD TESTS PASSED!\n");
+  console.log("  Backup credential handling guards: all tests passed.\n");
 }
 
 if (require.main === module) {

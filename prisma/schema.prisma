@@ -1195,19 +1195,51 @@ model CommissionRecord {
 enum BackupType {
   /** SUPER_ADMIN-initiated, via the Backup & Recovery Center "Backup Now" action. */
   MANUAL
-  /** Auto-created immediately before a restore executes — see RestoreRequest. Exempt from retention purging. */
+  /** Auto-created immediately before a restore executes — see RestoreRequest. Protected from retention while referenced. */
   PRE_RESTORE
+  /** Created by the token-protected scheduler endpoint (daily). See docs/PRODUCTION_BACKUP_RECOVERY.md. */
+  SCHEDULED
 }
 
+/**
+ * Backup lifecycle. Only RECOVERABLE and RESTORE_TESTED backups may ever be
+ * restored — see src/lib/backup/verify.ts for the exact definition.
+ * PENDING/COMPLETED are LEGACY values written by the pre-2026-09-15 pipeline
+ * (JSON-only, pg_dump-optional); they are never treated as recoverable.
+ */
 enum BackupStatus {
+  /** Legacy (pre-v1 pipeline). */
   PENDING
+  /** Legacy (pre-v1 pipeline) — did NOT imply a SQL dump existed. Never recoverable. */
   COMPLETED
+  FAILED
+  /** Row exists; artifact is being produced. */
+  CREATED
+  /** Artifact written; integrity/structure verification running. */
+  VERIFYING
+  /** Artifact integrity verified (size, sha256, gzip, header/footer) but structure/schema completeness did not pass. Not restorable. */
+  VERIFIED
+  /** VERIFIED + structural/schema completeness verified. Restorable. */
+  RECOVERABLE
+  /** RECOVERABLE + a rolled-back trial load into an isolated schema passed. Restorable. */
+  RESTORE_TESTED
+}
+
+enum OffsiteStatus {
+  /** No HOSTINGER_SFTP_* configuration present. */
+  NOT_CONFIGURED
+  /** HOSTINGER_SFTP_ENABLED=false. */
+  DISABLED
+  /** Configured and enabled; upload not yet attempted/finished. */
+  PENDING
+  /** Uploaded and verified by remote size AND remote sha256. */
+  UPLOADED_VERIFIED
   FAILED
 }
 
 model BackupRecord {
   id      String @id @default(cuid())
-  /** Matches scripts/db-backup.ts's own timestampId (filename-safe ISO timestamp) — the join key back to backup_index.json. */
+  /** Backup id (v1: `bk_<UTC timestamp>_<random>`; legacy: scripts/db-backup.ts timestampId). Join key to the on-disk manifest. */
   timestampId String @unique
   type    BackupType
   status  BackupStatus @default(PENDING)
@@ -1215,21 +1247,47 @@ model BackupRecord {
   gitCommit               String?
   dbHost                  String?
   projectRef              String?
+  /** Legacy pipeline fields (kept for pre-v1 rows; v1 uses artifactFile/manifestFile). */
   sqlBackupFile           String?
   compressedSqlBackupFile String?
   jsonBackupFile          String?
   metadataFile            String?
   totalSizeKb             Int?
-  /** Per-table row counts at backup time — {tableName: count}, mirrors metadata JSON. */
+  /** Per-table row counts at backup time — {tableName: count}. */
   rowCounts Json?
-  /** sha256 of the compressed SQL dump (or JSON snapshot if pg_dump was unavailable), for integrity verification. */
+  /** v1: sha256 of the gzip artifact (hex). Enforced by verification and before any restore. */
   sha256 String?
+
+  /** v1 application-dump format version; null for legacy rows (never restorable). */
+  formatVersion     Int?
+  artifactFile      String?
+  manifestFile      String?
+  artifactSizeBytes Int?
+  schemaFingerprint String?
+  migrationsHead    String?
+  migrationCount    Int?
+  tableCount        Int?
+  totalRows         Int?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  recoverableAt     DateTime?
+  restoreTestedAt   DateTime?
+  restoreTestDetails Json?
+  /** Pipeline stage that failed (DUMP, MANIFEST, VERIFY, RECORD, ...). */
+  failureStage      String?
 
   sftpUploaded  Boolean   @default(false)
   sftpVerifiedAt DateTime?
+  offsiteStatus     OffsiteStatus @default(NOT_CONFIGURED)
+  offsiteError      String?
+  offsiteRemotePath String?
+
+  /** Set when retention removed the local artifact directory. The row is kept as history. */
+  localDeletedAt DateTime?
+  retentionNote  String?
 
   verifiedAt          DateTime?
-  /** Structured result of the last verification pass — file existence, row-count diff, checksum match, etc. */
+  /** Structured result of the last verification pass. */
   verificationDetails Json?
 
   errorMessage String?
@@ -1241,9 +1299,25 @@ model BackupRecord {
   @@index([createdAt])
 }
 
+/**
+ * Lease-based job lock (backup / restore). Acquired with a conditional
+ * INSERT ... ON CONFLICT DO UPDATE WHERE "expiresAt" < now(), so it is safe
+ * across processes and through the PgBouncer transaction pooler (session
+ * advisory locks are not). See src/lib/backup/jobLock.ts.
+ */
+model BackupJobLock {
+  key         String   @id
+  holder      String
+  acquiredAt  DateTime
+  expiresAt   DateTime
+  heartbeatAt DateTime
+}
+
 enum RestoreStatus {
   PENDING_CODE
   CODE_VERIFIED
+  /** Atomically claimed for execution by the requesting SUPER_ADMIN's session; nothing destructive yet. */
+  EXECUTION_CLAIMED
   EMERGENCY_BACKUP_RUNNING
   EMERGENCY_BACKUP_VERIFIED
   RESTORING
@@ -1251,7 +1325,11 @@ enum RestoreStatus {
   COMPLETED
   FAILED
   ABORTED
-  /** The executor's outcome could not be determined (e.g. process died mid-restore with no final status write). Never inferred as success. */
+  /** Request or authorization window elapsed before it was used. */
+  EXPIRED
+  /** The restore transaction COMMITTED but post-restore health checks failed. Data WAS changed — investigate; the emergency backup is the rollback point. */
+  RESTORED_HEALTH_CHECK_FAILED
+  /** The executor's outcome could not be determined (e.g. process died after commit, before post-checks finished). Never inferred as success. */
   UNKNOWN_RECOVERY_REQUIRED
 }
 
@@ -1262,18 +1340,36 @@ model RestoreRequest {
   backupId    String
   requestedBy String
   status      RestoreStatus @default(PENDING_CODE)
+  /** The only supported operation. Bound into the authorization code hash. */
+  operation   String @default("RESTORE_APPLICATION_DATA")
+  /** HMAC of the requesting session id — authorization is not transferable between sessions. Never returned to clients. */
+  sessionBinding String?
 
-  /** sha256(code + codeSalt) — the plaintext code is never persisted anywhere, including logs. */
+  /** v2: sha256 over salt, code, request, backup, requester, session binding and operation. Never returned to clients; cleared once consumed. */
   codeHash      String?
   codeSalt      String?
   codeExpiresAt DateTime?
   codeAttempts  Int       @default(0)
   codeConsumedAt DateTime?
+  codeSendCount  Int      @default(0)
+  lastCodeSentAt DateTime?
 
-  /** Id of the mandatory pre-restore BackupRecord (type PRE_RESTORE). Restore cannot proceed past this without it existing and being verified. */
+  /** Request becomes unusable (EXPIRED) after this instant while still PENDING_CODE. */
+  expiresAt       DateTime?
+  /** CODE_VERIFIED is only claimable until this instant (short execution window). */
+  authorizedUntil DateTime?
+  claimedAt           DateTime?
+  /** Executor heartbeat lease; a lapsed lease is resolved by expireStaleRestoreRequests. */
+  executionLeaseUntil DateTime?
+  heartbeatAt         DateTime?
+  /** Written INSIDE the restore transaction — present iff the restore committed. */
+  restoreCommittedAt  DateTime?
+  failureStage        String?
+
+  /** Id of the mandatory pre-restore BackupRecord (type PRE_RESTORE). Restore cannot proceed past this without it being RECOVERABLE. */
   emergencyBackupId String?
 
-  /** Post-restore automated check results — row counts vs metadata, /api/version, /api/auth/get-session, homepage, admin login page. */
+  /** Post-restore automated check results. */
   healthChecks Json?
 
   failureReason String?

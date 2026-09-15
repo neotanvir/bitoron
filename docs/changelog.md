@@ -7,6 +7,21 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased]
 
 ### Added
+- Production-grade Backup & Recovery (`docs/PRODUCTION_BACKUP_RECOVERY.md`). Backups are now real,
+  psql-restorable SQL dumps of the application schema produced by the app itself (no `pg_dump`
+  binary needed on the server), from one read-only snapshot, with a metadata-only manifest, atomic
+  0600 files and a database lease lock against concurrent runs. Verification checks the exact
+  backup's SHA-256, gzip, framing, structure and schema completeness; only **RECOVERABLE** /
+  **RESTORE_TESTED** backups can be restored (a failed trial restore demotes a backup to VERIFIED
+  until a later trial succeeds). Adds a rolled-back trial restore, conservative
+  daily/weekly/monthly retention (opt-in, disabled by default), verified Hostinger SFTP copies (remote size + SHA-256, result
+  recorded per backup), email alerts for failed/stale/offsite-failed backups, and token-protected
+  `/api/internal/backups/scheduled` and `/api/internal/backups/health` endpoints for an external
+  daily scheduler. Restores are staged and swapped in one PostgreSQL transaction (Supabase-managed
+  schemas untouched), gated by a verified emergency backup, an email code bound to requester,
+  session, request, backup and operation, atomic claims, expiry, and post-restore health checks;
+  every stage is written to an append-only external log. Real restores stay disabled until
+  `BACKUP_RESTORE_ENABLED=true`. Additive migration `20260915120000_backup_recovery_production_grade`.
 - Project documentation: `roadmap.md`, `architecture.md`, `database.md`,
   `api.md`, `ui-guidelines.md`, this changelog, and `CLAUDE.md`.
 - Product Listing page (`/products`): sidebar filters (category, brand, price,
@@ -262,6 +277,14 @@ All notable changes to this project are documented here. Format follows
   double-deducting inventory.
 
 ### Fixed
+- Backup & Recovery Center no longer reports JSON-only backups as "Verified" or offers to restore
+  them; `pg_dump` failures are no longer swallowed; re-verification can no longer fall back to a
+  different ("latest") backup; failed backups now appear in history; the Hostinger offsite status
+  reflects real upload results instead of the mere presence of two variables (and the
+  `HOSTINGER_SFTP_USER`/`USERNAME` mismatch is resolved); restore authorization no longer returns the
+  code hash/salt to the browser, can no longer be used from another session or by another
+  SUPER_ADMIN, and can no longer be started twice; stuck requests expire; the JSON data snapshot
+  containing password hashes and session tokens is retired (legacy files are left untouched).
 - Registration no longer shows the generic "Failed to create user" when a
   phone number is already registered. Better Auth only pre-checks duplicate
   emails, so a duplicate phone that slipped past the pre-flight conflict

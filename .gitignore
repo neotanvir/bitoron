@@ -68,3 +68,5 @@ scratch/
 # migration's own migration.sql file did not have a problem with, only
 # because those were committed before this line existed.
 backups/
+# ...but the backup scheduler/health API route SOURCE folder is code, not dumps.
+!src/app/api/internal/backups/

@@ -1,206 +1,223 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { X, ShieldAlert, Loader2, CheckCircle2, XCircle, HelpCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, HelpCircle, Loader2, ShieldAlert, XCircle } from "lucide-react";
+import Modal from "@/components/admin/Modal";
+import Button from "@/components/ui/Button";
 import {
-  getBackupDetailAction,
-  requestRestoreAction,
-  verifyRestoreCodeAction,
+  abortRestoreAction,
   beginRestoreAction,
   getRestoreStatusAction,
-  abortRestoreAction,
+  requestRestoreAction,
+  resendRestoreCodeAction,
+  verifyRestoreCodeAction,
 } from "@/app/actions/admin/backupActions";
-import type { BackupHistoryRow } from "@/app/actions/admin/backupActions";
-
-type WizardStep =
-  | "PREVIEW"
-  | "CONFIRM"
-  | "REQUESTING_CODE"
-  | "ENTER_CODE"
-  | "READY_TO_RESTORE"
-  | "EXECUTING"
-  | "COMPLETED"
-  | "FAILED";
+import type { BackupHistoryItem } from "@/lib/backup/monitoring";
+import type { RestoreRequestDTO } from "@/lib/backup/restoreDto";
+import type { RestoreLogEntry } from "@/lib/backup/restoreLog";
 
 interface Props {
-  backup: BackupHistoryRow;
+  backup: BackupHistoryItem | null;
+  /** An existing request to resume (e.g. after a browser refresh). */
+  initialRequest: RestoreRequestDTO | null;
   currentAdminEmail: string;
   onClose: () => void;
 }
 
+type Step = "PREVIEW" | "CONFIRM" | "ENTER_CODE" | "READY" | "EXECUTING" | "RESULT";
+
 const CONFIRM_PHRASE = "RESTORE PRODUCTION DATABASE";
 
-const EXECUTING_LABELS: Record<string, string> = {
-  CODE_VERIFIED: "Authorized — ready to begin",
-  EMERGENCY_BACKUP_RUNNING: "Creating mandatory emergency backup…",
-  EMERGENCY_BACKUP_VERIFIED: "Emergency backup verified — restoring…",
-  RESTORING: "Restoring selected backup…",
-  POST_CHECKS: "Running post-restore health checks…",
+const EXECUTING = ["EXECUTION_CLAIMED", "EMERGENCY_BACKUP_RUNNING", "EMERGENCY_BACKUP_VERIFIED", "RESTORING", "POST_CHECKS"];
+
+const STAGE_LABEL: Record<string, string> = {
+  EXECUTION_CLAIMED: "Authorized and claimed — re-checking preconditions and target backup integrity…",
+  EMERGENCY_BACKUP_RUNNING: "Creating and verifying the mandatory emergency backup (must be RECOVERABLE)…",
+  EMERGENCY_BACKUP_VERIFIED: "Emergency backup is recoverable — starting the restore transaction…",
+  RESTORING: "Loading the backup into an isolated staging schema, validating, and swapping in one transaction…",
+  POST_CHECKS: "Restore committed — running post-restore health checks…",
 };
 
-export default function RestoreWizard({ backup, currentAdminEmail, onClose }: Props) {
-  const [step, setStep] = useState<WizardStep>("PREVIEW");
-  const [detail, setDetail] = useState<Extract<Awaited<ReturnType<typeof getBackupDetailAction>>, { success: true }>["data"] | null>(null);
+function stepForStatus(status: string): Step {
+  if (status === "PENDING_CODE") return "ENTER_CODE";
+  if (status === "CODE_VERIFIED") return "READY";
+  if (EXECUTING.includes(status)) return "EXECUTING";
+  return "RESULT";
+}
+
+export default function RestoreWizard({ backup, initialRequest, currentAdminEmail, onClose }: Props) {
+  const [request, setRequest] = useState<RestoreRequestDTO | null>(initialRequest);
+  const [step, setStep] = useState<Step>(initialRequest ? stepForStatus(initialRequest.status) : "PREVIEW");
   const [confirmText, setConfirmText] = useState("");
-  const [requestId, setRequestId] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [restoreStatus, setRestoreStatus] = useState<string | null>(null);
-  const [healthChecks, setHealthChecks] = useState<Array<{ check: string; status: string; details: string }> | null>(null);
+  const [log, setLog] = useState<RestoreLogEntry[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const busyRef = useRef(false);
 
-  useEffect(() => {
-    getBackupDetailAction(backup.timestampId).then((r) => {
-      if (r.success) setDetail(r.data);
-    });
-  }, [backup.timestampId]);
+  const stopPolling = () => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+  };
 
-  useEffect(() => {
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
+  const poll = useCallback(async (id: string) => {
+    const r = await getRestoreStatusAction(id);
+    if (!r.success) return;
+    setRequest(r.data.request);
+    setLog(r.data.log);
+    const next = stepForStatus(r.data.request.status);
+    setStep(next);
+    if (next !== "EXECUTING") stopPolling();
   }, []);
 
-  function startPolling(id: string) {
-    pollRef.current = setInterval(async () => {
-      const result = await getRestoreStatusAction(id);
-      if (!result.success || !result.data) return;
-      const s = result.data.request.status;
-      setRestoreStatus(s);
-      if (result.data.request.healthChecks) {
-        setHealthChecks(result.data.request.healthChecks as never);
+  useEffect(() => {
+    if (step === "EXECUTING" && request && !pollRef.current) {
+      pollRef.current = setInterval(() => void poll(request.id), 3000);
+      void poll(request.id);
+    }
+    return undefined;
+  }, [step, request, poll]);
+
+  useEffect(() => () => stopPolling(), []);
+
+  /** Single-flight guard: a second click while a call is in flight does nothing (the server is atomic too). */
+  async function guarded(fn: () => Promise<void>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  const requestCode = () =>
+    guarded(async () => {
+      if (!backup) return;
+      const r = await requestRestoreAction(backup.id);
+      if (!r.success) {
+        setError(r.error);
+        return;
       }
-      if (s === "COMPLETED") {
-        setStep("COMPLETED");
-        if (pollRef.current) clearInterval(pollRef.current);
-      } else if (s === "FAILED" || s === "ABORTED" || s === "UNKNOWN_RECOVERY_REQUIRED") {
-        setStep("FAILED");
-        setError(result.data.request.failureReason ?? s);
-        if (pollRef.current) clearInterval(pollRef.current);
+      setRequest(r.request);
+      setStep("ENTER_CODE");
+    });
+
+  const resend = () =>
+    guarded(async () => {
+      if (!request) return;
+      const r = await resendRestoreCodeAction(request.id);
+      if (!r.success) setError(r.error);
+      else setRequest(r.request);
+    });
+
+  const verify = () =>
+    guarded(async () => {
+      if (!request) return;
+      const r = await verifyRestoreCodeAction(request.id, code);
+      if (!r.success) {
+        setError(r.error);
+        if (r.reason === "TOO_MANY_ATTEMPTS" || r.reason === "EXPIRED" || r.reason === "WRONG_STATE") await poll(request.id);
+        return;
       }
-    }, 3000);
-  }
+      setRequest(r.request);
+      setStep("READY");
+    });
 
-  async function handleRequestCode() {
-    setBusy(true);
-    setError(null);
-    setStep("REQUESTING_CODE");
-    const result = await requestRestoreAction(backup.id!);
-    setBusy(false);
-    if (!result.success) {
-      setError(result.error ?? "Failed to request authorization.");
-      setStep("CONFIRM");
-      return;
-    }
-    setRequestId(result.requestId);
-    setStep("ENTER_CODE");
-  }
+  const begin = () =>
+    guarded(async () => {
+      if (!request) return;
+      const r = await beginRestoreAction(request.id);
+      if (!r.success) {
+        setError(r.error);
+        await poll(request.id);
+        return;
+      }
+      setRequest(r.request);
+      setStep("EXECUTING");
+    });
 
-  async function handleVerifyCode() {
-    if (!requestId) return;
-    setBusy(true);
-    setError(null);
-    const result = await verifyRestoreCodeAction(requestId, code);
-    setBusy(false);
-    if (!result.success) {
-      setError(`Code rejected: ${result.error}`);
-      return;
-    }
-    setStep("READY_TO_RESTORE");
-  }
+  const abort = () =>
+    guarded(async () => {
+      if (request) {
+        const r = await abortRestoreAction(request.id);
+        if (!r.success) {
+          setError(r.error);
+          return;
+        }
+      }
+      onClose();
+    });
 
-  async function handleBeginRestore() {
-    if (!requestId) return;
-    setBusy(true);
-    setError(null);
-    const result = await beginRestoreAction(requestId);
-    setBusy(false);
-    if (!result.success) {
-      setError(result.error ?? "Failed to start the restore executor.");
-      return;
-    }
-    setStep("EXECUTING");
-    setRestoreStatus("EMERGENCY_BACKUP_RUNNING");
-    startPolling(requestId);
-  }
-
-  async function handleAbort() {
-    if (!requestId) return;
-    await abortRestoreAction(requestId);
-    onClose();
-  }
+  const canClose = step !== "EXECUTING";
+  const status = request?.status ?? null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-ink-900">
-            <ShieldAlert className="size-5 text-red-600" aria-hidden="true" />
-            Restore Database — {backup.timestampId}
-          </h2>
-          {(step === "PREVIEW" || step === "CONFIRM") && (
-            <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1 text-ink-400 hover:bg-gray-50">
-              <X className="size-5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+    <Modal
+      open
+      size="lg"
+      onClose={() => (canClose ? onClose() : undefined)}
+      title={`Restore application database${backup ? ` — ${backup.backupId}` : ""}`}
+      description="Destructive. Replaces every Bitoron application table with the selected backup."
+    >
+      <div className="flex flex-col gap-4">
+        {error && <div className="rounded-lg border border-accent-500/30 bg-accent-500/5 px-3 py-2 text-sm text-accent-500">{error}</div>}
 
-        {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-
-        {step === "PREVIEW" && (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-ink-600">
-              This will replace the entire production database with the contents of this backup. Review the details below
-              before continuing.
-            </p>
-            <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-4 text-sm">
-              <dt className="text-ink-500">Git commit at backup time</dt>
-              <dd className="font-mono text-ink-800">{detail?.entry.gitCommit ?? "—"}</dd>
-              <dt className="text-ink-500">Backup size</dt>
-              <dd className="text-ink-800">{detail?.entry.totalSizeKb ?? "—"} KB</dd>
-              <dt className="text-ink-500">Checksum recorded</dt>
-              <dd className="font-mono text-xs text-ink-800">{detail?.record?.sha256 ?? "not recorded"}</dd>
-              <dt className="text-ink-500">Verified</dt>
-              <dd className="text-ink-800">{detail?.record?.status === "COMPLETED" ? "Yes" : "No — cannot restore from an unverified backup"}</dd>
+        {step === "PREVIEW" && backup && (
+          <>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-gray-50 p-4 text-sm">
+              <dt className="text-ink-500">Backup created</dt>
+              <dd className="text-ink-800">{new Date(backup.createdAt).toLocaleString()} ({backup.type})</dd>
+              <dt className="text-ink-500">Application commit</dt>
+              <dd className="font-mono text-ink-800">{backup.gitCommit ?? "—"}</dd>
+              <dt className="text-ink-500">Recovery state</dt>
+              <dd className="text-ink-800">{backup.recoveryState}{backup.restoreTested ? " (restore-tested)" : ""}</dd>
+              <dt className="text-ink-500">Schema version</dt>
+              <dd className="text-ink-800">{backup.migrationCount} migrations · head {backup.migrationsHead}</dd>
+              <dt className="text-ink-500">Contents</dt>
+              <dd className="text-ink-800">{backup.tableCount} tables · {backup.totalRows} rows</dd>
+              <dt className="text-ink-500">SHA-256</dt>
+              <dd className="break-all font-mono text-xs text-ink-800">{backup.sha256}</dd>
+              <dt className="text-ink-500">Offsite copy</dt>
+              <dd className="text-ink-800">{backup.offsiteStatus}</dd>
             </dl>
-            {detail?.metadata?.rowCounts && (
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-500">Row counts at backup time</p>
-                <div className="grid max-h-40 grid-cols-2 gap-x-4 gap-y-1 overflow-y-auto rounded-lg border border-gray-100 p-3 text-xs sm:grid-cols-3">
-                  {Object.entries(detail.metadata.rowCounts).map(([table, count]) => (
-                    <div key={table} className="flex justify-between gap-2">
-                      <span className="text-ink-500">{table}</span>
-                      <span className="font-mono text-ink-800">{String(count)}</span>
-                    </div>
-                  ))}
-                </div>
+            <div className="rounded-lg border border-gray-200 p-4 text-sm text-ink-700">
+              <p className="font-semibold text-ink-900">What will happen</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>The target backup&apos;s SHA-256 and structure are re-verified at execution time.</li>
+                <li>A fresh <strong>emergency backup</strong> is created and must verify as RECOVERABLE — otherwise nothing is restored.</li>
+                <li>All tables in the application schema (<code>public</code>) are replaced with this backup, in <strong>one PostgreSQL transaction</strong>. Any failure rolls back completely.</li>
+                <li>Kept as they are: backup/restore bookkeeping. Never touched: Supabase auth, storage, realtime.</li>
+                <li>Sessions are not restored — <strong>everyone, including you, must sign in again</strong>.</li>
+                <li>Data written after the emergency backup is taken will be lost.</li>
+              </ul>
+            </div>
+            {backup.restoreBlockers.length > 0 && (
+              <div className="rounded-lg border border-accent-500/30 bg-accent-500/5 p-3 text-sm text-accent-500">
+                <p className="font-semibold">This backup cannot be restored right now:</p>
+                <ul className="list-disc pl-5">{backup.restoreBlockers.map((b) => <li key={b}>{b}</li>)}</ul>
               </div>
             )}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-ink-600 hover:bg-gray-50">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep("CONFIRM")}
-                disabled={detail?.record?.status !== "COMPLETED"}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
-              >
-                Continue to confirmation
-              </button>
+              <Button variant="secondary" onClick={onClose}>Cancel</Button>
+              <Button variant="dark" onClick={() => setStep("CONFIRM")} disabled={backup.restoreBlockers.length > 0}>
+                Continue
+              </Button>
             </div>
-          </div>
+          </>
         )}
 
         {step === "CONFIRM" && (
-          <div className="flex flex-col gap-4">
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              <p className="font-semibold">This is destructive and cannot be undone by clicking a button.</p>
-              <p className="mt-1">
-                A fresh emergency backup will be created and verified automatically before anything is touched — if that
-                step fails for any reason, the restore will not proceed. All active sessions will be invalidated
-                (users, including you, will be logged out).
+          <>
+            <div className="flex gap-2 rounded-lg border border-accent-500/30 bg-accent-500/5 p-4 text-sm text-accent-500">
+              <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <p>
+                This replaces the production application database. An 8-digit authorization code will be emailed to <strong>{currentAdminEmail || "your address"}</strong>.
+                It is valid for 10 minutes, once, and only in this browser session.
               </p>
             </div>
             <label className="text-sm text-ink-700">
@@ -209,33 +226,24 @@ export default function RestoreWizard({ backup, currentAdminEmail, onClose }: Pr
                 type="text"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-primary-500"
                 autoComplete="off"
               />
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setStep("PREVIEW")} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-ink-600 hover:bg-gray-50">
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={handleRequestCode}
-                disabled={confirmText !== CONFIRM_PHRASE || busy}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
-              >
-                Send authorization code to {currentAdminEmail || "my email"}
-              </button>
+              <Button variant="secondary" onClick={() => setStep("PREVIEW")} disabled={busy}>Back</Button>
+              <Button variant="dark" onClick={requestCode} loading={busy} disabled={confirmText !== CONFIRM_PHRASE || busy}>
+                Send authorization code
+              </Button>
             </div>
-          </div>
+          </>
         )}
 
-        {step === "REQUESTING_CODE" && <CenteredSpinner label="Sending authorization code…" />}
-
-        {step === "ENTER_CODE" && (
-          <div className="flex flex-col gap-4">
+        {step === "ENTER_CODE" && request && (
+          <>
             <p className="text-sm text-ink-600">
-              An 8-digit code was emailed to {currentAdminEmail || "your address"}. It expires in 10 minutes and can be
-              used once. Three wrong attempts cancels this request entirely.
+              Enter the 8-digit code sent to {currentAdminEmail || "your email"}. Attempts used: {request.codeAttempts} of 3. Code expires{" "}
+              {request.codeExpiresAt ? new Date(request.codeExpiresAt).toLocaleTimeString() : "soon"}.
             </p>
             <input
               type="text"
@@ -244,117 +252,98 @@ export default function RestoreWizard({ backup, currentAdminEmail, onClose }: Pr
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               placeholder="00000000"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-center font-mono text-lg tracking-[0.3em] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
-              autoComplete="off"
+              aria-label="Authorization code"
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-center font-mono text-lg tracking-[0.3em] focus-visible:outline-2 focus-visible:outline-primary-500"
+              autoComplete="one-time-code"
             />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={handleAbort} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-ink-600 hover:bg-gray-50">
-                Cancel restore
-              </button>
-              <button
-                type="button"
-                onClick={handleVerifyCode}
-                disabled={code.length !== 8 || busy}
-                className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-              >
-                Verify code
-              </button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={abort} disabled={busy}>Cancel restore</Button>
+              <Button variant="secondary" onClick={resend} disabled={busy || request.codeSendCount >= 3}>Resend code</Button>
+              <Button onClick={verify} loading={busy} disabled={code.length !== 8 || busy}>Verify code</Button>
             </div>
-          </div>
+          </>
         )}
 
-        {step === "READY_TO_RESTORE" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-              <CheckCircle2 className="size-4" aria-hidden="true" /> Authorization confirmed.
+        {step === "READY" && request && (
+          <>
+            <div className="flex items-center gap-2 rounded-lg border border-success-500/30 bg-success-500/5 px-3 py-2 text-sm text-success-600">
+              <CheckCircle2 className="size-4" aria-hidden="true" /> Authorization confirmed. Begin before{" "}
+              {request.authorizedUntil ? new Date(request.authorizedUntil).toLocaleTimeString() : "the window closes"}.
             </div>
             <p className="text-sm text-ink-600">
-              Starting the restore will run out-of-process: emergency backup first (must succeed and verify), then the
-              restore itself, then automated health checks. You can leave this open to watch progress.
+              The restore runs on the server and continues if you close this dialog. You can come back to this page to follow it.
             </p>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={handleAbort} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-ink-600 hover:bg-gray-50">
-                Cancel restore
-              </button>
-              <button
-                type="button"
-                onClick={handleBeginRestore}
-                disabled={busy}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-40"
-              >
-                Begin restore
-              </button>
+              <Button variant="secondary" onClick={abort} disabled={busy}>Cancel restore</Button>
+              <Button variant="dark" onClick={begin} loading={busy} disabled={busy}>Begin restore</Button>
             </div>
-          </div>
+          </>
         )}
 
         {step === "EXECUTING" && (
-          <div className="flex flex-col items-center gap-4 py-4">
+          <div className="flex flex-col items-center gap-3 py-4 text-center">
             <Loader2 className="size-8 animate-spin text-primary-600" aria-hidden="true" />
-            <p className="text-sm font-medium text-ink-800">{EXECUTING_LABELS[restoreStatus ?? ""] ?? "Working…"}</p>
-            <p className="text-xs text-ink-500">This page updates automatically — do not close the tab, but it is safe to if you must; the restore runs independently of this browser.</p>
+            <p className="text-sm font-medium text-ink-800">{STAGE_LABEL[status ?? ""] ?? "Working…"}</p>
+            <p className="text-xs text-ink-500">Do not start another restore. This view updates automatically.</p>
           </div>
         )}
 
-        {step === "COMPLETED" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-emerald-700">
-              <CheckCircle2 className="size-6" aria-hidden="true" />
-              <p className="text-base font-semibold">Restore completed and all health checks passed.</p>
-            </div>
-            {healthChecks && <HealthCheckList checks={healthChecks} />}
-            <div className="flex justify-end">
-              <button type="button" onClick={onClose} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
-                Close
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === "FAILED" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-red-700">
-              {restoreStatus === "UNKNOWN_RECOVERY_REQUIRED" ? (
+        {step === "RESULT" && request && (
+          <>
+            <div className={`flex items-center gap-2 ${status === "COMPLETED" ? "text-success-600" : "text-accent-500"}`}>
+              {status === "COMPLETED" ? (
+                <CheckCircle2 className="size-6" aria-hidden="true" />
+              ) : status === "UNKNOWN_RECOVERY_REQUIRED" ? (
                 <HelpCircle className="size-6" aria-hidden="true" />
               ) : (
                 <XCircle className="size-6" aria-hidden="true" />
               )}
               <p className="text-base font-semibold">
-                {restoreStatus === "UNKNOWN_RECOVERY_REQUIRED" ? "Outcome could not be determined — manual review required." : "Restore did not complete successfully."}
+                {status === "COMPLETED"
+                  ? "Restore completed and every health check passed."
+                  : status === "RESTORED_HEALTH_CHECK_FAILED"
+                    ? "Restore COMMITTED, but health checks failed — investigate now."
+                    : status === "UNKNOWN_RECOVERY_REQUIRED"
+                      ? "Outcome requires manual review."
+                      : status === "EXPIRED"
+                        ? "This request expired."
+                        : status === "ABORTED"
+                          ? "This request was cancelled."
+                          : "Restore did not run or was rolled back — application data unchanged."}
               </p>
             </div>
-            <p className="text-sm text-ink-600">{error}</p>
-            {healthChecks && <HealthCheckList checks={healthChecks} />}
+            {request.failureReason && <p className="text-sm text-ink-600">{request.failureReason}</p>}
+            {request.emergencyBackupId && <p className="text-xs text-ink-500">Emergency backup record: {request.emergencyBackupId}</p>}
+            {Array.isArray(request.healthChecks) && (
+              <ul className="flex flex-col gap-1 rounded-lg border border-gray-100 p-3 text-xs">
+                {(request.healthChecks as Array<{ check: string; status: string; details: string }>).map((c) => (
+                  <li key={c.check} className="flex items-center justify-between gap-2">
+                    <span className="text-ink-600">{c.check}</span>
+                    <span className={c.status === "PASS" ? "font-medium text-success-600" : "font-medium text-accent-500"}>{c.status}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="flex justify-end">
-              <button type="button" onClick={onClose} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-ink-600 hover:bg-gray-50">
-                Close
-              </button>
+              <Button variant="secondary" onClick={onClose}>Close</Button>
             </div>
-          </div>
+          </>
+        )}
+
+        {log.length > 0 && (
+          <details className="rounded-lg border border-gray-100 p-3 text-xs text-ink-600">
+            <summary className="cursor-pointer font-semibold">External restore log ({log.length} events)</summary>
+            <ol className="mt-2 space-y-0.5">
+              {log.map((e, i) => (
+                <li key={`${e.timestamp}-${i}`}>
+                  <span className="font-mono text-ink-400">{new Date(e.timestamp).toLocaleTimeString()}</span> {e.event}
+                  {e.failureReason ? ` — ${e.failureReason}` : ""}
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
       </div>
-    </div>
-  );
-}
-
-function CenteredSpinner({ label }: { label: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-8">
-      <Loader2 className="size-6 animate-spin text-primary-600" aria-hidden="true" />
-      <p className="text-sm text-ink-600">{label}</p>
-    </div>
-  );
-}
-
-function HealthCheckList({ checks }: { checks: Array<{ check: string; status: string; details: string }> }) {
-  return (
-    <ul className="flex flex-col gap-1 rounded-lg border border-gray-100 p-3 text-xs">
-      {checks.map((c) => (
-        <li key={c.check} className="flex items-center justify-between gap-2">
-          <span className="text-ink-600">{c.check}</span>
-          <span className={c.status === "PASS" ? "font-medium text-emerald-700" : "font-medium text-red-600"}>{c.status}</span>
-        </li>
-      ))}
-    </ul>
+    </Modal>
   );
 }

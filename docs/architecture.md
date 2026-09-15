@@ -177,6 +177,16 @@ ProductDetailPage (app/products/[slug]/page.tsx) — Server Component
   snapshot Hostinger produced from `main` — real changes must be committed
   and pushed to GitHub, not edited here and expected to deploy.
 
+## Backup & recovery
+
+Application-database backup, verification, offsite copies, retention, alerts and the gated restore
+live in `src/lib/backup/` (engine, no Next.js imports except `serverDeps.ts`/`authz.ts` wiring),
+`src/app/actions/admin/backupActions.ts` (SUPER_ADMIN server actions),
+`src/app/api/internal/backups/*` (token-protected scheduler/monitoring endpoints) and
+`src/components/admin/backup/*` (Center UI). Because each deploy promotes a fresh build into the app
+root, backups must be stored via `BACKUP_STORAGE_DIR` outside that directory. Full design and runbook:
+[`PRODUCTION_BACKUP_RECOVERY.md`](./PRODUCTION_BACKUP_RECOVERY.md).
+
 ## Future backend architecture
 
 Planned for Phase 3 onward (see `roadmap.md` and `database.md`):

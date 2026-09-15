@@ -71,8 +71,11 @@ export async function runIntegrationSuite() {
   console.log("=======================================================\n");
 
   let prisma: PrismaClient;
+  let testDatabaseUrl: string;
   try {
-    ({ prisma } = await installIntegrationTestDatabase());
+    let target: { url: string };
+    ({ prisma, target } = await installIntegrationTestDatabase());
+    testDatabaseUrl = target.url;
   } catch (err) {
     if (err instanceof IntegrationDbSafetyError) {
       console.error(`❌ SAFETY FAILURE: ${err.message}`);
@@ -96,6 +99,11 @@ export async function runIntegrationSuite() {
     await runWalletLedgerConsistencyTests(prisma);
     await runManualCreditIdempotencyTests(prisma);
     await runOrderUserIdFkTests(prisma);
+
+    // Loaded only after the boundary (it imports app modules that use the shared Prisma singleton).
+    // Runs LAST: it performs real restores (drop + recreate of application tables) on the test database.
+    const { runBackupRecoveryIntegrationTests } = await import("./integration/backupRecovery.integration");
+    await runBackupRecoveryIntegrationTests(prisma, testDatabaseUrl);
 
     console.log("=======================================================");
     console.log("  🎉 ALL REAL DATABASE INTEGRATION TESTS PASSED 100%  ");

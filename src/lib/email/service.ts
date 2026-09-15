@@ -15,6 +15,12 @@ export interface SendEmailInput {
   variables?: Record<string, unknown>;
   relatedType?: string;
   relatedId?: string;
+  /**
+   * Defaults to true. Security-critical messages (e.g. restore authorization
+   * codes, backup alerts) pass false so a database EmailTemplate with the
+   * same key can never replace — and silently drop — their content.
+   */
+  allowTemplateOverride?: boolean;
 }
 
 export interface SendEmailResult {
@@ -33,13 +39,10 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 
   // BTR-038.2: Resolve dynamic email content from DB template if available,
   // falling back seamlessly to caller's TypeScript template on missing/disabled.
-  const rendered = await renderEmailTemplate(
-    input.template,
-    input.variables || {},
-    input.subject,
-    input.html,
-    input.text,
-  );
+  const rendered =
+    input.allowTemplateOverride === false
+      ? { subject: input.subject, html: input.html, text: input.text }
+      : await renderEmailTemplate(input.template, input.variables || {}, input.subject, input.html, input.text);
 
   try {
     const transport = getSmtpTransport(input.sender);

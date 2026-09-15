@@ -41,15 +41,14 @@ Before ANY production code deployment or configuration change, the following che
   - [ ] Secrets (`BETTER_AUTH_SECRET`, `SMTP_*`, `CLOUDINARY_*`, `HOSTINGER_SFTP_*`) match production keys.
 
 - [ ] **Step 3: Pre-Deployment Database Backup**
-  - [ ] Execute `npm run db:backup`.
-  - [ ] Confirm both `bitoron_prod_dump_<timestamp>.sql.gz` and `bitoron_prod_data_<timestamp>.json` are generated in `./backups/`.
-  - [ ] Confirm `bitoron_prod_metadata_<timestamp>.json` lists row counts for all 32 models.
-  - [ ] Confirm Hostinger SFTP remote upload & byte size verification succeeded (if SFTP enabled).
+  - [ ] Backup & Recovery Center → **Backup Now** (or `npm run db:backup`), see `docs/PRODUCTION_BACKUP_RECOVERY.md`.
+  - [ ] Confirm the new backup is **RECOVERABLE** (not merely "Integrity verified"; legacy JSON-only backups never count).
+  - [ ] If offsite is configured, confirm offsite status **Verified** (remote size + SHA-256).
+  - [ ] Until the Center has produced RECOVERABLE backups in production, ALSO take a manual workstation `pg_dump` and restore-test it.
 
 - [ ] **Step 4: Backup Verification**
-  - [ ] Execute `npm run db:verify-backup`.
-  - [ ] Verify that SQL dump size > 0 and JSON snapshot size > 0.
-  - [ ] Confirm 0 row loss against live production database tables.
+  - [ ] Re-verify the exact backup: Center → **Verify**, or `npm run db:verify-backup -- <backupId> --root=<dir>` → must print `RECOVERABLE`.
+  - [ ] Optional: **Trial restore** (rolled back) → `RESTORE_TESTED`.
 
 - [ ] **Step 5: Code Deployment & Health Check**
   - [ ] Push clean commit to `origin/main`.
@@ -60,72 +59,52 @@ Before ANY production code deployment or configuration change, the following che
 
 ## 3. Automated Database Backup Procedure
 
-The Bitoron codebase provides an automated database backup utility that captures a binary PostgreSQL dump (`pg_dump`), Gzip compresses it, exports a structured JSON data snapshot of all tables, and transfers copies offsite to Hostinger via SFTP.
+**Authoritative reference: [`docs/PRODUCTION_BACKUP_RECOVERY.md`](./PRODUCTION_BACKUP_RECOVERY.md).**
 
-### Running a Backup
+Backups are produced by the application's own backup engine (no `pg_dump` binary required on the
+server): a gzip-compressed, psql-restorable SQL dump of the application schema taken from one
+read-only, repeatable-read snapshot, plus a metadata-only manifest. Each backup is verified
+(SHA-256, gzip, framing, structure, schema completeness) and only then marked **RECOVERABLE**.
 
-To create a pre-deployment database backup, run:
-
-```bash
-npm run db:backup
-```
-
-### Backup Artifacts Produced
-
-The script creates artifacts under `./backups/`:
-
-1. **Gzip Compressed SQL Dump**: `bitoron_prod_dump_<timestamp>.sql.gz`
-   - Gzip Level-9 compressed PostgreSQL dump (`pg_dump` with `--clean --if-exists` flags).
-2. **Structured JSON Data Snapshot**: `bitoron_prod_data_<timestamp>.json`
-   - Standalone JSON snapshot containing every record across all 32 Prisma models.
-3. **Metadata Manifest**: `bitoron_prod_metadata_<timestamp>.json`
-   - Metadata including timestamp, git commit hash, DB host, project reference, and table row counts.
-4. **Retention Log**: `backup_index.json`
-   - Monotonically updated index of all local backups.
+- Daily: token-protected `POST /api/internal/backups/scheduled` called by a scheduler (owner must configure — see the reference §5).
+- Manual: Backup & Recovery Center → **Backup Now**, or `npm run db:backup`.
+- Artifacts: `<BACKUP_STORAGE_DIR>/bk_<timestamp>_<random>/{bitoron_app_<id>.sql.gz, manifest.json}` (0600).
+- The former JSON data snapshot (which contained password hashes and session tokens) is retired; legacy `bitoron_prod_*` files remain untouched and are never treated as recoverable.
 
 ---
 
 ## 4. Hostinger SFTP Offsite Backup Integration
 
-Backups can be automatically uploaded to Hostinger hosting storage via SFTP and verified for byte-for-byte integrity.
-
-### Environment Configuration
-
-Configure the following environment variables in `.env` (or server env):
+Optional. One canonical configuration is used by both the uploader and the status display:
 
 ```env
-# Hostinger SFTP Offsite Backup Configuration
-HOSTINGER_SFTP_HOST="access.hostinger.com"   # Server IP or Hostname
-HOSTINGER_SFTP_PORT=65002                    # Hostinger SSH/SFTP Port (default: 65002)
-HOSTINGER_SFTP_USER="u123456789"              # Hostinger Username
-HOSTINGER_SFTP_PASS="YourSecureSftpPassword"  # Hostinger Password (or use HOSTINGER_SFTP_PRIVATE_KEY)
-HOSTINGER_SFTP_PATH="/backups"                # Remote Storage Directory
-HOSTINGER_SFTP_ENABLED=true                  # Set true to enable (default: true if host/user present)
+HOSTINGER_SFTP_HOST="access.hostinger.com"
+HOSTINGER_SFTP_PORT=65002
+HOSTINGER_SFTP_USER="u123456789"
+HOSTINGER_SFTP_PASSWORD="…"        # or HOSTINGER_SFTP_PRIVATE_KEY
+HOSTINGER_SFTP_PATH="/backups"      # absolute, no '..'
+HOSTINGER_SFTP_ENABLED=true         # "false" disables
 ```
 
-### Remote Integrity Verification Protocol
+(`HOSTINGER_SFTP_USERNAME` / `HOSTINGER_SFTP_PASS` are legacy aliases, still accepted and flagged.)
 
-When Hostinger SFTP is enabled:
-1. Local Gzip SQL dump (`.sql.gz`), JSON snapshot (`.json`), and metadata are generated.
-2. An SFTP connection is established over port `65002` (or configured port).
-3. Files are streamed using SFTP fast-put upload.
-4. Remote file size is queried (`sftp.stat(remotePath)`).
-5. The system verifies `remoteSize === localSize`. If sizes mismatch or the stream fails, an integrity error is thrown.
+Each file is uploaded as `.partial`, verified by remote size **and** remote SHA-256, then renamed;
+the result (`UPLOADED_VERIFIED` / `FAILED` + error) is stored on the backup record, shown in the
+Center, and failures are emailed. Hostinger's separate daily website backup is a hosting-level layer
+and is not a substitute (see the reference §1).
 
 ---
 
 ## 5. Backup Verification Procedure
 
-Before proceeding with any database or code change, run the verification utility:
+Verify the exact backup you intend to rely on (there is no "latest" fallback):
 
 ```bash
-npm run db:verify-backup
+npm run db:verify-backup -- <backupId> --root=<BACKUP_STORAGE_DIR>
 ```
 
-### Verification Invariants Checked:
-1. **File Existence**: Verifies that SQL dump and JSON snapshot files exist in `./backups/`.
-2. **Non-Zero Size Guard**: Verifies that dump files are non-empty (> 0 bytes).
-3. **Live DB Row Count Guard**: Queries the live database and compares table row counts against the metadata file. If any table shows fewer rows than the backup baseline, the script triggers an alert and exits with code 1.
+It must print `RECOVERABLE`. "Integrity verified" alone is not enough. Live-database row counts are
+not used as evidence of backup validity.
 
 ---
 
@@ -143,12 +122,12 @@ If a database schema change or migration is strictly required for a new feature:
    - Present the plan to the lead reviewer and obtain explicit authorization before executing.
 
 3. **Execute Pre-Migration Backup & Verify**:
-   - Run `npm run db:backup`.
-   - Run `npm run db:verify-backup`.
+   - Create a backup (Center → Backup Now, or `npm run db:backup`) and confirm it is **RECOVERABLE**.
+   - Note its backup id — a backup taken BEFORE a migration can only be restored onto the pre-migration schema.
 
 4. **Apply Migration**:
    - Execute migration via `DIRECT_URL`.
-   - Run `npm run db:verify-backup` post-migration to confirm data integrity.
+   - Take a new backup afterwards; restores require the backup's migration list to match the live database.
 
 ---
 
@@ -161,22 +140,24 @@ If a critical database corruption or unexpected data loss event occurs:
 1. **Isolate Production Traffic**:
    - Put application into maintenance mode or halt active deployments.
 
-2. **Locate the Latest Verified Backup**:
-   - Open `./backups/` or fetch from Hostinger SFTP path `/backups`.
-   - Select the most recent `bitoron_prod_dump_<timestamp>.sql.gz`.
+2. **Locate the newest RECOVERABLE backup from before the incident**:
+   - Backup & Recovery Center history, `BACKUP_STORAGE_DIR`, or the SFTP offsite path.
+   - Confirm with `npm run db:verify-backup -- <backupId> --root=<dir>` → `RECOVERABLE`.
 
-3. **Decompress and Restore PostgreSQL SQL Dump**:
-   Decompress `.sql.gz` to `.sql` and restore using `DIRECT_URL`:
-   ```bash
-   "C:\Program Files\PostgreSQL\17\bin\psql.exe" --dbname="<DIRECT_URL>" --file="./backups/bitoron_prod_dump_<timestamp>.sql"
-   ```
+3. **Restore**:
+   - Normal path: Backup & Recovery Center → Restore (email-authorized, mandatory verified emergency
+     backup, staged single-transaction restore, health checks). Requires `BACKUP_RESTORE_ENABLED=true`
+     (owner approval) — see `docs/PRODUCTION_BACKUP_RECOVERY.md` §9–§12.
+   - If the Center cannot be used: restore into an **empty** application schema from a trusted
+     workstation — `psql --single-transaction -v ON_ERROR_STOP=1 --dbname="<DIRECT_URL>" -f bitoron_app_<id>.sql`
+     (see the reference §13). Never run the legacy whole-database `pg_dump --clean` files against Supabase.
 
 4. **Verify Restoration**:
-   - Run `npm run db:verify-backup <timestamp>` to confirm row counts match pre-incident metadata.
+   - Center health checks all PASS (status `COMPLETED`), or for a manual restore compare table row counts with `manifest.json` and check `/api/version`, `/`, `/products`, admin login.
 
 5. **Resume Traffic & Log Incident**:
-   - Verify storefront and admin panel access.
-   - Record an incident entry in `AuditLog` detailing root cause and recovery time.
+   - Verify storefront and admin panel access (everyone must sign in again after a restore).
+   - The canonical restore record is `<BACKUP_STORAGE_DIR>/restore_log.jsonl` (survives the restore); add an incident note to `AuditLog` as a mirror.
 
 ---
 

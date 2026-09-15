@@ -77,6 +77,16 @@ export async function requireAuth(): Promise<AuthIdentity> {
 }
 
 /**
+ * The current Better Auth session's id (not its token), or null when there is
+ * no session. Used to bind security-critical authorizations (restore codes)
+ * to the session that requested them; callers must hash it before storing.
+ */
+export async function getCurrentSessionId(): Promise<string | null> {
+  const session = await getCachedSession();
+  return session?.session?.id ?? null;
+}
+
+/**
  * Safe Non-Throwing Authentication Check (For Layouts, Navbars, AuthProvider Initializer)
  * Returns AuthenticatedUser DTO if a valid session exists, or `null` if unauthenticated/guest.
  * Never throws an error.

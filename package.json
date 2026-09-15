@@ -10,8 +10,9 @@
     "lint": "eslint",
     "test:regression": "npx tsx -r ./scripts/mock-server-only.js scripts/run-regression-tests.ts",
     "test:integration": "npx tsx -r ./scripts/mock-server-only.js scripts/run-integration-tests.ts",
-    "db:backup": "npx tsx scripts/db-backup.ts",
-    "db:verify-backup": "npx tsx scripts/db-verify-backup.ts"
+    "db:backup": "npx tsx -r ./scripts/mock-server-only.js scripts/db-backup.ts",
+    "db:verify-backup": "npx tsx -r ./scripts/mock-server-only.js scripts/db-verify-backup.ts",
+    "backup:rehearsal": "npx tsx -r ./scripts/mock-server-only.js scripts/backup-rehearsal.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

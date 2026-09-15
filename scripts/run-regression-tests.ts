@@ -37,13 +37,16 @@ import { runRedirectParamTests } from "../src/lib/auth/redirectParam.test";
 import { runRateLimitTests } from "../src/lib/rateLimit.test";
 import { runResellerPriceSnapshotTests } from "../src/lib/services/resellerPriceSnapshot.test";
 import { runCheckoutErrorSanitizerTests } from "../src/lib/checkout/errorSanitizer.test";
-import { runHostingerSftpTests } from "./hostinger-sftp.test";
+import { runOffsiteTests } from "../src/lib/backup/offsite.test";
+import { runBackupVerificationTests } from "../src/lib/backup/verify.test";
+import { runBackupPathTests } from "../src/lib/backup/paths.test";
+import { runRetentionPolicyTests } from "../src/lib/backup/retention.test";
+import { runBackupSchedulerConfigTests } from "../src/lib/backup/scheduler.test";
 import { runBackupConnectionStringTests } from "./db-backup.test";
 import { runIntegrationTestDbGuardTests } from "./integration-test-db.test";
 import { runRestoreCodeTests } from "../src/lib/backup/restoreCode.test";
 import { runBackupActionsRbacGuardTests } from "../src/app/actions/admin/backupActions.test";
 import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
-import { runPgConnectionTests } from "../src/lib/backup/pgConnection.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
 import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
@@ -94,9 +97,37 @@ async function main() {
   }
 
   try {
-    await runHostingerSftpTests();
+    await runOffsiteTests();
   } catch (error) {
-    console.error("❌ Hostinger SFTP suite failed:", error);
+    console.error("❌ Offsite (Hostinger SFTP) suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runBackupVerificationTests();
+  } catch (error) {
+    console.error("❌ Backup Verification suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBackupPathTests();
+  } catch (error) {
+    console.error("❌ Backup Filesystem Confinement suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runRetentionPolicyTests();
+  } catch (error) {
+    console.error("❌ Backup Retention Policy suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBackupSchedulerConfigTests();
+  } catch (error) {
+    console.error("❌ Backup Scheduler & Configuration suite failed:", error);
     hasErrors = true;
   }
 
@@ -132,13 +163,6 @@ async function main() {
     runSanitizeErrorTests();
   } catch (error) {
     console.error("❌ Restore Error Sanitizer suite failed:", error);
-    hasErrors = true;
-  }
-
-  try {
-    runPgConnectionTests();
-  } catch (error) {
-    console.error("❌ PG Connection Credential Split suite failed:", error);
     hasErrors = true;
   }
 
