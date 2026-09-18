@@ -1,9 +1,10 @@
 # Bitoron.bd — Production Backup & Recovery
 
 **Scope:** the Bitoron application database (PostgreSQL schema `public` on Supabase).
-**Status:** implemented on branch `feature/backup-recovery-production-grade`. Automatic
-scheduling and real restores stay **off** until the owner completes the production steps in
-[§14](#14-production-activation-owner-approval-required).
+**Status (2026-09-19):** live in production (commit `7f672d4`). The first manual production backup
+was created and verified **RECOVERABLE** on 2026-09-18 (UTC). Automatic scheduling, offsite copies,
+trial restores, retention and real restores stay **off** until the remaining owner steps in
+[§14](#14-production-activation-owner-approval-required) are completed.
 
 ---
 
@@ -316,18 +317,73 @@ permissions (grants/ownership); it has not been rehearsed there yet.
 
 ## 14. Production activation (owner approval required)
 
-Nothing below has been done. Each step needs explicit owner approval.
+Each step needs explicit owner approval. Progress:
 
-1. Take and verify a fresh manual workstation `pg_dump` of production.
-2. Deploy the branch (push to `main`).
-3. Apply the additive migration `20260915120000_backup_recovery_production_grade`
-   (`npx prisma migrate deploy` with production `DIRECT_URL`).
-4. Set environment variables on Hostinger: `BACKUP_STORAGE_DIR` (outside the app directory, writable),
-   `BACKUP_CRON_SECRET` (`openssl rand -hex 32`), `BACKUP_RETENTION_ENABLED=false`,
-   `BACKUP_RESTORE_ENABLED=false`, optionally `BACKUP_ALERT_EMAILS`, the `HOSTINGER_SFTP_*` set.
-5. Run **Backup Now** once; confirm RECOVERABLE (and offsite `UPLOADED_VERIFIED` if configured).
-6. Configure the daily scheduler (§5); confirm **Last scheduled backup** the next day.
-7. Optional: `BACKUP_RESTORE_TRIAL_ENABLED=true` and run a trial restore on production (rolled back;
+1. ✅ 2026-09-15 — fresh manual workstation `pg_dump` of production taken and checksummed.
+2. ✅ 2026-09-15 — deployed (`main` @ `7f672d4`).
+3. ✅ 2026-09-18 — additive migration `20260915120000_backup_recovery_production_grade` applied
+   (`npx prisma migrate deploy` via the session endpoint); schema and legacy rows verified read-only.
+4. ✅ 2026-09-18 — Hostinger environment: `BACKUP_STORAGE_DIR` (absolute, outside the deploy area — see
+   §15), `BACKUP_RETENTION_ENABLED=false`, `BACKUP_RESTORE_ENABLED=false`,
+   `BACKUP_RESTORE_TRIAL_ENABLED=false`. Not yet set: `BACKUP_CRON_SECRET`, `BACKUP_ALERT_EMAILS`,
+   `HOSTINGER_SFTP_*`, `RESTORE_HEALTH_CHECK_BASE_URL`.
+5. ✅ 2026-09-18 — first **Backup Now**: RECOVERABLE (50 tables, 22 migrations); artifact independently
+   re-hashed and gzip-tested on the server; directory 0700, files 0600. Offsite: not configured.
+6. ⏳ Configure the daily scheduler (§5); confirm **Last scheduled backup** the next day.
+7. ⏳ Optional: `BACKUP_RESTORE_TRIAL_ENABLED=true` and run a trial restore on production (rolled back;
    writes temporary objects inside a transaction only).
-8. Only after a staging rehearsal against Supabase: `BACKUP_RESTORE_ENABLED=true`,
+8. ⏳ Only after the Supabase staging rehearsal (§16): `BACKUP_RESTORE_ENABLED=true`,
    `RESTORE_HEALTH_CHECK_BASE_URL=https://bitoron.bd`, and confirm `DIRECT_URL`.
+
+---
+
+## 15. Hostinger operational notes (observed in production)
+
+- **Each deploy replaces the application directory.** The app runs from a per-deploy build directory
+  and only the current build is kept, so the default `<app>/backups` would be deleted by the next
+  deploy. `BACKUP_STORAGE_DIR` must be an absolute path in the hosting account's home directory,
+  outside the domain/deploy/public areas.
+- **Saving environment variables in hPanel triggers a rebuild and redeploy** of `main`. Do not push
+  unreviewed commits to `main` before changing variables, or they will go live with the redeploy.
+- **The Node process is stopped when idle** and started by the next request. To inspect the running
+  environment (names/states only), send one request to `/api/version` first.
+- **SSH (port 65002) has been intermittently unreachable** from the operator workstation while HTTPS
+  worked. Do not plan time-critical recovery steps that depend on SSH alone.
+- The Center's **Backup Now** needs a fully loaded page; a click during page load does nothing. Check
+  the history (total count) before clicking again — never click twice to "make sure".
+
+---
+
+## 16. Supabase staging restore rehearsal — plan (not executed)
+
+Restores are proven locally (integration tests G1–G13 and `npm run backup:rehearsal`) but not on
+Supabase, where roles, grants, ownership and the pooler differ. This rehearsal must pass before
+`BACKUP_RESTORE_ENABLED=true` is ever set in production.
+
+**Owner decisions required first**
+1. A separate, disposable Supabase project (same region and PostgreSQL major version as production).
+   Never the production project.
+2. Test data: synthetic seed data (recommended), or a copy of a production backup — which puts
+   customer PII and password hashes into a second project and requires deleting it afterwards.
+3. How the tooling may reach a non-local database. `backup-rehearsal.ts` and the integration tests
+   refuse every non-local database by design (`scripts/integration-test-db.ts`). A staging mode must
+   be a separate, explicit opt-in that refuses the production project reference and host, and that
+   requires a marker table created only in the staging project.
+
+**Rehearsal steps (staging only)**
+1. `prisma migrate deploy` against the staging session endpoint; create the marker table.
+2. Load test data; run the application locally against staging with its own `BACKUP_STORAGE_DIR`,
+   `BACKUP_RESTORE_ENABLED=true` and `RESTORE_HEALTH_CHECK_BASE_URL` pointing at that local app.
+3. Backup Now → Verify → trial restore → full restore through the Center (email code, emergency
+   backup, staged swap, health checks).
+4. Simulated disasters as in the local rehearsal: truncated table, corrupted rows, dropped table,
+   failure after DROP (must roll back), corrupted artifact (must be refused).
+5. Supabase-specific checks after each restore: table owner and grants for `anon`,
+   `authenticated`, `service_role` unchanged; no objects left in `bitoron_restore_*` schemas; the
+   application reads/writes normally; Supabase-managed schemas untouched.
+6. Manual disaster-recovery path (§13 step 5) into an empty staging schema with `psql
+   --single-transaction`.
+7. Record results here; delete the staging project (and any copied production data).
+
+**Pass criteria:** every step above succeeds, every failure case leaves data unchanged, and grants
+match the pre-restore state. Only then request owner approval for production restore capability.
