@@ -207,6 +207,11 @@ All notable changes to this project are documented here. Format follows
   "Reseller Purchase Price" and the two availability toggles.
 
 ### Changed
+- Star ratings are drawn with one CSS-masked element per row instead of ten
+  inline SVG icons, removing roughly 6 KB of markup per product card (the
+  homepage served ~250 KB of star SVGs). They look the same; the partial-star
+  fill is now measured against the stars themselves, so it stays correct when
+  a parent stretches the rating (e.g. testimonial cards).
 - Reseller order creation and the reseller catalog now resolve a reseller's
   cost as `resellerPrice ?? cost` (variant override first, then product),
   instead of the platform's raw `cost` — so reseller profit reflects what
