@@ -277,6 +277,9 @@ All notable changes to this project are documented here. Format follows
   double-deducting inventory.
 
 ### Fixed
+- A database restore now refuses to start (before anything is dropped) when the live database
+  contains an application table or standalone sequence that is not in the selected backup, instead
+  of silently dropping it. Restores remain disabled in production.
 - Backup & Recovery Center no longer reports JSON-only backups as "Verified" or offers to restore
   them; `pg_dump` failures are no longer swallowed; re-verification can no longer fall back to a
   different ("latest") backup; failed backups now appear in history; the Hostinger offsite status

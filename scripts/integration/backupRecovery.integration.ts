@@ -421,6 +421,30 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     assert.ok(await prisma.category.findUnique({ where: { id: "itest-cat-after-snapshot" } }), "post-snapshot row still present → transaction rolled back");
     console.log("  ✅ PASS: G11 failure after DROP inside the restore transaction rolls back completely");
 
+    // G11b. A live application table that is NOT in the backup blocks the restore before anything is dropped.
+    await prisma.$executeRawUnsafe(`CREATE TABLE public."ItestUnbackedTable" ("id" text PRIMARY KEY)`);
+    await prisma.$executeRawUnsafe(`INSERT INTO public."ItestUnbackedTable" ("id") VALUES ('keep-me')`);
+    try {
+      const extraCounts = await tableCounts(prisma);
+      const extraId = await authorize(A, snapshot.recordId!);
+      assert.ok((await claimRestoreExecution(flow, A, extraId)).ok);
+      const extraRun = await executeRestoreRequest(flow, extraId);
+      assert.strictEqual(extraRun?.status, "FAILED", `restore must refuse, got ${extraRun?.status}: ${extraRun?.failureReason}`);
+      assert.strictEqual(extraRun?.failureStage, "RESTORE");
+      assert.ok(extraRun?.restoreCommitted === false);
+      assert.ok(/ItestUnbackedTable/.test(extraRun?.failureReason ?? ""), `failure names the unbacked table: ${extraRun?.failureReason}`);
+      const kept = await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM public."ItestUnbackedTable"`);
+      assert.strictEqual(kept[0].n, 1, "unbacked table and its row survive");
+      const afterExtra = await tableCounts(prisma);
+      for (const [t, n] of Object.entries(extraCounts)) {
+        if (["BackupRecord", "RestoreRequest", "AuditLog", "EmailLog", "BackupJobLock", "SystemSetting"].includes(t)) continue;
+        assert.strictEqual(afterExtra[t], n, `table ${t} unchanged after refused restore`);
+      }
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS public."ItestUnbackedTable"`);
+    }
+    console.log("  ✅ PASS: G11b a live table missing from the backup blocks the restore before any DROP; data unchanged");
+
     // G12. Health-check failure prevents COMPLETED.
     ctx.httpStatus.value = 500;
     const hcId = await authorize(A, snapshot.recordId!);

@@ -226,7 +226,9 @@ Executed on the application server after the claim (stages are written to the ex
    inconsistent) ⇒ **restore does not start**.
 3. **Restore — one PostgreSQL transaction:**
    load the dump into `bitoron_restore_stage_<random>` → validate tables/rows/constraints/indexes/
-   enums/migrations → `LOCK` live application tables → `DROP` them (RESTRICT: any external
+   enums/migrations → refuse if any live application table or standalone sequence is **not in the
+   backup** (it would otherwise be dropped with no way back; nothing has been dropped at this point)
+   → `LOCK` live application tables → `DROP` them (RESTRICT: any external
    dependency aborts) → move staged enums/sequences/tables into `public` → re-apply live table
    grants → verify exact row counts → write the commit marker on the RestoreRequest → **COMMIT**.
    Bookkeeping tables (`BackupRecord`, `RestoreRequest`, `BackupJobLock`) and their enums are kept

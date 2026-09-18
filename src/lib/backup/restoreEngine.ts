@@ -335,6 +335,18 @@ export async function restoreApplication(params: {
         [...skipTables],
       );
 
+      // Never drop live data the backup cannot put back: every live application table (and standalone
+      // sequence) must exist in the backup. Tables missing from the live database are fine — that is
+      // the damage a restore repairs. Refusing here happens before any LOCK/DROP, so nothing changes.
+      const backupTables = new Set(params.manifest.tables.map((t) => t.name));
+      const notInBackup = [
+        ...liveTables.filter((t) => !backupTables.has(t)).map((t) => `live table "${t}" is not in the backup`),
+        ...liveStandaloneSequences.filter((s) => !stats.standaloneSequences.includes(s)).map((s) => `live sequence "${s}" is not in the backup`),
+      ];
+      if (notInBackup.length > 0) {
+        throw new RestoreValidationError([...notInBackup, "restoring would permanently drop it; resolve it manually before restoring"]);
+      }
+
       if (liveTables.length > 0) {
         const list = liveTables.map((t) => `${quoteIdent(pub)}.${quoteIdent(t)}`).join(", ");
         await sql.exec(`LOCK TABLE ${list} IN ACCESS EXCLUSIVE MODE`);
