@@ -90,6 +90,10 @@ export async function resolveRestoreRequestAlertRecipients(
   return [...byAddress.values()];
 }
 
+/** Every reason sendRestoreRequestAlert can skip — fixed strings, safe to persist in the authorization trail. */
+export const RESTORE_REQUEST_ALERT_SKIP_REASONS = ["no mailer", "no other recipients", "alert error"] as const;
+export type RestoreRequestAlertSkipReason = (typeof RESTORE_REQUEST_ALERT_SKIP_REASONS)[number];
+
 /**
  * Code-free "a restore was requested" alert. Contains no authorization code
  * and no links — only who, when, from where, and which backup.
@@ -97,7 +101,7 @@ export async function resolveRestoreRequestAlertRecipients(
 export async function sendRestoreRequestAlert(
   deps: { prisma: PrismaClient; mailer: Mailer | null | undefined; env: Record<string, string | undefined>; now: () => Date },
   info: { requestId: string; requesterEmail: string | null; backupTimestampId: string; ipAddress: string | null; userAgent: string | null },
-): Promise<{ sent: number; failed: number; skipped?: string }> {
+): Promise<{ sent: number; failed: number; skipped?: RestoreRequestAlertSkipReason }> {
   if (!deps.mailer) return { sent: 0, failed: 0, skipped: "no mailer" };
   try {
     const recipients = await resolveRestoreRequestAlertRecipients(deps.prisma, deps.env, info.requesterEmail);

@@ -520,13 +520,42 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
 
     // G9. Failed email delivery closes the request instead of blocking future restores.
     ctx.mailFail.value = true;
+    const mailsBeforeMailReq = ctx.mails.length;
     const mailReq = await createRestoreRequest(flow, A, target);
-    assert.ok(mailReq.ok);
+    assert.ok(mailReq.ok, "request creation still succeeds when every alert delivery fails");
     const mailId = mailReq.ok ? mailReq.request.id : "";
+    const alertAttempts = ctx.mails.slice(mailsBeforeMailReq).filter((m) => m.template === "restore-request-alert" && m.relatedId === mailId);
+    assert.ok(alertAttempts.length >= 2, "every alert recipient was attempted despite the failures");
     const mailRes = await sendRestoreCode(flow, A, mailId);
     assert.ok(!mailRes.ok && mailRes.reason === "EMAIL_SEND_FAILED");
     assert.strictEqual((await prisma.restoreRequest.findUniqueOrThrow({ where: { id: mailId } })).status, "FAILED");
     ctx.mailFail.value = false;
+
+    // G9b. The alert failure is recorded with non-identifying counts in the external log AND the durable trail.
+    const mailLog = fs
+      .readFileSync(path.join(root, "restore_log.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.requestId === mailId);
+    assert.deepStrictEqual(mailLog.map((e) => e.event), ["REQUEST_CREATED", "REQUEST_ALERT_FAILED", "CODE_SEND_FAILED"], "restore log order is unchanged");
+    const expectedDelivery = { recipientsNotified: 0, recipientsFailed: alertAttempts.length, skipped: null };
+    assert.deepStrictEqual(mailLog[1].details, expectedDelivery, "restore log keeps the alert delivery counts");
+    const mailTrail = await trailFor(prisma, mailId);
+    assert.ok(mailTrail, "authorization trail written for the failed request");
+    const trailAlert = (mailTrail.details.events as Array<Record<string, unknown>>).find((e) => e.event === "REQUEST_ALERT_FAILED");
+    assert.ok(trailAlert, "trail records REQUEST_ALERT_FAILED");
+    assert.ok(typeof trailAlert.at === "string", "trail event keeps its timestamp");
+    assert.deepStrictEqual(Object.keys(trailAlert).sort(), ["at", "event", "recipientsFailed", "recipientsNotified", "skipped"], "trail keeps exactly the delivery counts — nothing else");
+    assert.deepStrictEqual(
+      { recipientsNotified: trailAlert.recipientsNotified, recipientsFailed: trailAlert.recipientsFailed, skipped: trailAlert.skipped },
+      expectedDelivery,
+      "trail delivery counts match the restore log",
+    );
+    assert.ok(!JSON.stringify(trailAlert).includes("@"), "trail alert entry contains no email address");
+    const otherEvents = (mailTrail.details.events as Array<Record<string, unknown>>).filter((e) => e.event !== "REQUEST_ALERT_FAILED");
+    assert.ok(otherEvents.every((e) => !("recipientsFailed" in e)), "delivery counts only on alert events");
+    console.log("  ✅ PASS: G9b alert delivery failure recorded as REQUEST_ALERT_FAILED with counts in the restore log and the durable trail; no addresses");
     const afterMail = await createRestoreRequest(flow, A, target);
     assert.ok(afterMail.ok, "a new request can be created after a delivery failure");
     await prisma.restoreRequest.updateMany({ where: { id: afterMail.ok ? afterMail.request.id : "" }, data: { status: "ABORTED" } });
@@ -593,11 +622,43 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     ctx.httpStatus.value = 500;
     const hcId = await authorize(A, snapshot.recordId!);
     assert.ok((await claimRestoreExecution(flow, A, hcId)).ok);
-    const hcRun = await executeRestoreRequest(flow, hcId);
+    const claimedRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: hcId } });
+    // G12b: hold the transaction open 1.5 s after the swap, just before the commit marker is written.
+    const markerDelayMs = 1500;
+    let swapFinishedAt = 0;
+    const hcRun = await executeRestoreRequest(
+      {
+        ...flow,
+        restoreHooks: {
+          onStage: async (s) => {
+            if (s !== "moved") return;
+            await new Promise((res) => setTimeout(res, markerDelayMs));
+            swapFinishedAt = Date.now();
+          },
+        },
+      },
+      hcId,
+    );
     assert.strictEqual(hcRun?.status, "RESTORED_HEALTH_CHECK_FAILED", "never COMPLETED when health checks fail");
     assert.strictEqual(hcRun?.restoreCommitted, true);
     ctx.httpStatus.value = 200;
     console.log("  ✅ PASS: G12 committed restore with failing health checks ends RESTORED_HEALTH_CHECK_FAILED, not COMPLETED");
+
+    const hcRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: hcId } });
+    assert.ok(swapFinishedAt > 0, "the moved hook ran");
+    assert.ok(hcRow.restoreCommittedAt, "restoreCommittedAt set");
+    // Same host clock; 250 ms allows for timestamp rounding between Node and PostgreSQL.
+    assert.ok(
+      hcRow.restoreCommittedAt!.getTime() >= swapFinishedAt - 250,
+      `restoreCommittedAt (${hcRow.restoreCommittedAt!.toISOString()}) is after the swap finished (${new Date(swapFinishedAt).toISOString()}), not the transaction start`,
+    );
+    assert.ok(
+      hcRow.restoreCommittedAt!.getTime() - hcRow.startedAt!.getTime() >= markerDelayMs,
+      "restoreCommittedAt is at least the in-transaction delay after startedAt",
+    );
+    assert.strictEqual(hcRow.startedAt?.getTime(), claimedRow.startedAt?.getTime(), "startedAt unchanged by execution (still the claim time)");
+    assert.strictEqual(hcRow.startedAt?.getTime(), hcRow.claimedAt?.getTime(), "startedAt equals claimedAt");
+    console.log("  ✅ PASS: G12b restoreCommittedAt records the actual completion time; startedAt is unchanged");
 
     // G13. Full successful restore through the server actions (UI path).
     await ensureSessions(); // G12 committed a restore, which cleared Session data

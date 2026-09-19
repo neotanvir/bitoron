@@ -209,6 +209,13 @@ Real restores are **disabled** unless `BACKUP_RESTORE_ENABLED=true` **and** `DIR
    hour, counted in the database). A **code-free alert** ("a restore was requested": who, when, IP,
    browser, backup — no code, no links) goes to `BACKUP_ALERT_EMAILS` and every other active
    SUPER_ADMIN, never the requester. Alert failures are recorded but do not block a recovery.
+   Delivery is best-effort per recipient: one rejected address does not stop the others. The outcome
+   is logged as `REQUEST_ALERT_SENT` (all delivered) or `REQUEST_ALERT_FAILED` (any failure, or
+   `skipped`: `no mailer`, `no other recipients` — e.g. the requester is the only SUPER_ADMIN and
+   the only `BACKUP_ALERT_EMAILS` address — or `alert error`) with `recipientsNotified`,
+   `recipientsFailed` and `skipped`. Those counts are kept in the external restore log and in the
+   `RESTORE_AUTHORIZATION_TRAIL`, which survive a restore. Per-recipient `EmailLog` rows (with
+   addresses and SMTP errors) do not survive a full restore, because `EmailLog` is restored data.
 4. An 8-digit code is emailed to the requester's verified account address. The email has no links;
    the code is pasted into the Center (database email templates cannot override this message).
 5. Only a keyed hash is stored: **v3 = HMAC-SHA256(key derived from `BETTER_AUTH_SECRET`)** over salt,
@@ -255,7 +262,9 @@ Executed on the application server after the claim (stages are written to the ex
    live. Supabase schemas are untouched.
 4. **Atomicity:** PostgreSQL DDL is transactional, so any failure — including a crash or lost
    connection before COMMIT — leaves the database exactly as it was. The commit marker is inside the
-   same transaction, so "`restoreCommittedAt` is set" ⇔ "the restore committed".
+   same transaction, so "`restoreCommittedAt` is set" ⇔ "the restore committed". It is the
+   transaction's last statement and records `clock_timestamp()` — the actual completion time — not
+   `now()`, which PostgreSQL freezes at the transaction's start. `startedAt` is the execution claim time.
 5. **Health checks** (§11). All pass ⇒ `COMPLETED`. Any failure ⇒ `RESTORED_HEALTH_CHECK_FAILED`
    (data **was** restored; the emergency backup is the rollback point).
 6. External log + AuditLog mirror + alert email.
