@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import { BackupAuthorizationError, requireSuperAdmin } from "@/lib/backup/authz";
 import { runBackupJob, runRestoreTrialJob, verifyBackupRecordJob } from "@/lib/backup/backupJob";
@@ -15,6 +16,7 @@ import {
   sendRestoreCode,
   startRestoreExecutor,
   verifyRestoreCodeForRequest,
+  type RestoreActor,
 } from "@/lib/backup/restoreFlow";
 import type { RestoreRequestDTO } from "@/lib/backup/restoreDto";
 import type { RestoreLogEntry } from "@/lib/backup/restoreLog";
@@ -48,9 +50,45 @@ function safeRevalidate(): void {
   }
 }
 
-async function audit(actorId: string, action: string, targetType: string, targetId: string, details?: Record<string, unknown>): Promise<void> {
+interface RequestContext {
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+/** Client IP and user agent of the current server-action request (for the audit trail only). */
+async function requestContext(): Promise<RequestContext> {
   try {
-    await AuditLogService.logAction({ actorId, action, targetType, targetId, details });
+    const h = await headers();
+    const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
+    const ip = forwarded || h.get("x-real-ip")?.trim() || null;
+    return { ipAddress: ip ? ip.slice(0, 64) : null, userAgent: h.get("user-agent")?.slice(0, 300) ?? null };
+  } catch {
+    return { ipAddress: null, userAgent: null }; // outside a Next.js request (tests/CLI)
+  }
+}
+
+/** The restore actor: verified session identity plus request context. */
+async function withRequestContext(identity: Awaited<ReturnType<typeof requireSuperAdmin>>): Promise<RestoreActor> {
+  return { ...identity, ...(await requestContext()) };
+}
+
+async function audit(
+  actorId: string,
+  action: string,
+  targetType: string,
+  targetId: string,
+  details?: Record<string, unknown>,
+  context?: RequestContext,
+): Promise<void> {
+  try {
+    await AuditLogService.logAction({
+      actorId,
+      action,
+      targetType,
+      targetId,
+      ipAddress: context?.ipAddress ?? undefined,
+      details: context?.userAgent ? { ...(details ?? {}), userAgent: context.userAgent } : details,
+    });
   } catch {
     // AuditLog must never block a backup/restore action; the restore file log is canonical.
   }
@@ -168,13 +206,17 @@ type RestoreActionResult = { success: true; request: RestoreRequestDTO } | (Acti
 export async function requestRestoreAction(backupRecordId: string): Promise<RestoreActionResult> {
   try {
     const actor = await requireSuperAdmin();
+    const who = await withRequestContext(actor);
     const deps = buildRestoreFlowDeps();
-    const created = await createRestoreRequest(deps, actor, String(backupRecordId));
-    if (!created.ok) return { success: false, error: created.message, reason: created.reason };
-    await audit(actor.id, "RESTORE_REQUESTED", "RestoreRequest", created.request.id, { backupRecordId });
-    const sent = await sendRestoreCode(deps, actor, created.request.id);
+    const created = await createRestoreRequest(deps, who, String(backupRecordId));
+    if (!created.ok) {
+      await audit(actor.id, "RESTORE_REQUEST_REFUSED", "BackupRecord", String(backupRecordId), { reason: created.reason }, who);
+      return { success: false, error: created.message, reason: created.reason };
+    }
+    await audit(actor.id, "RESTORE_REQUESTED", "RestoreRequest", created.request.id, { backupRecordId }, who);
+    const sent = await sendRestoreCode(deps, who, created.request.id);
     if (!sent.ok) return { success: false, error: sent.message, reason: sent.reason };
-    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", created.request.id);
+    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", created.request.id, undefined, who);
     safeRevalidate();
     return { success: true, request: sent.request };
   } catch (err) {
@@ -185,10 +227,11 @@ export async function requestRestoreAction(backupRecordId: string): Promise<Rest
 export async function resendRestoreCodeAction(requestId: string): Promise<RestoreActionResult> {
   try {
     const actor = await requireSuperAdmin();
+    const who = await withRequestContext(actor);
     const deps = buildRestoreFlowDeps();
-    const sent = await sendRestoreCode(deps, actor, String(requestId));
+    const sent = await sendRestoreCode(deps, who, String(requestId));
     if (!sent.ok) return { success: false, error: sent.message, reason: sent.reason };
-    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", String(requestId), { resend: true });
+    await audit(actor.id, "RESTORE_CODE_SENT", "RestoreRequest", String(requestId), { resend: true }, who);
     return { success: true, request: sent.request };
   } catch (err) {
     return toActionError(err, "Failed to resend the authorization code.");
@@ -198,9 +241,10 @@ export async function resendRestoreCodeAction(requestId: string): Promise<Restor
 export async function verifyRestoreCodeAction(requestId: string, code: string): Promise<RestoreActionResult> {
   try {
     const actor = await requireSuperAdmin();
+    const who = await withRequestContext(actor);
     const deps = buildRestoreFlowDeps();
-    const r = await verifyRestoreCodeForRequest(deps, actor, String(requestId), String(code ?? ""));
-    await audit(actor.id, r.ok ? "RESTORE_CODE_VERIFIED" : "RESTORE_CODE_REJECTED", "RestoreRequest", String(requestId), r.ok ? undefined : { reason: r.reason });
+    const r = await verifyRestoreCodeForRequest(deps, who, String(requestId), String(code ?? ""));
+    await audit(actor.id, r.ok ? "RESTORE_CODE_VERIFIED" : "RESTORE_CODE_REJECTED", "RestoreRequest", String(requestId), r.ok ? undefined : { reason: r.reason }, who);
     if (!r.ok) return { success: false, error: r.message, reason: r.reason };
     return { success: true, request: r.request };
   } catch (err) {
@@ -211,10 +255,11 @@ export async function verifyRestoreCodeAction(requestId: string, code: string): 
 export async function abortRestoreAction(requestId: string): Promise<{ success: true } | (ActionError & { reason?: string })> {
   try {
     const actor = await requireSuperAdmin();
+    const who = await withRequestContext(actor);
     const deps = buildRestoreFlowDeps();
-    const r = await abortRestoreRequest(deps, actor, String(requestId));
+    const r = await abortRestoreRequest(deps, who, String(requestId));
     if (!r.ok) return { success: false, error: r.message, reason: r.reason };
-    await audit(actor.id, "RESTORE_ABORTED", "RestoreRequest", String(requestId));
+    await audit(actor.id, "RESTORE_ABORTED", "RestoreRequest", String(requestId), undefined, who);
     safeRevalidate();
     return { success: true };
   } catch (err) {
@@ -230,10 +275,11 @@ export async function abortRestoreAction(requestId: string): Promise<{ success: 
 export async function beginRestoreAction(requestId: string): Promise<RestoreActionResult> {
   try {
     const actor = await requireSuperAdmin();
+    const who = await withRequestContext(actor);
     const deps = buildRestoreFlowDeps();
-    const claimed = await claimRestoreExecution(deps, actor, String(requestId));
+    const claimed = await claimRestoreExecution(deps, who, String(requestId));
     if (!claimed.ok) return { success: false, error: claimed.message, reason: claimed.reason };
-    await audit(actor.id, "RESTORE_EXECUTION_CLAIMED", "RestoreRequest", String(requestId));
+    await audit(actor.id, "RESTORE_EXECUTION_CLAIMED", "RestoreRequest", String(requestId), undefined, who);
     startRestoreExecutor(deps, String(requestId));
     safeRevalidate();
     return { success: true, request: claimed.request };

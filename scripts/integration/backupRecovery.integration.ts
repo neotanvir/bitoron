@@ -23,6 +23,7 @@ import {
   type RestoreFlowDeps,
 } from "../../src/lib/backup/restoreFlow";
 import { __setBackupDepsOverridesForTests } from "../../src/lib/backup/serverDeps";
+import { applyAdminUserProfileUpdate } from "../../src/lib/admin/userProfileUpdate";
 import * as actions from "../../src/app/actions/admin/backupActions";
 
 /**
@@ -48,7 +49,7 @@ interface Ctx {
 }
 
 function codeFromMail(ctx: Ctx, requestId: string): string {
-  const mail = [...ctx.mails].reverse().find((m) => m.relatedId === requestId);
+  const mail = [...ctx.mails].reverse().find((m) => m.relatedId === requestId && m.template === "restore-authorization-code");
   assert.ok(mail, "authorization email captured");
   const match = mail.text.match(/\b(\d{8})\b/);
   assert.ok(match, "code present in email");
@@ -115,15 +116,31 @@ async function waitForTerminal(prisma: PrismaClient, requestId: string, timeoutM
   }
 }
 
-async function ensureUser(prisma: PrismaClient, phone: string, email: string, role: string): Promise<string> {
+async function ensureUser(prisma: PrismaClient, phone: string, email: string, role: string, emailVerified = true): Promise<string> {
   const roleRow = await prisma.role.upsert({ where: { name: role }, create: { name: role }, update: {} });
   const user = await prisma.user.upsert({
     where: { phone },
-    create: { name: `itest ${role}`, phone, email, status: "ACTIVE" },
-    update: { email },
+    create: { name: `itest ${role}`, phone, email, emailVerified, status: "ACTIVE" },
+    update: { email, emailVerified },
   });
   await prisma.userRole.upsert({ where: { userId_roleId: { userId: user.id, roleId: roleRow.id } }, create: { userId: user.id, roleId: roleRow.id }, update: {} });
   return user.id;
+}
+
+/** Upserts a real Better Auth Session row (restores require a fresh, unexpired session of the requester). */
+async function ensureSession(prisma: PrismaClient, id: string, userId: string, opts: { createdAt?: Date; expiresAt?: Date } = {}): Promise<void> {
+  const createdAt = opts.createdAt ?? new Date();
+  const expiresAt = opts.expiresAt ?? new Date(Date.now() + 60 * 60 * 1000);
+  await prisma.session.upsert({
+    where: { id },
+    create: { id, token: `itest-token-${id}-${Date.now()}`, userId, createdAt, expiresAt },
+    update: { userId, createdAt, expiresAt },
+  });
+}
+
+async function trailFor(prisma: PrismaClient, requestId: string): Promise<{ details: Record<string, unknown>; ipAddress: string | null } | null> {
+  const row = await prisma.auditLog.findFirst({ where: { action: "RESTORE_AUTHORIZATION_TRAIL", entityType: "RestoreRequest", entityId: requestId } });
+  return row ? { details: row.details as Record<string, unknown>, ipAddress: row.ipAddress } : null;
 }
 
 function sessionBindingSafe(serialized: string, secretValues: Array<string | null | undefined>): boolean {
@@ -158,9 +175,19 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     const adminU = await ensureUser(prisma, "01700007003", "admin.u@test.bitoron.bd", "ADMIN");
     const resellerU = await ensureUser(prisma, "01700007004", "reseller.u@test.bitoron.bd", "RESELLER");
     const customerU = await ensureUser(prisma, "01700007005", "customer.u@test.bitoron.bd", "CUSTOMER");
-    const A: RestoreActor = { id: superA, email: "super.a@test.bitoron.bd", sessionId: "session-A-1" };
+    const superC = await ensureUser(prisma, "01700007006", "super.c.unverified@test.bitoron.bd", "SUPER_ADMIN", false);
+    const A: RestoreActor = { id: superA, email: "super.a@test.bitoron.bd", sessionId: "session-A-1", ipAddress: "203.0.113.10", userAgent: "itest-browser/1.0" };
     const A2: RestoreActor = { ...A, sessionId: "session-A-2" };
     const B: RestoreActor = { id: superB, email: "super.b@test.bitoron.bd", sessionId: "session-B-1" };
+    const C: RestoreActor = { id: superC, email: "super.c.unverified@test.bitoron.bd", sessionId: "session-C-1" };
+    // Restores clear Session data (it is never backed up), so these are re-created after each committed restore.
+    const ensureSessions = async () => {
+      await ensureSession(prisma, A.sessionId, superA);
+      await ensureSession(prisma, A2.sessionId, superA);
+      await ensureSession(prisma, B.sessionId, superB);
+      await ensureSession(prisma, C.sessionId, superC);
+    };
+    await ensureSessions();
     await prisma.restoreRequest.deleteMany({});
     await prisma.backupJobLock.deleteMany({});
 
@@ -270,19 +297,108 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     assert.strictEqual(await prisma.restoreRequest.count(), 0, "no restore request was created by unauthorized callers");
     console.log("  ✅ PASS: G4 ADMIN / RESELLER / CUSTOMER / unauthenticated callers are denied on all 11 actions");
 
-    // G5. Code binding, ownership, replay, hash never reaches the client, refresh recovery.
+    // G5a. Requester gates: verified email, fresh sign-in, own unexpired session (checked in the DATABASE).
     const flow = makeFlowDeps(ctx);
     const target = first.recordId!;
     const other = offsiteFailed.recordId!;
+    const requestsBeforeGates = await prisma.restoreRequest.count();
+    const unverified = await createRestoreRequest(flow, C, target);
+    assert.ok(!unverified.ok && unverified.reason === "EMAIL_NOT_VERIFIED", `unverified email refused (${!unverified.ok ? unverified.reason : "ok"})`);
+    await ensureSession(prisma, "session-A-stale", superA, { createdAt: new Date(Date.now() - 13 * 60 * 60 * 1000) });
+    const staleSession = await createRestoreRequest(flow, { ...A, sessionId: "session-A-stale" }, target);
+    assert.ok(!staleSession.ok && staleSession.reason === "SESSION_NOT_FRESH", "a sign-in older than 12 h is refused");
+    await ensureSession(prisma, "session-A-expired", superA, { expiresAt: new Date(Date.now() - 1000) });
+    const expiredSession = await createRestoreRequest(flow, { ...A, sessionId: "session-A-expired" }, target);
+    assert.ok(!expiredSession.ok && expiredSession.reason === "SESSION_NOT_FRESH", "an expired session is refused");
+    const foreignSession = await createRestoreRequest(flow, { ...A, sessionId: B.sessionId }, target);
+    assert.ok(!foreignSession.ok && foreignSession.reason === "SESSION_NOT_FRESH", "another user's session is refused");
+    const missingSession = await createRestoreRequest(flow, { ...A, sessionId: "no-such-session" }, target);
+    assert.ok(!missingSession.ok && missingSession.reason === "SESSION_NOT_FRESH", "an unknown session is refused");
+    const shortWindow = await createRestoreRequest(makeFlowDeps(ctx, { env: { ...env, BACKUP_RESTORE_SESSION_MAX_AGE_MINUTES: "1" } }), { ...A, sessionId: "session-A-stale" }, target);
+    assert.ok(!shortWindow.ok && shortWindow.reason === "SESSION_NOT_FRESH", "the freshness window is configurable");
+    assert.strictEqual(await prisma.restoreRequest.count(), requestsBeforeGates, "no request row is created when a gate refuses");
+    await prisma.user.update({ where: { id: superA }, data: { emailVerified: false } });
+    const aUnverified = await createRestoreRequest(flow, A, target);
+    assert.ok(!aUnverified.ok && aUnverified.reason === "EMAIL_NOT_VERIFIED", "verification is read from the database, not the session");
+    await prisma.user.update({ where: { id: superA }, data: { emailVerified: true } });
+    console.log("  ✅ PASS: G5a restore requests need a verified email and a fresh (≤12 h, configurable), unexpired session of the requester");
+
+    // G5b. An admin email change resets verification (SUPER_ADMIN and self-edits included), is audited,
+    //      and a restore cannot proceed with the changed, unverified address.
+    const snapshotOf = async (id: string) => {
+      const u = await prisma.user.findUniqueOrThrow({ where: { id } });
+      return { name: u.name, email: u.email, phone: u.phone, emailVerified: u.emailVerified };
+    };
+    const verifiedAt = new Date("2026-09-01T00:00:00Z");
+    await prisma.user.update({ where: { id: superA }, data: { emailVerified: true, emailVerifiedAt: verifiedAt } });
+    // Name-only edit and a role rewrite (the statements roleActions uses) keep verification.
+    await applyAdminUserProfileUpdate(prisma, { actorId: superA, userId: superA, existing: await snapshotOf(superA), input: { name: "itest SUPER_ADMIN renamed" } });
+    const superRole = await prisma.role.findUniqueOrThrow({ where: { name: "SUPER_ADMIN" } });
+    await prisma.$transaction([prisma.userRole.deleteMany({ where: { userId: superA } }), prisma.userRole.create({ data: { userId: superA, roleId: superRole.id } })]);
+    const afterNameRole = await prisma.user.findUniqueOrThrow({ where: { id: superA } });
+    assert.strictEqual(afterNameRole.emailVerified, true, "name/role changes keep verification");
+    assert.strictEqual(afterNameRole.emailVerifiedAt?.toISOString(), verifiedAt.toISOString(), "verification timestamp kept");
+    // Self-edit of the email by the SUPER_ADMIN.
+    const auditsBefore = await prisma.auditLog.count({ where: { entityId: superA, action: { in: ["USER_UPDATED", "USER_EMAIL_VERIFICATION_RESET"] } } });
+    await applyAdminUserProfileUpdate(prisma, { actorId: superA, userId: superA, existing: await snapshotOf(superA), input: { email: "attacker.inbox@test.bitoron.bd" } });
+    const afterSelfChange = await prisma.user.findUniqueOrThrow({ where: { id: superA } });
+    assert.strictEqual(afterSelfChange.email, "attacker.inbox@test.bitoron.bd");
+    assert.strictEqual(afterSelfChange.emailVerified, false, "self email change resets verification");
+    assert.strictEqual(afterSelfChange.emailVerifiedAt, null, "self email change clears the verification timestamp");
+    const resetAudit = await prisma.auditLog.findFirst({ where: { entityId: superA, action: "USER_EMAIL_VERIFICATION_RESET" }, orderBy: { createdAt: "desc" } });
+    assert.ok(resetAudit, "USER_EMAIL_VERIFICATION_RESET audited");
+    assert.strictEqual((resetAudit.details as Record<string, unknown>).previousEmailVerified, true);
+    assert.strictEqual((resetAudit.details as Record<string, unknown>).selfEdit, true);
+    const updatedAudit = await prisma.auditLog.findFirst({ where: { entityId: superA, action: "USER_UPDATED" }, orderBy: { createdAt: "desc" } });
+    assert.strictEqual((updatedAudit!.details as Record<string, unknown>).emailVerificationReset, true, "USER_UPDATED records the reset");
+    assert.strictEqual(await prisma.auditLog.count({ where: { entityId: superA, action: { in: ["USER_UPDATED", "USER_EMAIL_VERIFICATION_RESET"] } } }), auditsBefore + 2);
+    assert.ok(!JSON.stringify([resetAudit.details, updatedAudit!.details]).includes("attacker.inbox"), "audit rows never contain the email addresses");
+    // Restore cannot proceed with the changed, unverified address — and nothing is sent to it.
+    const requestsBeforeChangedEmail = await prisma.restoreRequest.count();
+    const mailsBeforeChangedEmail = ctx.mails.length;
+    const changedEmailRequest = await createRestoreRequest(flow, A, target);
+    assert.ok(!changedEmailRequest.ok && changedEmailRequest.reason === "EMAIL_NOT_VERIFIED", "restore refused after the email change");
+    assert.strictEqual(await prisma.restoreRequest.count(), requestsBeforeChangedEmail, "no restore request created");
+    assert.ok(!ctx.mails.slice(mailsBeforeChangedEmail).some((m) => m.to === "attacker.inbox@test.bitoron.bd"), "nothing is sent to the unverified address");
+    // Another SUPER_ADMIN changing a SUPER_ADMIN's email gets the same treatment.
+    await prisma.user.update({ where: { id: superB }, data: { emailVerified: true, emailVerifiedAt: verifiedAt } });
+    await applyAdminUserProfileUpdate(prisma, { actorId: superA, userId: superB, existing: await snapshotOf(superB), input: { email: "other.inbox@test.bitoron.bd" } });
+    const bAfter = await prisma.user.findUniqueOrThrow({ where: { id: superB } });
+    assert.ok(bAfter.emailVerified === false && bAfter.emailVerifiedAt === null, "SUPER_ADMIN → SUPER_ADMIN email change resets verification");
+    const bReset = await prisma.auditLog.findFirst({ where: { entityId: superB, action: "USER_EMAIL_VERIFICATION_RESET" }, orderBy: { createdAt: "desc" } });
+    assert.strictEqual((bReset!.details as Record<string, unknown>).selfEdit, false);
+    // Restore the fixtures (as if both owners re-verified their original addresses).
+    await prisma.user.update({ where: { id: superA }, data: { name: "itest SUPER_ADMIN", email: "super.a@test.bitoron.bd", emailVerified: true, emailVerifiedAt: verifiedAt } });
+    await prisma.user.update({ where: { id: superB }, data: { email: "super.b@test.bitoron.bd", emailVerified: true, emailVerifiedAt: verifiedAt } });
+    console.log("  ✅ PASS: G5b admin email changes (self and SUPER_ADMIN→SUPER_ADMIN) reset verification, are audited without addresses, and block restore");
+
+    // G5. Code binding, ownership, replay, hash never reaches the client, refresh recovery.
+    const mailsBeforeRequest = ctx.mails.length;
     const created = await createRestoreRequest(flow, A, target);
     assert.ok(created.ok, !created.ok ? created.message : "");
     const reqId = created.ok ? created.request.id : "";
+    const alerts = ctx.mails.slice(mailsBeforeRequest).filter((m) => m.template === "restore-request-alert" && m.relatedId === reqId);
+    const alerted = alerts.map((m) => m.to).sort();
+    assert.ok(alerted.includes("alerts@test.bitoron.bd"), "owner/alert address notified");
+    assert.ok(alerted.includes("super.b@test.bitoron.bd"), "other SUPER_ADMINs notified");
+    assert.ok(!alerted.includes("super.a@test.bitoron.bd"), "the requester is not the alert recipient");
+    for (const m of alerts) {
+      assert.ok(!/\b\d{8}\b/.test(m.text + m.html), "alert contains no authorization code");
+      assert.ok(!/https?:\/\/|<a\s/i.test(m.text + m.html), "alert contains no links");
+      assert.ok(m.text.includes("203.0.113.10"), "alert shows the requester's IP");
+    }
     const blocked = await createRestoreRequest(flow, B, target);
     assert.ok(!blocked.ok && blocked.reason === "ACTIVE_REQUEST_EXISTS", "only one active request at a time");
     const sent = await sendRestoreCode(flow, A, reqId);
     assert.ok(sent.ok, !sent.ok ? sent.message : "");
     const code = codeFromMail(ctx, reqId);
-    assert.ok(!ctx.mails.at(-1)!.html.includes(TEST_SECRET));
+    const codeMail = ctx.mails.at(-1)!;
+    assert.strictEqual(codeMail.template, "restore-authorization-code");
+    assert.strictEqual(codeMail.to, "super.a@test.bitoron.bd", "code goes to the requester's verified account email");
+    assert.ok(!codeMail.html.includes(TEST_SECRET));
+    assert.ok(!/https?:\/\/|<a\s/i.test(codeMail.text + codeMail.html), "authorization email contains no links");
+    const storedAfterSend = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: reqId } });
+    assert.ok(storedAfterSend.codeHash && !storedAfterSend.codeHash.includes(code), "only a keyed hash is stored");
 
     __setBackupIdentityResolverForTests(async () => ({ id: superA, email: A.email, sessionId: A.sessionId }), prisma);
     const status = await actions.getRestoreStatusAction(reqId);
@@ -318,6 +434,16 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     const stale = await claimRestoreExecution(flow, A, reqId);
     assert.ok(!stale.ok && stale.reason === "EXPIRED", "stale authorization cannot be claimed");
     assert.strictEqual((await prisma.restoreRequest.findUniqueOrThrow({ where: { id: reqId } })).status, "EXPIRED");
+    const expiredTrail = await trailFor(prisma, reqId);
+    assert.ok(expiredTrail, "RESTORE_AUTHORIZATION_TRAIL written when the request expires");
+    assert.strictEqual(expiredTrail.details.finalStatus, "EXPIRED");
+    const expiredEvents = (expiredTrail.details.events as Array<{ event: string }>).map((e) => e.event);
+    for (const e of ["REQUEST_CREATED", "REQUEST_ALERT_SENT", "CODE_SENT", "CODE_VERIFIED", "REQUEST_EXPIRED"]) assert.ok(expiredEvents.includes(e), `trail includes ${e}`);
+    assert.deepStrictEqual(expiredTrail.details.ipAddresses, ["203.0.113.10"], "trail records the request IP");
+    assert.strictEqual(expiredTrail.ipAddress, "203.0.113.10");
+    const expiredTrailText = JSON.stringify(expiredTrail);
+    assert.ok(!expiredTrailText.includes(code) && !expiredTrailText.includes(TEST_SECRET), "trail has no code or secret");
+    assert.ok(sessionBindingSafe(expiredTrailText, [afterVerify.sessionBinding, storedAfterSend.codeHash, storedAfterSend.codeSalt, A.sessionId]), "trail has no hash, salt, binding or session id");
 
     const authorize = async (actor: RestoreActor, backupRecordId: string) => {
       const c = await createRestoreRequest(flow, actor, backupRecordId);
@@ -351,6 +477,9 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     );
     assert.strictEqual(jsonOnlyRun?.status, "FAILED");
     assert.strictEqual(jsonOnlyRun?.failureStage, "EMERGENCY_BACKUP", "a JSON-only emergency backup is never accepted");
+    const failedTrail = await trailFor(prisma, jsonOnlyId);
+    assert.ok(failedTrail && failedTrail.details.finalStatus === "FAILED" && failedTrail.details.failureStage === "EMERGENCY_BACKUP", "trail written for a blocked restore");
+    assert.ok(failedTrail.details.claimedAt && failedTrail.details.codeVerifiedAt, "trail records verification and claim times");
     const bookkeeping = ["BackupRecord", "RestoreRequest", "BackupJobLock", "AuditLog", "EmailLog"];
     assert.deepStrictEqual(
       Object.entries(await tableCounts(prisma)).filter(([t]) => !bookkeeping.includes(t)),
@@ -359,7 +488,7 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     );
     console.log("  ✅ PASS: G7 failed or non-recoverable (JSON-only) emergency backup blocks the restore; data untouched");
 
-    // G8. Attempt counter race: 10 parallel wrong codes consume at most 3 attempts, then abort.
+    // G8. Attempt counter race: 10 parallel wrong codes consume at most 5 attempts, then abort.
     const attemptReq = await createRestoreRequest(flow, A, target);
     assert.ok(attemptReq.ok);
     const attemptId = attemptReq.ok ? attemptReq.request.id : "";
@@ -369,10 +498,25 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     const guesses = await Promise.all(Array.from({ length: 10 }, () => verifyRestoreCodeForRequest(flow, A, attemptId, wrong)));
     assert.ok(guesses.every((g) => !g.ok));
     const attemptRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: attemptId } });
-    assert.strictEqual(attemptRow.codeAttempts, 3, "no more than 3 attempts were consumed");
+    assert.strictEqual(attemptRow.codeAttempts, 5, "no more than 5 attempts were consumed");
     assert.strictEqual(attemptRow.status, "ABORTED");
+    // Exactly 5 guesses consume an attempt: 4 are INVALID_CODE and the 5th exhausts the request. The other 5 never
+    // consume one (they are refused as exhausted/aborted), so no guess beyond the limit is ever compared.
+    assert.strictEqual(guesses.filter((g) => !g.ok && g.reason === "INVALID_CODE").length, 4, "exactly 4 guesses were compared and rejected before the limit");
     assert.strictEqual((await verifyRestoreCodeForRequest(flow, A, attemptId, realCode)).ok, false, "correct code no longer works after abort");
-    console.log("  ✅ PASS: G8 10 parallel wrong codes consume exactly 3 attempts and abort the request");
+    const abortTrail = await trailFor(prisma, attemptId);
+    assert.ok(abortTrail && abortTrail.details.finalStatus === "ABORTED" && abortTrail.details.codeAttempts === 5, "trail written for the aborted request");
+    // Attempts are per request: resending a code does not reset them.
+    const resendReq = await createRestoreRequest(flow, A, target);
+    assert.ok(resendReq.ok);
+    const resendId = resendReq.ok ? resendReq.request.id : "";
+    assert.ok((await sendRestoreCode(flow, A, resendId)).ok);
+    for (let i = 0; i < 4; i++) assert.ok(!(await verifyRestoreCodeForRequest(flow, A, resendId, wrong)).ok);
+    await prisma.restoreRequest.update({ where: { id: resendId }, data: { lastCodeSentAt: new Date(Date.now() - 120000) } });
+    assert.ok((await sendRestoreCode(flow, A, resendId)).ok, "resend allowed after the cooldown");
+    const fifth = await verifyRestoreCodeForRequest(flow, A, resendId, wrong);
+    assert.ok(!fifth.ok && fifth.reason === "TOO_MANY_ATTEMPTS", "the 5th wrong guess after a resend still exhausts the request");
+    console.log("  ✅ PASS: G8 10 parallel wrong codes consume exactly 5 attempts and abort; resends do not reset attempts; trail written");
 
     // G9. Failed email delivery closes the request instead of blocking future restores.
     ctx.mailFail.value = true;
@@ -456,6 +600,7 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     console.log("  ✅ PASS: G12 committed restore with failing health checks ends RESTORED_HEALTH_CHECK_FAILED, not COMPLETED");
 
     // G13. Full successful restore through the server actions (UI path).
+    await ensureSessions(); // G12 committed a restore, which cleared Session data
     await prisma.$executeRawUnsafe(`INSERT INTO "Category" ("id","name","slug","updatedAt") VALUES ('itest-cat-2','After snapshot 2','itest-after-snapshot-2', now())`);
     const recordsBefore = await prisma.backupRecord.count();
     __setBackupIdentityResolverForTests(async () => ({ id: superA, email: A.email, sessionId: A.sessionId }), prisma);
@@ -470,11 +615,17 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     const finalStatus = await waitForTerminal(prisma, uiId);
     const finalRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: uiId } });
     assert.strictEqual(finalStatus, "COMPLETED", `restore ended ${finalStatus}: ${finalRow.failureReason}`);
+    // The status turns COMPLETED first; the executor then appends its post-commit AuditLog rows
+    // (RESTORE_COMPLETED, then RESTORE_AUTHORIZATION_TRAIL). Wait for the last one before counting.
+    for (let waited = 0; !(await trailFor(prisma, uiId)); waited += 250) {
+      if (waited > 30000) throw new Error("authorization trail was not written within 30 s of COMPLETED");
+      await new Promise((res) => setTimeout(res, 250));
+    }
     const restored = await tableCounts(prisma);
     for (const [t, n] of Object.entries(expectedRows)) {
       if (["BackupRecord", "RestoreRequest", "BackupJobLock"].includes(t)) continue;
-      // The executor appends exactly one RESTORE_COMPLETED AuditLog row AFTER the commit (convenience mirror of the file log).
-      const expected = t === "AuditLog" ? (n as number) + 1 : n;
+      // After the commit the executor appends exactly two AuditLog rows: RESTORE_COMPLETED and RESTORE_AUTHORIZATION_TRAIL.
+      const expected = t === "AuditLog" ? (n as number) + 2 : n;
       assert.strictEqual(restored[t], expected, `restored ${t} rows match the backup`);
     }
     assert.ok(await prisma.auditLog.findFirst({ where: { action: "RESTORE_COMPLETED", entityId: uiId } }), "post-restore AuditLog mirror written");
@@ -492,7 +643,20 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     }
     assert.ok(events.indexOf("RESTORE_STARTED") < events.indexOf("RESTORE_COMMITTED"), "RESTORE_STARTED written before the destructive step");
     assert.ok(!/codeHash|codeSalt|sessionBinding|\b\d{8}\b.*CODE/.test(logText.replace(/"timestamp":"[^"]*"/g, "")), "restore log contains no codes/hashes");
-    console.log("  ✅ PASS: G13 full restore via actions: once-only begin, emergency backup, exact row counts, bookkeeping kept, external log complete");
+    // The authorization trail survives the restore it records (written after the commit).
+    const survivingTrail = await trailFor(prisma, uiId);
+    assert.ok(survivingTrail, "RESTORE_AUTHORIZATION_TRAIL present in the restored AuditLog");
+    assert.strictEqual(survivingTrail.details.finalStatus, "COMPLETED");
+    assert.ok(survivingTrail.details.restoreCommittedAt && survivingTrail.details.codeVerifiedAt && survivingTrail.details.claimedAt, "trail records verify, claim and commit");
+    const trailEvents = (survivingTrail.details.events as Array<{ event: string }>).map((e) => e.event);
+    for (const e of ["REQUEST_CREATED", "CODE_SENT", "CODE_VERIFIED", "EXECUTION_CLAIMED", "RESTORE_COMMITTED", "RESTORE_COMPLETED"]) assert.ok(trailEvents.includes(e), `surviving trail includes ${e}`);
+    assert.ok(!/codeHash|codeSalt|sessionBinding|session-A-1/.test(JSON.stringify(survivingTrail)), "surviving trail contains no secrets or session ids");
+    assert.strictEqual(
+      await prisma.auditLog.count({ where: { action: "RESTORE_REQUESTED", entityId: uiId } }),
+      0,
+      "the pre-restore AuditLog rows for this request were replaced by the restore — which is why the trail is written afterwards",
+    );
+    console.log("  ✅ PASS: G13 full restore via actions: once-only begin, emergency backup, exact row counts, bookkeeping kept, external log complete, authorization trail survives the restore");
   } finally {
     try {
       __setBackupIdentityResolverForTests(null);

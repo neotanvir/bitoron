@@ -22,6 +22,8 @@ const LOG_FILENAME = "restore_log.jsonl";
 
 export type RestoreLogEvent =
   | "REQUEST_CREATED"
+  | "REQUEST_ALERT_SENT"
+  | "REQUEST_ALERT_FAILED"
   | "REQUEST_EXPIRED"
   | "CODE_SENT"
   | "CODE_SEND_FAILED"
@@ -44,7 +46,8 @@ export type RestoreLogEvent =
   | "RESTORE_FAILED"
   | "EXECUTOR_LEASE_EXPIRED"
   | "UNKNOWN_RECOVERY_REQUIRED"
-  | "LOG_MIRROR_FAILED";
+  | "LOG_MIRROR_FAILED"
+  | "AUTHORIZATION_TRAIL_FAILED";
 
 export interface RestoreLogEntry {
   requestId: string;

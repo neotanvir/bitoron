@@ -198,19 +198,38 @@ Real restores are **disabled** unless `BACKUP_RESTORE_ENABLED=true` **and** `DIR
 
 1. SUPER_ADMIN selects a **RECOVERABLE/RESTORE_TESTED** backup (≤ `BACKUP_RESTORE_MAX_AGE_DAYS`, same
    migration list as the live database) and types the confirmation phrase.
-2. A restore request is created (only one active request at a time; ≤ 5 requests per SUPER_ADMIN per
-   hour, counted in the database) and an 8-digit code is emailed to the requester (database email
-   templates cannot override this message).
-3. The code hash binds **salt, code, request, backup, requester, session and operation**. It expires
-   after 10 minutes (the request after 20); attempts are consumed atomically before comparison (max 3,
-   then the request is aborted); max 3 sends, 60 s apart; the hash and salt are cleared once used and
-   are never returned to the browser. A failed email closes the request instead of blocking restores.
-4. After verification the requester has 10 minutes to **Begin restore** from the same session.
+2. **Requester gates (checked in the database, not taken from the browser):** the account email must be
+   **verified** and deliverable, and the request must come from the SUPER_ADMIN's own unexpired session
+   signed in within `BACKUP_RESTORE_SESSION_MAX_AGE_MINUTES` (default 720 = 12 h). Otherwise: sign out,
+   sign in again, retry. An administrator changing any account's email (including a SUPER_ADMIN's own)
+   resets its verification and is audited (`USER_EMAIL_VERIFICATION_RESET`), so the code can only go to
+   an address its owner has proven; self-service email changes are verified by Better Auth before the
+   address changes.
+3. A restore request is created (only one active request at a time; ≤ 5 requests per SUPER_ADMIN per
+   hour, counted in the database). A **code-free alert** ("a restore was requested": who, when, IP,
+   browser, backup — no code, no links) goes to `BACKUP_ALERT_EMAILS` and every other active
+   SUPER_ADMIN, never the requester. Alert failures are recorded but do not block a recovery.
+4. An 8-digit code is emailed to the requester's verified account address. The email has no links;
+   the code is pasted into the Center (database email templates cannot override this message).
+5. Only a keyed hash is stored: **v3 = HMAC-SHA256(key derived from `BETTER_AUTH_SECRET`)** over salt,
+   code, request, backup, requester, session binding and operation — a leaked row cannot be
+   brute-forced offline. The code expires after 10 minutes (the request after 20); attempts are
+   consumed atomically before comparison (**max 5 per request**, resends do not reset them; then the
+   request is aborted); max 3 sends, 60 s apart; the hash and salt are cleared once used and are never
+   returned to the browser. A failed email closes the request instead of blocking restores.
+6. After verification the requester has 10 minutes to **Begin restore** from the same session.
    Claiming is a single conditional update — double clicks, other tabs or other SUPER_ADMINs cannot
    start it twice — and takes the restore lock.
 
 Only the requesting SUPER_ADMIN, in the session that created the request, can send/verify codes,
 cancel or begin. An active request can be resumed after a browser refresh.
+
+**Authorization trail.** Every request that reaches a final state (completed, failed, rolled back,
+aborted, expired, code delivery failed) gets one `RESTORE_AUTHORIZATION_TRAIL` AuditLog record built from
+the RestoreRequest row and the external log: times created/sent/verified/claimed/committed, send and
+attempt counts, request IPs and the event list — never codes, hashes, salts, session ids or bindings.
+It is written **after** the outcome, so a committed restore (which replaces AuditLog with the backup's
+copy) keeps it. A later restore to an older backup replaces it again; the external log keeps everything.
 
 ---
 

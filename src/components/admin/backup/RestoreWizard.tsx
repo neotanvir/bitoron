@@ -15,6 +15,12 @@ import {
 import type { BackupHistoryItem } from "@/lib/backup/monitoring";
 import type { RestoreRequestDTO } from "@/lib/backup/restoreDto";
 import type { RestoreLogEntry } from "@/lib/backup/restoreLog";
+import {
+  RESTORE_CODE_LENGTH,
+  RESTORE_CODE_MAX_ATTEMPTS,
+  RESTORE_CODE_MAX_SENDS,
+  RESTORE_CODE_TTL_MINUTES,
+} from "@/lib/backup/restoreLimits";
 
 interface Props {
   backup: BackupHistoryItem | null;
@@ -216,8 +222,9 @@ export default function RestoreWizard({ backup, initialRequest, currentAdminEmai
             <div className="flex gap-2 rounded-lg border border-accent-500/30 bg-accent-500/5 p-4 text-sm text-accent-500">
               <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
               <p>
-                This replaces the production application database. An 8-digit authorization code will be emailed to <strong>{currentAdminEmail || "your address"}</strong>.
-                It is valid for 10 minutes, once, and only in this browser session.
+                This replaces the production application database. A {RESTORE_CODE_LENGTH}-digit authorization code will be emailed to your verified account
+                address <strong>{currentAdminEmail || ""}</strong>. It is valid for {RESTORE_CODE_TTL_MINUTES} minutes, once, and only in this browser session.
+                The other administrators are notified that a restore was requested. You must have signed in recently.
               </p>
             </div>
             <label className="text-sm text-ink-700">
@@ -242,24 +249,25 @@ export default function RestoreWizard({ backup, initialRequest, currentAdminEmai
         {step === "ENTER_CODE" && request && (
           <>
             <p className="text-sm text-ink-600">
-              Enter the 8-digit code sent to {currentAdminEmail || "your email"}. Attempts used: {request.codeAttempts} of 3. Code expires{" "}
+              Paste or type the {RESTORE_CODE_LENGTH}-digit code sent to {currentAdminEmail || "your email"}. Attempts left:{" "}
+              {Math.max(0, RESTORE_CODE_MAX_ATTEMPTS - request.codeAttempts)} of {RESTORE_CODE_MAX_ATTEMPTS}. Code expires{" "}
               {request.codeExpiresAt ? new Date(request.codeExpiresAt).toLocaleTimeString() : "soon"}.
             </p>
             <input
               type="text"
               inputMode="numeric"
-              maxLength={8}
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              placeholder="00000000"
+              // Strip spaces/dashes BEFORE limiting the length, so a pasted "1234 5678" keeps all digits.
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, RESTORE_CODE_LENGTH))}
+              placeholder={"0".repeat(RESTORE_CODE_LENGTH)}
               aria-label="Authorization code"
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-center font-mono text-lg tracking-[0.3em] focus-visible:outline-2 focus-visible:outline-primary-500"
               autoComplete="one-time-code"
             />
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={abort} disabled={busy}>Cancel restore</Button>
-              <Button variant="secondary" onClick={resend} disabled={busy || request.codeSendCount >= 3}>Resend code</Button>
-              <Button onClick={verify} loading={busy} disabled={code.length !== 8 || busy}>Verify code</Button>
+              <Button variant="secondary" onClick={resend} disabled={busy || request.codeSendCount >= RESTORE_CODE_MAX_SENDS}>Resend code</Button>
+              <Button onClick={verify} loading={busy} disabled={code.length !== RESTORE_CODE_LENGTH || busy}>Verify code</Button>
             </div>
           </>
         )}

@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { canManageUser } from "@/lib/admin/rbac";
+import { applyAdminUserProfileUpdate } from "@/lib/admin/userProfileUpdate";
 import { AuthService } from "@/lib/auth/AuthService";
 import { AuditLogService } from "@/lib/services/AuditLogService";
 import { auth } from "@/lib/auth/betterAuth";
@@ -145,21 +146,13 @@ export async function updateAdminUserAction(
       return { success: false, error: "You don't have permission to manage this user." };
     }
 
-    await prisma.user.update({
-      where: { id: input.userId },
-      data: {
-        name: input.name !== undefined ? input.name.trim() : existing.name,
-        email: input.email !== undefined ? input.email?.trim() || null : existing.email,
-        phone: input.phone !== undefined ? normalizePhone(input.phone) : existing.phone,
-      },
-    });
-
-    await AuditLogService.logAction({
+    // Changing the email resets verification (for every target, including SUPER_ADMINs and
+    // self-edits) and is audited in the same transaction — see lib/admin/userProfileUpdate.ts.
+    await applyAdminUserProfileUpdate(prisma, {
       actorId: admin.id,
-      action: "USER_UPDATED",
-      targetType: "User",
-      targetId: input.userId,
-      remarks: `Updated profile for ${existing.name}`,
+      userId: input.userId,
+      existing: { name: existing.name, email: existing.email, phone: existing.phone, emailVerified: existing.emailVerified },
+      input: { name: input.name, email: input.email, phone: input.phone },
     });
 
     revalidatePath("/admin/customers");
