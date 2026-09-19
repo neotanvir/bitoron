@@ -5,7 +5,7 @@ import { readBackupConfig, restoreConfigurationBlockers } from "./config";
 import { runPostRestoreHealthChecks, type HealthCheckResult } from "./healthChecks";
 import { acquireJobLock, heartbeatJobLock, releaseJobLock, LOCK_KEYS } from "./jobLock";
 import { isBackupManifest, type BackupManifest } from "./manifest";
-import { sendBackupAlert, type Mailer } from "./notifications";
+import { sendBackupAlert, sendRestoreRequestAlert, type Mailer } from "./notifications";
 import { createSftpRemoteFs, mirrorRestoreLogOffsite, resolveOffsiteConfig, type OffsiteConfig, type RemoteFs } from "./offsite";
 import { MANIFEST_FILENAME, artifactFileName, backupFilePath, isValidBackupId } from "./paths";
 import {
@@ -17,6 +17,7 @@ import {
   RESTORE_OPERATION,
   RESTORE_REQUEST_TTL_MINUTES,
   computeSessionBinding,
+  deriveRestoreCodeKey,
   generateCodeSalt,
   generateRestoreCode,
   hashRestoreCode,
@@ -34,7 +35,7 @@ import { isConsistentSnapshotChecks } from "./verify";
  *
  *   PENDING_CODE ─verify─▶ CODE_VERIFIED ─claim─▶ EXECUTION_CLAIMED ─▶ EMERGENCY_BACKUP_RUNNING
  *        │                      │                                           │
- *        ├─abort/3 bad codes─▶ ABORTED   ├─window lapses─▶ EXPIRED        ├─emergency not recoverable─▶ FAILED
+ *        ├─abort/5 bad codes─▶ ABORTED   ├─window lapses─▶ EXPIRED        ├─emergency not recoverable─▶ FAILED
  *        ├─TTL lapses───────▶ EXPIRED                                     ▼
  *        └─code delivery fails▶ FAILED            EMERGENCY_BACKUP_VERIFIED ─▶ RESTORING
  *                                                                              │ rolled back ─▶ FAILED (data unchanged)
@@ -54,6 +55,9 @@ export interface RestoreActor {
   id: string;
   email: string | null;
   sessionId: string;
+  /** Request context for the audit trail (from the server action's request headers). */
+  ipAddress?: string | null;
+  userAgent?: string | null;
 }
 
 export interface RestoreFlowDeps {
@@ -78,6 +82,8 @@ export type FlowFailure =
   | "RESTORE_DISABLED"
   | "NOT_AUTHORIZED"
   | "EMAIL_NOT_DELIVERABLE"
+  | "EMAIL_NOT_VERIFIED"
+  | "SESSION_NOT_FRESH"
   | "BACKUP_NOT_FOUND"
   | "BACKUP_NOT_RECOVERABLE"
   | "ACTIVE_REQUEST_EXISTS"
@@ -114,8 +120,121 @@ function bindingFor(deps: RestoreFlowDeps, actor: RestoreActor): string {
   return computeSessionBinding(actor.sessionId, secret);
 }
 
+function codeKeyFor(deps: RestoreFlowDeps): Buffer {
+  const secret = readBackupConfig(deps.env).sessionSecret;
+  if (!secret) throw new Error("BETTER_AUTH_SECRET is not configured; restore codes cannot be protected.");
+  return deriveRestoreCodeKey(secret);
+}
+
 function isDeliverableEmail(email: string | null): email is string {
   return !!email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !email.endsWith("@phone.bitoron.bd");
+}
+
+/** Request context recorded in the external log / audit trail (never secrets). */
+function actorContext(actor: RestoreActor): Record<string, string | null> {
+  return { ipAddress: actor.ipAddress?.slice(0, 64) ?? null, userAgent: actor.userAgent?.slice(0, 300) ?? null };
+}
+
+/**
+ * The address the code is sent to comes from the DATABASE, not the session:
+ * the SUPER_ADMIN's own account email, which must be verified and deliverable.
+ */
+async function verifiedRestoreEmail(deps: RestoreFlowDeps, userId: string): Promise<{ ok: true; email: string } | { ok: false; reason: FlowFailure; message: string }> {
+  const user = await deps.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, status: true } });
+  if (!user || user.status !== "ACTIVE") return fail("NOT_AUTHORIZED", "Your account is not active.");
+  if (!isDeliverableEmail(user.email)) return fail("EMAIL_NOT_DELIVERABLE", "Your account has no deliverable email address for the authorization code.");
+  if (!user.emailVerified) return fail("EMAIL_NOT_VERIFIED", "Verify your account email address before requesting a restore.");
+  return { ok: true, email: user.email };
+}
+
+/**
+ * A restore may only be requested from a recent sign-in: the session must be
+ * this SUPER_ADMIN's own, unexpired, and created within the configured window.
+ * A long-lived or stolen session cookie alone cannot start a restore.
+ */
+async function requireFreshSession(deps: RestoreFlowDeps, actor: RestoreActor, now: Date, maxAgeMinutes: number): Promise<{ ok: true } | { ok: false; reason: FlowFailure; message: string }> {
+  const session = await deps.prisma.session.findUnique({ where: { id: actor.sessionId }, select: { userId: true, createdAt: true, expiresAt: true } });
+  const signInAgain = `Sign out and sign in again (restores require a sign-in within the last ${Math.round(maxAgeMinutes / 60 * 10) / 10} hours).`;
+  if (!session || session.userId !== actor.id || session.expiresAt.getTime() <= now.getTime()) {
+    return fail("SESSION_NOT_FRESH", `Your session could not be confirmed. ${signInAgain}`);
+  }
+  if (now.getTime() - session.createdAt.getTime() > minutes(maxAgeMinutes)) {
+    return fail("SESSION_NOT_FRESH", `Your sign-in is too old to request a restore. ${signInAgain}`);
+  }
+  return { ok: true };
+}
+
+/**
+ * Writes the RESTORE_AUTHORIZATION_TRAIL AuditLog record for a request that
+ * reached a final state. It is written AFTER the outcome, so a committed
+ * restore (which replaces AuditLog with the backup's copy) cannot erase it.
+ * Built only from the RestoreRequest row and the external restore log — never
+ * from codes, hashes, salts or session bindings. Best-effort and idempotent.
+ */
+export async function writeAuthorizationTrail(deps: Pick<RestoreFlowDeps, "prisma" | "root">, requestId: string, trigger: string): Promise<void> {
+  try {
+    const r = await deps.prisma.restoreRequest.findUnique({ where: { id: requestId } });
+    if (!r) return;
+    const existing = await deps.prisma.auditLog.findFirst({ where: { action: "RESTORE_AUTHORIZATION_TRAIL", entityType: "RestoreRequest", entityId: requestId }, select: { id: true } });
+    if (existing) return;
+    let entries: RestoreLogEntry[] = [];
+    try {
+      entries = readRestoreLogForRequest(requestId, deps.root);
+    } catch {
+      entries = [];
+    }
+    const ipOf = (e: RestoreLogEntry) => (typeof e.details?.ipAddress === "string" ? e.details.ipAddress : null);
+    const ipAddresses = [...new Set(entries.map(ipOf).filter((ip): ip is string => !!ip))];
+    const lastWithContext = [...entries].reverse().find((e) => ipOf(e));
+    const backup = await deps.prisma.backupRecord.findUnique({ where: { id: r.backupId }, select: { timestampId: true } });
+    const iso = (d: Date | null) => (d ? d.toISOString() : null);
+    const details = {
+      version: 1,
+      trigger,
+      requestId: r.id,
+      finalStatus: r.status,
+      failureStage: r.failureStage,
+      failureReason: r.failureReason?.slice(0, 300) ?? null,
+      operation: r.operation,
+      backupRecordId: r.backupId,
+      backupTimestampId: backup?.timestampId ?? null,
+      requestedBy: r.requestedBy,
+      requesterEmail: entries.find((e) => e.requestingSuperAdminEmail)?.requestingSuperAdminEmail ?? null,
+      createdAt: iso(r.createdAt),
+      codesSent: r.codeSendCount,
+      codeAttempts: r.codeAttempts,
+      codeVerifiedAt: iso(r.codeConsumedAt),
+      claimedAt: iso(r.claimedAt),
+      restoreCommittedAt: iso(r.restoreCommittedAt),
+      completedAt: iso(r.completedAt),
+      emergencyBackupId: r.emergencyBackupId,
+      ipAddresses,
+      events: entries.slice(-60).map((e) => ({ event: e.event, at: e.timestamp, ...(ipOf(e) ? { ip: ipOf(e) } : {}) })),
+    };
+    const data = {
+      action: "RESTORE_AUTHORIZATION_TRAIL",
+      entityType: "RestoreRequest",
+      entityId: r.id,
+      details,
+      ipAddress: lastWithContext ? ipOf(lastWithContext) : null,
+      userAgent: lastWithContext && typeof lastWithContext.details?.userAgent === "string" ? lastWithContext.details.userAgent : null,
+    };
+    try {
+      await deps.prisma.auditLog.create({ data: { ...data, userId: r.requestedBy } });
+    } catch {
+      // The requester's user row may not exist after a restore to an older backup (FK) — keep the record anyway.
+      await deps.prisma.auditLog.create({ data });
+    }
+  } catch (err) {
+    try {
+      appendRestoreLogEntry(
+        { requestId, timestamp: new Date().toISOString(), event: "AUTHORIZATION_TRAIL_FAILED", requestingSuperAdminId: "system", failureReason: sanitizeRestoreErrorMessage(err).slice(0, 300) },
+        deps.root,
+      );
+    } catch {
+      // nothing more can be done; the external log still holds every event
+    }
+  }
 }
 
 export function readManifestForRecord(root: string, record: BackupRecord): BackupManifest | null {
@@ -211,6 +330,7 @@ export async function expireStaleRestoreRequests(deps: Pick<RestoreFlowDeps, "pr
       } catch {
         // log failures are surfaced by the executor paths; expiry must still proceed
       }
+      await writeAuthorizationTrail(deps, r.id, event);
     }
   }
   return changed;
@@ -228,9 +348,14 @@ export async function createRestoreRequest(
   const config = readBackupConfig(deps.env);
   const blockers = restoreConfigurationBlockers(config);
   if (blockers.length) return fail("RESTORE_DISABLED", blockers.join(" "));
-  if (!isDeliverableEmail(actor.email)) return fail("EMAIL_NOT_DELIVERABLE", "Your account has no deliverable email address for the authorization code.");
   const binding = bindingFor(deps, actor);
   const now = deps.now();
+
+  const emailCheck = await verifiedRestoreEmail(deps, actor.id);
+  if (!emailCheck.ok) return emailCheck;
+  const sessionCheck = await requireFreshSession(deps, actor, now, config.restoreSessionMaxAgeMinutes);
+  if (!sessionCheck.ok) return sessionCheck;
+  const requesterEmail = emailCheck.email;
 
   await expireStaleRestoreRequests(deps);
 
@@ -274,10 +399,24 @@ export async function createRestoreRequest(
     requestId: request.id,
     event: "REQUEST_CREATED",
     requestingSuperAdminId: actor.id,
-    requestingSuperAdminEmail: actor.email,
+    requestingSuperAdminEmail: requesterEmail,
     selectedBackupId: record.id,
     selectedBackupTimestampId: record.timestampId,
     selectedBackupSha256: record.sha256,
+    details: actorContext(actor),
+  });
+
+  // Out-of-band, code-free alert to the owner/other SUPER_ADMINs. Best-effort: a failed alert is
+  // recorded but does not block a (possibly urgent) disaster recovery.
+  const alert = await sendRestoreRequestAlert(
+    { prisma: deps.prisma, mailer: deps.mailer, env: deps.env, now: deps.now },
+    { requestId: request.id, requesterEmail, backupTimestampId: record.timestampId, ipAddress: actor.ipAddress ?? null, userAgent: actor.userAgent ?? null },
+  );
+  log(deps, {
+    requestId: request.id,
+    event: alert.sent > 0 && alert.failed === 0 ? "REQUEST_ALERT_SENT" : "REQUEST_ALERT_FAILED",
+    requestingSuperAdminId: actor.id,
+    details: { recipientsNotified: alert.sent, recipientsFailed: alert.failed, skipped: alert.skipped ?? null },
   });
   return { ok: true, request: toRestoreRequestDTO(request) };
 }
@@ -291,7 +430,9 @@ export async function sendRestoreCode(
 ): Promise<FlowResult<{ request: RestoreRequestDTO }>> {
   const binding = bindingFor(deps, actor);
   const now = deps.now();
-  if (!isDeliverableEmail(actor.email)) return fail("EMAIL_NOT_DELIVERABLE", "No deliverable email address.");
+  const emailCheck = await verifiedRestoreEmail(deps, actor.id);
+  if (!emailCheck.ok) return emailCheck;
+  const recipient = emailCheck.email;
 
   const current = await deps.prisma.restoreRequest.findUnique({ where: { id: requestId } });
   if (!current) return fail("REQUEST_NOT_FOUND", "Restore request not found.");
@@ -308,13 +449,12 @@ export async function sendRestoreCode(
 
   const code = generateRestoreCode();
   const salt = generateCodeSalt();
-  const codeHash = hashRestoreCode(code, salt, {
-    requestId: current.id,
-    backupId: current.backupId,
-    requestedBy: actor.id,
-    sessionBinding: binding,
-    operation: current.operation,
-  });
+  const codeHash = hashRestoreCode(
+    code,
+    salt,
+    { requestId: current.id, backupId: current.backupId, requestedBy: actor.id, sessionBinding: binding, operation: current.operation },
+    codeKeyFor(deps),
+  );
   const codeExpiresAt = new Date(Math.min(now.getTime() + minutes(RESTORE_CODE_TTL_MINUTES), current.expiresAt.getTime()));
 
   const updated = await deps.prisma.restoreRequest.updateMany({
@@ -335,7 +475,7 @@ export async function sendRestoreCode(
   const record = await deps.prisma.backupRecord.findUnique({ where: { id: current.backupId } });
   const mail = deps.mailer
     ? await deps.mailer({
-        to: actor.email,
+        to: recipient,
         subject: "Bitoron.bd — Database Restore Authorization Code",
         template: "restore-authorization-code",
         relatedType: "RestoreRequest",
@@ -359,10 +499,11 @@ export async function sendRestoreCode(
       where: { id: current.id, status: "PENDING_CODE" },
       data: { status: "FAILED", failureStage: "CODE_DELIVERY", failureReason: "The authorization code email could not be delivered.", codeHash: null, codeSalt: null, completedAt: deps.now() },
     });
-    log(deps, { requestId: current.id, event: "CODE_SEND_FAILED", requestingSuperAdminId: actor.id, details: { sendCount: current.codeSendCount + 1 } });
+    log(deps, { requestId: current.id, event: "CODE_SEND_FAILED", requestingSuperAdminId: actor.id, details: { sendCount: current.codeSendCount + 1, ...actorContext(actor) } });
+    await writeAuthorizationTrail(deps, current.id, "CODE_DELIVERY_FAILED");
     return fail("EMAIL_SEND_FAILED", "The authorization code could not be emailed. The request was closed; you can start a new one.");
   }
-  log(deps, { requestId: current.id, event: "CODE_SENT", requestingSuperAdminId: actor.id, requestingSuperAdminEmail: actor.email, details: { sendCount: current.codeSendCount + 1 } });
+  log(deps, { requestId: current.id, event: "CODE_SENT", requestingSuperAdminId: actor.id, requestingSuperAdminEmail: recipient, details: { sendCount: current.codeSendCount + 1, ...actorContext(actor) } });
   const fresh = await deps.prisma.restoreRequest.findUniqueOrThrow({ where: { id: current.id } });
   return { ok: true, request: toRestoreRequestDTO(fresh) };
 }
@@ -403,13 +544,13 @@ export async function verifyRestoreCodeForRequest(
   }
 
   const row = consumed[0];
-  const matches = restoreCodeMatches(submittedCode, row.codeSalt, row.codeHash, {
-    requestId,
-    backupId: row.backupId,
-    requestedBy: actor.id,
-    sessionBinding: binding,
-    operation: row.operation,
-  });
+  const matches = restoreCodeMatches(
+    submittedCode,
+    row.codeSalt,
+    row.codeHash,
+    { requestId, backupId: row.backupId, requestedBy: actor.id, sessionBinding: binding, operation: row.operation },
+    codeKeyFor(deps),
+  );
 
   if (matches) {
     const verified = await deps.prisma.restoreRequest.updateMany({
@@ -423,7 +564,7 @@ export async function verifyRestoreCodeForRequest(
       },
     });
     if (verified.count !== 1) return fail("WRONG_STATE", "The request changed concurrently.");
-    log(deps, { requestId, event: "CODE_VERIFIED", requestingSuperAdminId: actor.id });
+    log(deps, { requestId, event: "CODE_VERIFIED", requestingSuperAdminId: actor.id, details: { attempts: Number(row.attempts), ...actorContext(actor) } });
     return { ok: true, request: toRestoreRequestDTO(await deps.prisma.restoreRequest.findUniqueOrThrow({ where: { id: requestId } })) };
   }
 
@@ -438,8 +579,9 @@ export async function verifyRestoreCodeForRequest(
     requestId,
     event: exhausted ? "CODE_ABORTED_TOO_MANY_ATTEMPTS" : "CODE_FAILED",
     requestingSuperAdminId: actor.id,
-    details: { attempts: Number(row.attempts) },
+    details: { attempts: Number(row.attempts), ...actorContext(actor) },
   });
+  if (exhausted) await writeAuthorizationTrail(deps, requestId, "TOO_MANY_ATTEMPTS");
   return exhausted ? fail("TOO_MANY_ATTEMPTS", "Too many failed attempts — the request was cancelled.") : fail("INVALID_CODE", "Incorrect code.");
 }
 
@@ -455,7 +597,8 @@ export async function abortRestoreRequest(deps: RestoreFlowDeps, actor: RestoreA
     if (r.requestedBy !== actor.id || r.sessionBinding !== binding) return fail("NOT_AUTHORIZED", "Only the requesting SUPER_ADMIN, in the same session, can cancel this request.");
     return fail("WRONG_STATE", `Request is ${r.status} and can no longer be cancelled.`);
   }
-  log(deps, { requestId, event: "REQUEST_ABORTED", requestingSuperAdminId: actor.id });
+  log(deps, { requestId, event: "REQUEST_ABORTED", requestingSuperAdminId: actor.id, details: actorContext(actor) });
+  await writeAuthorizationTrail(deps, requestId, "ABORTED_BY_REQUESTER");
   return { ok: true };
 }
 
@@ -495,9 +638,10 @@ export async function claimRestoreExecution(
       where: { id: requestId, status: "EXECUTION_CLAIMED" },
       data: { status: "FAILED", failureStage: "CLAIM", failureReason: "Another restore or trial restore holds the restore lock.", completedAt: deps.now() },
     });
+    await writeAuthorizationTrail(deps, requestId, "CLAIM_FAILED");
     return fail("RESTORE_IN_PROGRESS", "Another restore or trial restore is already running.");
   }
-  log(deps, { requestId, event: "EXECUTION_CLAIMED", requestingSuperAdminId: actor.id });
+  log(deps, { requestId, event: "EXECUTION_CLAIMED", requestingSuperAdminId: actor.id, details: actorContext(actor) });
   return { ok: true, request: toRestoreRequestDTO(await deps.prisma.restoreRequest.findUniqueOrThrow({ where: { id: requestId } })) };
 }
 
@@ -521,6 +665,7 @@ async function failRequest(
 ): Promise<void> {
   await transition(deps, request.id, from, { status: "FAILED", failureStage: stage, failureReason: reason.slice(0, 1000), completedAt: deps.now() });
   log(deps, { requestId: request.id, event, requestingSuperAdminId: request.requestedBy, failureReason: reason.slice(0, 1000) });
+  await writeAuthorizationTrail(deps, request.id, `FAILED_${stage}`);
   await sendBackupAlert(
     { prisma: deps.prisma, mailer: deps.mailer, env: deps.env, now: deps.now },
     { kind: "RESTORE_FAILED", subject: `Restore did not run (${stage})`, lines: [`Request ${request.id}`, reason.slice(0, 500), "Application data was NOT changed."], relatedId: request.id },
@@ -662,6 +807,7 @@ export async function executeRestoreRequest(deps: RestoreFlowDeps, requestId: st
       const reason = `Restore transaction rolled back — application data unchanged. Cause: ${sanitizeRestoreErrorMessage(restoreError).slice(0, 600)}`;
       await transition(deps, requestId, "RESTORING", { status: "FAILED", failureStage: "RESTORE", failureReason: reason, completedAt: deps.now() });
       log(deps, { requestId, event: "RESTORE_ROLLED_BACK", requestingSuperAdminId: actorId, failureReason: reason });
+      await writeAuthorizationTrail(deps, requestId, "RESTORE_ROLLED_BACK");
       await sendBackupAlert(
         { prisma: deps.prisma, mailer: deps.mailer, env: deps.env, now: deps.now },
         { kind: "RESTORE_FAILED", subject: "Restore failed and was rolled back", lines: [`Request ${requestId}`, reason], relatedId: requestId },
@@ -710,6 +856,8 @@ export async function executeRestoreRequest(deps: RestoreFlowDeps, requestId: st
     } catch {
       // AuditLog is a convenience mirror; the file log above is canonical.
     }
+    // Written after the commit, so it lands in the RESTORED AuditLog and survives the restore it records.
+    await writeAuthorizationTrail(deps, requestId, finalStatus);
     await sendBackupAlert(
       { prisma: deps.prisma, mailer: deps.mailer, env: deps.env, now: deps.now },
       {
@@ -736,6 +884,7 @@ export async function executeRestoreRequest(deps: RestoreFlowDeps, requestId: st
       } catch {
         // nothing more can be done
       }
+      await writeAuthorizationTrail(deps, requestId, committed ? "UNKNOWN_RECOVERY_REQUIRED" : "RESTORE_FAILED");
       await sendBackupAlert(
         { prisma: deps.prisma, mailer: deps.mailer, env: deps.env, now: deps.now },
         { kind: committed ? "RESTORE_UNKNOWN" : "RESTORE_FAILED", subject: committed ? "Restore outcome needs manual review" : "Restore failed before commit", lines: [`Request ${requestId}`, reason], relatedId: requestId },

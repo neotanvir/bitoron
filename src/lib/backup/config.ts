@@ -1,4 +1,5 @@
 import { resolveHealthCheckBaseUrl } from "./healthChecks";
+import { RESTORE_SESSION_MAX_AGE_MINUTES_DEFAULT } from "./restoreLimits";
 
 /**
  * Environment-derived configuration for the backup system. Every switch that
@@ -9,6 +10,7 @@ import { resolveHealthCheckBaseUrl } from "./healthChecks";
  *   BACKUP_RESTORE_TRIAL_ON_SCHEDULE "true" to run a trial after each scheduled backup (default: off)
  *   BACKUP_RESTORE_MAX_AGE_DAYS      newest restorable backup age (default 30)
  *   BACKUP_RESTORE_REQUESTS_PER_HOUR restore requests per SUPER_ADMIN per hour (default 5)
+ *   BACKUP_RESTORE_SESSION_MAX_AGE_MINUTES  max sign-in age of the requesting session (default 720)
  *   BACKUP_RETENTION_ENABLED         "true" to enable automatic (conservative) retention (default: DISABLED — nothing is deleted)
  *   BACKUP_MAX_AGE_HOURS             freshness warning threshold (default 26; critical at 2×)
  *   BACKUP_CRON_SECRET               bearer token for /api/internal/backups/* (≥ 32 chars; unset = endpoints disabled)
@@ -26,6 +28,8 @@ export interface BackupConfig {
   restoreMaxAgeDays: number;
   /** Max restore requests per SUPER_ADMIN per rolling hour (database-counted, not in-memory). */
   restoreRequestsPerHour: number;
+  /** A restore may only be requested from a session signed in within this many minutes. */
+  restoreSessionMaxAgeMinutes: number;
   retentionEnabled: boolean;
   freshnessWarnHours: number;
   freshnessCriticalHours: number;
@@ -52,6 +56,7 @@ export function readBackupConfig(env: Record<string, string | undefined> = proce
     trialOnSchedule: env.BACKUP_RESTORE_TRIAL_ON_SCHEDULE?.trim() === "true",
     restoreMaxAgeDays: positiveNumber(env.BACKUP_RESTORE_MAX_AGE_DAYS, 30),
     restoreRequestsPerHour: Math.trunc(positiveNumber(env.BACKUP_RESTORE_REQUESTS_PER_HOUR, 5)),
+    restoreSessionMaxAgeMinutes: positiveNumber(env.BACKUP_RESTORE_SESSION_MAX_AGE_MINUTES, RESTORE_SESSION_MAX_AGE_MINUTES_DEFAULT),
     // Opt-in (owner decision 2026-09-15): automatic deletion only when explicitly "true".
     retentionEnabled: env.BACKUP_RETENTION_ENABLED?.trim() === "true",
     freshnessWarnHours: warn,

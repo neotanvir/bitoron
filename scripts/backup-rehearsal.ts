@@ -1,4 +1,5 @@
 import assert from "node:assert";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -131,20 +132,30 @@ async function main() {
     const role = await prisma.role.upsert({ where: { name: "SUPER_ADMIN" }, create: { name: "SUPER_ADMIN" }, update: {} });
     const user = await prisma.user.upsert({
       where: { phone: "01700006001" },
-      create: { name: "Rehearsal Super Admin", phone: "01700006001", email: "rehearsal.super@test.bitoron.bd", status: "ACTIVE" },
-      update: {},
+      create: { name: "Rehearsal Super Admin", phone: "01700006001", email: "rehearsal.super@test.bitoron.bd", emailVerified: true, status: "ACTIVE" },
+      update: { emailVerified: true },
     });
     await prisma.userRole.upsert({ where: { userId_roleId: { userId: user.id, roleId: role.id } }, create: { userId: user.id, roleId: role.id }, update: {} });
     return user;
   })();
-  const actor = { id: superAdmin.id, email: superAdmin.email, sessionId: "rehearsal-session" };
+  const actor = { id: superAdmin.id, email: superAdmin.email, sessionId: "rehearsal-session", ipAddress: "127.0.0.1", userAgent: "backup-rehearsal" };
+  // Restores require a fresh sign-in session; restores also clear Session data, so (re)create it before each request.
+  const ensureFreshSession = async () => {
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await prisma.session.upsert({
+      where: { id: actor.sessionId },
+      create: { id: actor.sessionId, token: `rehearsal-${crypto.randomBytes(16).toString("hex")}`, userId: superAdmin.id, expiresAt },
+      update: { createdAt: new Date(), expiresAt },
+    });
+  };
   const codeFor = (id: string) => {
-    const m = [...mails].reverse().find((x) => x.relatedId === id);
+    const m = [...mails].reverse().find((x) => x.relatedId === id && x.template === "restore-authorization-code");
     const match = m?.text.match(/\b(\d{8})\b/);
     assert.ok(match, "authorization code email captured");
     return match[1];
   };
   const authorizeAndClaim = async (backupRecordId: string) => {
+    await ensureFreshSession();
     const created = await flowModule.createRestoreRequest(flow, actor, backupRecordId);
     if (!created.ok) throw new Error(`request refused: ${created.message}`);
     const id = created.request.id;

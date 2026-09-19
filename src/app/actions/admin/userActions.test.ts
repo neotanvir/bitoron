@@ -1,5 +1,8 @@
 import assert from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
 import { canManageUser } from "@/lib/admin/rbac";
+import { planUserProfileUpdate, type UserProfileSnapshot } from "@/lib/admin/userProfileUpdate";
 import { isPhoneEmail } from "@/lib/auth/validation";
 
 /**
@@ -151,6 +154,57 @@ export function runUserActionsRulesTests() {
     assert.strictEqual(isPhoneEmail("01711223344@phone.bitoron.bd"), true, "Phone email format detected");
     assert.strictEqual(isPhoneEmail("user@gmail.com"), false, "Standard email format detected");
     console.log("  ✅ PASS: 5. Phone email validation helper for reset password trigger");
+  }
+
+  // 6. Admin email change resets verification — for every target (SUPER_ADMIN and self included)
+  {
+    const verified: UserProfileSnapshot = { name: "Owner", email: "owner@example.com", phone: "01711111111", emailVerified: true };
+    const changed = planUserProfileUpdate(verified, { email: "attacker@example.net" });
+    assert.strictEqual(changed.emailChanged, true);
+    assert.strictEqual(changed.verificationReset, true);
+    assert.strictEqual(changed.data.email, "attacker@example.net");
+    assert.strictEqual(changed.data.emailVerified, false, "new address is not verified");
+    assert.strictEqual(changed.data.emailVerifiedAt, null, "verification timestamp cleared");
+    const cleared = planUserProfileUpdate(verified, { email: "" });
+    assert.ok(cleared.emailChanged && cleared.data.email === null && cleared.data.emailVerified === false, "removing the email also resets verification");
+    const unverified = planUserProfileUpdate({ ...verified, emailVerified: false }, { email: "new@example.com" });
+    assert.ok(unverified.emailChanged && !unverified.verificationReset && unverified.data.emailVerified === false, "already-unverified stays unverified");
+    console.log("  ✅ PASS: 6. changing a user's email resets emailVerified/emailVerifiedAt (no role exemption, self-edits included)");
+  }
+
+  // 7. Edits that do NOT change the address keep verification untouched
+  {
+    const verified: UserProfileSnapshot = { name: "Owner", email: "owner@example.com", phone: "01711111111", emailVerified: true };
+    for (const [label, input] of [
+      ["name only", { name: "Owner Renamed" }],
+      ["phone only", { phone: "01722222222" }],
+      ["email omitted", { name: "Owner" }],
+      ["same email re-saved", { email: "owner@example.com" }],
+      ["same email, different case/whitespace", { email: "  Owner@Example.COM " }],
+    ] as const) {
+      const plan = planUserProfileUpdate(verified, input);
+      assert.strictEqual(plan.emailChanged, false, `${label}: not an email change`);
+      assert.ok(!("emailVerified" in plan.data) && !("emailVerifiedAt" in plan.data), `${label}: verification fields untouched`);
+    }
+    console.log("  ✅ PASS: 7. name/phone edits and re-saving the same address keep existing verification");
+  }
+
+  // 8. Source guards: the only admin email-writing path goes through the reset helper; role and
+  //    self-profile actions never write email/verification fields.
+  {
+    const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    const userActions = read("src/app/actions/admin/userActions.ts");
+    const updateFn = userActions.slice(userActions.indexOf("export async function updateAdminUserAction"), userActions.indexOf("export async function setUserStatusAction"));
+    assert.ok(updateFn.includes("applyAdminUserProfileUpdate("), "updateAdminUserAction applies edits through applyAdminUserProfileUpdate");
+    assert.ok(!/prisma\.user\.update\(/.test(updateFn), "updateAdminUserAction does not write the user row directly");
+    const roleActions = read("src/app/actions/admin/roleActions.ts");
+    assert.ok(!/\buser\.(update|updateMany|upsert|create)\(/.test(roleActions), "role changes never write the User row (so email/verification cannot change)");
+    assert.ok(/userRole\.(deleteMany|create)\(/.test(roleActions), "role changes only rewrite UserRole rows");
+    assert.ok(!/emailVerified/.test(roleActions), "role actions never reference emailVerified");
+    const profileActions = read("src/app/actions/account/profileActions.ts");
+    const profileWrites = profileActions.match(/prisma\.user\.update\(\{[\s\S]*?data:\s*\{([\s\S]*?)\}/g) ?? [];
+    assert.ok(profileWrites.length > 0 && profileWrites.every((w) => !/\bemail(Verified|VerifiedAt)?\s*:/.test(w.split("data:")[1] ?? "")), "self profile updates never write email or verification fields");
+    console.log("  ✅ PASS: 8. only the reset-enforcing helper changes emails in admin edits; role/profile actions cannot touch verification");
   }
 
   console.log("✅ ALL USER ACTIONS PRIVILEGE BOUNDARY TESTS PASSED!\n");

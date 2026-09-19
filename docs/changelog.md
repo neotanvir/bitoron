@@ -276,6 +276,20 @@ All notable changes to this project are documented here. Format follows
   returns the order already created instead of creating a duplicate or
   double-deducting inventory.
 
+### Security
+- Restore authorization hardening (restores remain disabled in production): authorization codes are
+  stored as HMAC-SHA256 with a key derived from the server secret (a leaked row can no longer be
+  brute-forced offline); a restore can only be requested by a SUPER_ADMIN with a verified email from
+  a session signed in within 12 hours (`BACKUP_RESTORE_SESSION_MAX_AGE_MINUTES`); the owner and other
+  SUPER_ADMINs get a code-free "restore requested" alert; up to 5 code attempts per request (was 3;
+  codes stay 8 digits, 10 minutes); every finished request leaves a `RESTORE_AUTHORIZATION_TRAIL`
+  audit record that survives the restore; audit rows now record the request IP and browser.
+- Changing a user's email in the admin user editor now resets `emailVerified`/`emailVerifiedAt`
+  (for every account, including SUPER_ADMINs and self-edits) and is audited
+  (`USER_EMAIL_VERIFICATION_RESET`, without the addresses). Previously an edited address kept the old
+  "verified" status, which would have let verified-email-only flows such as restore codes reach an
+  unproven inbox. Name/phone/role edits and re-saving the same address keep verification.
+
 ### Fixed
 - A database restore now refuses to start (before anything is dropped) when the live database
   contains an application table or standalone sequence that is not in the selected backup, instead
