@@ -291,6 +291,10 @@ All notable changes to this project are documented here. Format follows
   unproven inbox. Name/phone/role edits and re-saving the same address keep verification.
 
 ### Fixed
+- A restore's `restoreCommittedAt` now records when the restore actually committed. It used
+  PostgreSQL `now()`, which is frozen at the start of the restore transaction, so it showed the
+  start of a (possibly minutes-long) load; a staging rehearsal recorded 12:26:52 for a commit at
+  12:35:21. `startedAt` is unchanged.
 - A database restore now refuses to start (before anything is dropped) when the live database
   contains an application table or standalone sequence that is not in the selected backup, instead
   of silently dropping it. Restores remain disabled in production.

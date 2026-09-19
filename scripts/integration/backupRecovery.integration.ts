@@ -593,11 +593,43 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
     ctx.httpStatus.value = 500;
     const hcId = await authorize(A, snapshot.recordId!);
     assert.ok((await claimRestoreExecution(flow, A, hcId)).ok);
-    const hcRun = await executeRestoreRequest(flow, hcId);
+    const claimedRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: hcId } });
+    // G12b: hold the transaction open 1.5 s after the swap, just before the commit marker is written.
+    const markerDelayMs = 1500;
+    let swapFinishedAt = 0;
+    const hcRun = await executeRestoreRequest(
+      {
+        ...flow,
+        restoreHooks: {
+          onStage: async (s) => {
+            if (s !== "moved") return;
+            await new Promise((res) => setTimeout(res, markerDelayMs));
+            swapFinishedAt = Date.now();
+          },
+        },
+      },
+      hcId,
+    );
     assert.strictEqual(hcRun?.status, "RESTORED_HEALTH_CHECK_FAILED", "never COMPLETED when health checks fail");
     assert.strictEqual(hcRun?.restoreCommitted, true);
     ctx.httpStatus.value = 200;
     console.log("  ✅ PASS: G12 committed restore with failing health checks ends RESTORED_HEALTH_CHECK_FAILED, not COMPLETED");
+
+    const hcRow = await prisma.restoreRequest.findUniqueOrThrow({ where: { id: hcId } });
+    assert.ok(swapFinishedAt > 0, "the moved hook ran");
+    assert.ok(hcRow.restoreCommittedAt, "restoreCommittedAt set");
+    // Same host clock; 250 ms allows for timestamp rounding between Node and PostgreSQL.
+    assert.ok(
+      hcRow.restoreCommittedAt!.getTime() >= swapFinishedAt - 250,
+      `restoreCommittedAt (${hcRow.restoreCommittedAt!.toISOString()}) is after the swap finished (${new Date(swapFinishedAt).toISOString()}), not the transaction start`,
+    );
+    assert.ok(
+      hcRow.restoreCommittedAt!.getTime() - hcRow.startedAt!.getTime() >= markerDelayMs,
+      "restoreCommittedAt is at least the in-transaction delay after startedAt",
+    );
+    assert.strictEqual(hcRow.startedAt?.getTime(), claimedRow.startedAt?.getTime(), "startedAt unchanged by execution (still the claim time)");
+    assert.strictEqual(hcRow.startedAt?.getTime(), hcRow.claimedAt?.getTime(), "startedAt equals claimedAt");
+    console.log("  ✅ PASS: G12b restoreCommittedAt records the actual completion time; startedAt is unchanged");
 
     // G13. Full successful restore through the server actions (UI path).
     await ensureSessions(); // G12 committed a restore, which cleared Session data

@@ -255,7 +255,9 @@ Executed on the application server after the claim (stages are written to the ex
    live. Supabase schemas are untouched.
 4. **Atomicity:** PostgreSQL DDL is transactional, so any failure — including a crash or lost
    connection before COMMIT — leaves the database exactly as it was. The commit marker is inside the
-   same transaction, so "`restoreCommittedAt` is set" ⇔ "the restore committed".
+   same transaction, so "`restoreCommittedAt` is set" ⇔ "the restore committed". It is the
+   transaction's last statement and records `clock_timestamp()` — the actual completion time — not
+   `now()`, which PostgreSQL freezes at the transaction's start. `startedAt` is the execution claim time.
 5. **Health checks** (§11). All pass ⇒ `COMPLETED`. Any failure ⇒ `RESTORED_HEALTH_CHECK_FAILED`
    (data **was** restored; the emergency backup is the rollback point).
 6. External log + AuditLog mirror + alert email.

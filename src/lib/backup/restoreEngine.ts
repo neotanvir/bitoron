@@ -400,10 +400,12 @@ export async function restoreApplication(params: {
       if (countProblems.length > 0) throw new RestoreValidationError(countProblems);
       await params.hooks?.onStage?.("moved");
 
-      // 4. Commit marker, inside the same transaction.
+      // 4. Commit marker, inside the same transaction and as its last statement before COMMIT.
+      // clock_timestamp(), not now(): now() is frozen at the transaction's START, which would date
+      // the commit to before the (possibly minutes-long) load and swap.
       const marked = await sql.exec(
         `UPDATE ${quoteIdent(pub)}."RestoreRequest"
-            SET "status" = 'POST_CHECKS', "restoreCommittedAt" = now(), "updatedAt" = now()
+            SET "status" = 'POST_CHECKS', "restoreCommittedAt" = clock_timestamp(), "updatedAt" = clock_timestamp()
           WHERE "id" = $1 AND "status" = 'RESTORING'`,
         params.requestId,
       );
