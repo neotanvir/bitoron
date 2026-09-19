@@ -520,13 +520,42 @@ export async function runBackupRecoveryIntegrationTests(prisma: PrismaClient, ur
 
     // G9. Failed email delivery closes the request instead of blocking future restores.
     ctx.mailFail.value = true;
+    const mailsBeforeMailReq = ctx.mails.length;
     const mailReq = await createRestoreRequest(flow, A, target);
-    assert.ok(mailReq.ok);
+    assert.ok(mailReq.ok, "request creation still succeeds when every alert delivery fails");
     const mailId = mailReq.ok ? mailReq.request.id : "";
+    const alertAttempts = ctx.mails.slice(mailsBeforeMailReq).filter((m) => m.template === "restore-request-alert" && m.relatedId === mailId);
+    assert.ok(alertAttempts.length >= 2, "every alert recipient was attempted despite the failures");
     const mailRes = await sendRestoreCode(flow, A, mailId);
     assert.ok(!mailRes.ok && mailRes.reason === "EMAIL_SEND_FAILED");
     assert.strictEqual((await prisma.restoreRequest.findUniqueOrThrow({ where: { id: mailId } })).status, "FAILED");
     ctx.mailFail.value = false;
+
+    // G9b. The alert failure is recorded with non-identifying counts in the external log AND the durable trail.
+    const mailLog = fs
+      .readFileSync(path.join(root, "restore_log.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.requestId === mailId);
+    assert.deepStrictEqual(mailLog.map((e) => e.event), ["REQUEST_CREATED", "REQUEST_ALERT_FAILED", "CODE_SEND_FAILED"], "restore log order is unchanged");
+    const expectedDelivery = { recipientsNotified: 0, recipientsFailed: alertAttempts.length, skipped: null };
+    assert.deepStrictEqual(mailLog[1].details, expectedDelivery, "restore log keeps the alert delivery counts");
+    const mailTrail = await trailFor(prisma, mailId);
+    assert.ok(mailTrail, "authorization trail written for the failed request");
+    const trailAlert = (mailTrail.details.events as Array<Record<string, unknown>>).find((e) => e.event === "REQUEST_ALERT_FAILED");
+    assert.ok(trailAlert, "trail records REQUEST_ALERT_FAILED");
+    assert.ok(typeof trailAlert.at === "string", "trail event keeps its timestamp");
+    assert.deepStrictEqual(Object.keys(trailAlert).sort(), ["at", "event", "recipientsFailed", "recipientsNotified", "skipped"], "trail keeps exactly the delivery counts — nothing else");
+    assert.deepStrictEqual(
+      { recipientsNotified: trailAlert.recipientsNotified, recipientsFailed: trailAlert.recipientsFailed, skipped: trailAlert.skipped },
+      expectedDelivery,
+      "trail delivery counts match the restore log",
+    );
+    assert.ok(!JSON.stringify(trailAlert).includes("@"), "trail alert entry contains no email address");
+    const otherEvents = (mailTrail.details.events as Array<Record<string, unknown>>).filter((e) => e.event !== "REQUEST_ALERT_FAILED");
+    assert.ok(otherEvents.every((e) => !("recipientsFailed" in e)), "delivery counts only on alert events");
+    console.log("  ✅ PASS: G9b alert delivery failure recorded as REQUEST_ALERT_FAILED with counts in the restore log and the durable trail; no addresses");
     const afterMail = await createRestoreRequest(flow, A, target);
     assert.ok(afterMail.ok, "a new request can be created after a delivery failure");
     await prisma.restoreRequest.updateMany({ where: { id: afterMail.ok ? afterMail.request.id : "" }, data: { status: "ABORTED" } });

@@ -49,6 +49,7 @@ import { runBackupActionsRbacGuardTests } from "../src/app/actions/admin/backupA
 import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 import { runRestoreTimestampGuardTests } from "../src/lib/backup/restoreEngine.test";
+import { runRestoreRequestAlertTests } from "../src/lib/backup/notifications.test";
 import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
 import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
 import { runProductSaveFeedbackGuardTests } from "../src/components/admin/products/productSaveFeedback.test";
@@ -178,6 +179,13 @@ async function main() {
     runRestoreTimestampGuardTests();
   } catch (error) {
     console.error("❌ Restore Timestamp Source-Guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runRestoreRequestAlertTests();
+  } catch (error) {
+    console.error("❌ Restore Request Alert suite failed:", error);
     hasErrors = true;
   }
 

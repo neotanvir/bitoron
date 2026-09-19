@@ -5,7 +5,7 @@ import { readBackupConfig, restoreConfigurationBlockers } from "./config";
 import { runPostRestoreHealthChecks, type HealthCheckResult } from "./healthChecks";
 import { acquireJobLock, heartbeatJobLock, releaseJobLock, LOCK_KEYS } from "./jobLock";
 import { isBackupManifest, type BackupManifest } from "./manifest";
-import { sendBackupAlert, sendRestoreRequestAlert, type Mailer } from "./notifications";
+import { RESTORE_REQUEST_ALERT_SKIP_REASONS, sendBackupAlert, sendRestoreRequestAlert, type Mailer } from "./notifications";
 import { createSftpRemoteFs, mirrorRestoreLogOffsite, resolveOffsiteConfig, type OffsiteConfig, type RemoteFs } from "./offsite";
 import { MANIFEST_FILENAME, artifactFileName, backupFilePath, isValidBackupId } from "./paths";
 import {
@@ -184,6 +184,18 @@ export async function writeAuthorizationTrail(deps: Pick<RestoreFlowDeps, "prism
       entries = [];
     }
     const ipOf = (e: RestoreLogEntry) => (typeof e.details?.ipAddress === "string" ? e.details.ipAddress : null);
+    // Restore-request alert delivery counts survive the restore here (EmailLog rows do not). Copied field
+    // by field from a whitelist so only non-identifying metadata is kept — never addresses or content.
+    const alertDeliveryOf = (e: RestoreLogEntry) => {
+      if (e.event !== "REQUEST_ALERT_SENT" && e.event !== "REQUEST_ALERT_FAILED") return {};
+      const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+      const skipped = e.details?.skipped;
+      return {
+        recipientsNotified: count(e.details?.recipientsNotified),
+        recipientsFailed: count(e.details?.recipientsFailed),
+        skipped: typeof skipped === "string" && (RESTORE_REQUEST_ALERT_SKIP_REASONS as readonly string[]).includes(skipped) ? skipped : null,
+      };
+    };
     const ipAddresses = [...new Set(entries.map(ipOf).filter((ip): ip is string => !!ip))];
     const lastWithContext = [...entries].reverse().find((e) => ipOf(e));
     const backup = await deps.prisma.backupRecord.findUnique({ where: { id: r.backupId }, select: { timestampId: true } });
@@ -209,7 +221,7 @@ export async function writeAuthorizationTrail(deps: Pick<RestoreFlowDeps, "prism
       completedAt: iso(r.completedAt),
       emergencyBackupId: r.emergencyBackupId,
       ipAddresses,
-      events: entries.slice(-60).map((e) => ({ event: e.event, at: e.timestamp, ...(ipOf(e) ? { ip: ipOf(e) } : {}) })),
+      events: entries.slice(-60).map((e) => ({ event: e.event, at: e.timestamp, ...(ipOf(e) ? { ip: ipOf(e) } : {}), ...alertDeliveryOf(e) })),
     };
     const data = {
       action: "RESTORE_AUTHORIZATION_TRAIL",
