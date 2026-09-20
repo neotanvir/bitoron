@@ -3,7 +3,12 @@
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth/serverAuth";
 import { AuditLogService } from "@/lib/services/AuditLogService";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+// Product and category writes change which ids belong in a homepage rail and
+// which categories are featured — the only catalog structure that is cached.
+// revalidatePath does not clear unstable_cache entries, so the tag is
+// revalidated alongside it. See lib/cache/publicCatalogCache.ts.
+import { PUBLIC_CATALOG_TAG } from "@/lib/cache/publicCatalogCache";
 import { Prisma, type ProductStatus } from "@prisma/client";
 import { getMediaUrl } from "@/lib/media";
 import { ensureProductMediaFolder } from "@/lib/media/productFolder";
@@ -697,6 +702,7 @@ export async function createAdminProductAction(
     revalidatePath("/admin/products");
     revalidatePath("/products");
     revalidatePath("/");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true, productId };
   } catch (error) {
     return handleActionError(error, "Failed to create product.");
@@ -959,6 +965,7 @@ export async function updateAdminProductAction(
     revalidatePath("/admin/products");
     revalidatePath("/products");
     revalidatePath("/");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true };
   } catch (error) {
     return handleActionError(error, "Failed to update product.");
@@ -992,6 +999,7 @@ export async function deleteAdminProductAction(
 
     revalidatePath("/admin/products");
     revalidatePath("/products");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to delete product.";
@@ -1049,6 +1057,7 @@ export async function createCategoryAction(input: {
     });
 
     revalidatePath("/admin/categories");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true, category };
   } catch (error) {
     return handleActionError(error, "Failed to create category.");
@@ -1143,6 +1152,7 @@ export async function updateCategoryAction(
     });
 
     revalidatePath("/admin/categories");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true, category };
   } catch (error) {
     return handleActionError(error, "Failed to update category.");
@@ -1165,6 +1175,7 @@ export async function deleteCategoryAction(id: string) {
     });
 
     revalidatePath("/admin/categories");
+    revalidateTag(PUBLIC_CATALOG_TAG);
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to delete category.";

@@ -1,9 +1,25 @@
 import { PrismaSystemSettingRepository } from "@/lib/repositories/prisma";
 import { prisma } from "@/lib/prisma";
+import { cachePublicCatalogRead } from "@/lib/cache/publicCatalogCache";
 import { normalizeCategoryCount } from "./categoryCount";
 
 const SETTING_KEY = "homepage_sec_featured_categories";
 const repository = new PrismaSystemSettingRepository();
+
+/**
+ * The category pool the homepage picks from. Public, viewer-independent, and
+ * carries no pricing or stock — it changes only through admin category writes,
+ * which revalidate the shared catalog tag. See publicCatalogCache.
+ */
+const getActiveCategoriesForDisplay = cachePublicCatalogRead(
+  ["homepage-active-categories"],
+  async () =>
+    prisma.category.findMany({
+      where: { deletedAt: null },
+      orderBy: { position: "asc" },
+      select: { id: true, name: true, slug: true, imageUrl: true },
+    }),
+);
 
 export interface FeaturedCategoriesConfig {
   title: string;
@@ -86,11 +102,7 @@ export async function getFeaturedCategoriesForHomepage(): Promise<{
 
   const targetCount = config.itemCount;
 
-  const allActiveCategories = await prisma.category.findMany({
-    where: { deletedAt: null },
-    orderBy: { position: "asc" },
-    select: { id: true, name: true, slug: true, imageUrl: true },
-  });
+  const allActiveCategories = await getActiveCategoriesForDisplay();
 
   const categoryMap = new Map(allActiveCategories.map((c) => [c.id, c]));
   const selected: FeaturedCategoryDisplayItem[] = [];

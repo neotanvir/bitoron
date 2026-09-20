@@ -27,6 +27,7 @@ import { runRelatedProductsTests } from "../src/lib/services/relatedProducts.tes
 import { runCatalogImagePayloadTests } from "../src/lib/services/catalogImagePayload.test";
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runSessionBootstrapTests } from "../src/lib/auth/sessionBootstrap.test";
+import { runPublicCatalogCacheTests } from "../src/lib/cache/publicCatalogCache.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
@@ -414,6 +415,13 @@ async function main() {
     runSessionBootstrapTests();
   } catch (error) {
     console.error("❌ Guest Session Bootstrap suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runPublicCatalogCacheTests();
+  } catch (error) {
+    console.error("❌ Public Catalog Cache suite failed:", error);
     hasErrors = true;
   }
 
