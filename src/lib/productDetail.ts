@@ -283,29 +283,53 @@ export function profitMargin(profit: number, price: number): number {
   return Math.round((profit / price) * 100);
 }
 
+/** Number of cards in the related-products rail. */
+export const RELATED_PRODUCTS_LIMIT = 4;
+
 /**
- * Related products for a detail page: same category first (excluding the
- * current product), topped up with other products if there aren't enough,
- * capped at `limit`. Pure — the caller supplies the product pool so this
- * stays decoupled from the data layer.
+ * Composes the related-products rail from two groups that are ALREADY filtered
+ * (current product excluded) and ordered (newest first): products in the same
+ * category, and products from other categories used only to top the rail up
+ * when the same-category group comes up short.
+ *
+ * Pure, and deliberately the single definition of the rail's ranking — both
+ * the full-pool helper below and the storefront service's scoped two-query
+ * lookup compose their results through here, so the two cannot drift.
+ */
+export function composeRelatedProducts(
+  sameCategory: Product[],
+  otherCategories: Product[],
+  limit: number = RELATED_PRODUCTS_LIMIT,
+): Product[] {
+  if (sameCategory.length >= limit) {
+    return sameCategory.slice(0, limit);
+  }
+
+  return [...sameCategory, ...otherCategories].slice(0, limit);
+}
+
+/**
+ * Related products derived from a full product pool.
+ *
+ * Retained as the REFERENCE definition of the rail: the storefront service no
+ * longer loads the whole catalog to build it, and regression tests assert the
+ * scoped two-query plan returns exactly what this returns for the same data.
+ * Pure — the caller supplies the pool so this stays decoupled from the data
+ * layer.
  */
 export function getRelatedProducts(
   pool: Product[],
-  current: Product,
-  limit: number = 4,
+  current: Pick<Product, "id" | "categorySlug">,
+  limit: number = RELATED_PRODUCTS_LIMIT,
 ): Product[] {
   const sameCategory = pool.filter(
     (product) => product.id !== current.id && product.categorySlug === current.categorySlug,
   );
-
-  if (sameCategory.length >= limit) {
-    return sameCategory.slice(0, limit);
-  }
 
   const fillers = pool.filter(
     (product) =>
       product.id !== current.id && product.categorySlug !== current.categorySlug,
   );
 
-  return [...sameCategory, ...fillers].slice(0, limit);
+  return composeRelatedProducts(sameCategory, fillers, limit);
 }

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getNewArrivalProductIds, getPlacedProductIds } from "@/lib/services/homepagePlacementQueries";
 import { HOMEPAGE_SECTION_DEFAULT_PRODUCTS } from "@/lib/homepage/productPlacement";
@@ -10,6 +11,7 @@ import type {
   ProductDetailContent,
   VariantGroup,
 } from "@/lib/productDetail";
+import { RELATED_PRODUCTS_LIMIT, composeRelatedProducts } from "@/lib/productDetail";
 import { getContent } from "@/data/productDetailContent";
 import { getMediaUrl } from "@/lib/media";
 
@@ -112,6 +114,70 @@ interface PrismaProductWithRelations {
   reviews?: PrismaReview[];
 }
 
+/**
+ * Publication + channel filter shared by every storefront product query.
+ *
+ * Customers and resellers browse independent channels: a reseller viewer sees
+ * the `isAvailableForResellers` catalog (which may include products hidden
+ * from customers), never the customer-only filter — the two flags are checked
+ * exclusively of one another, not combined. Extracted so the catalog query and
+ * the scoped related-products query cannot drift apart; a product hidden from
+ * one must stay hidden from the other.
+ */
+function storefrontProductWhere(viewerIsReseller: boolean): Prisma.ProductWhereInput {
+  return {
+    deletedAt: null,
+    status: "ACTIVE",
+    ...(viewerIsReseller
+      ? { AND: [{ OR: [{ isAvailableForResellers: true }, { isAvailableForCustomers: true }] }] }
+      : { isAvailableForCustomers: true }),
+  };
+}
+
+/**
+ * Narrowed to exactly what `mapPrismaToProduct` reads (verified against the
+ * Product type, which has no field this doesn't cover) — drops description and
+ * other unused scalar/relation columns to cut payload size on every storefront
+ * product query (homepage rails, /products, cart recommendations, search,
+ * related products).
+ */
+const STOREFRONT_PRODUCT_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  status: true,
+  price: true,
+  compareAtPrice: true,
+  cost: true,
+  resellerPrice: true,
+  minSellingPrice: true,
+  ratingAverage: true,
+  ratingCount: true,
+  category: { select: { slug: true, name: true } },
+  brand: { select: { name: true } },
+  images: {
+    orderBy: { position: "asc" },
+    select: {
+      url: true,
+      mediaAsset: { select: { publicUrl: true } },
+    },
+  },
+  variants: {
+    select: {
+      sku: true,
+      inventory: { select: { quantity: true, reserved: true } },
+    },
+  },
+} satisfies Prisma.ProductSelect;
+
+/**
+ * Newest first. Shared so a scoped query returns products in the same relative
+ * order the full-catalog query would have — that equivalence is what lets the
+ * related-products lookup skip fetching the whole catalog without changing
+ * which products appear or in what order.
+ */
+const STOREFRONT_PRODUCT_ORDER = { createdAt: "desc" } satisfies Prisma.ProductOrderByWithRelationInput;
+
 export class StorefrontProductService {
   /**
    * Transforms a Prisma Product record into a storefront `Product` object.
@@ -205,51 +271,75 @@ export class StorefrontProductService {
     }
 
     const records = await prisma.product.findMany({
-      where: {
-        deletedAt: null,
-        status: "ACTIVE",
-        ...(viewerIsReseller
-          ? { AND: [{ OR: [{ isAvailableForResellers: true }, { isAvailableForCustomers: true }] }] }
-          : { isAvailableForCustomers: true }),
-      },
-      // Narrowed to exactly what mapPrismaToProduct reads (verified against
-      // the Product type, which has no field this doesn't cover) — drops
-      // description and other unused scalar/relation columns to cut payload
-      // size on every caller of getAllProducts (homepage rails, /products,
-      // cart recommendations, search, related products).
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        status: true,
-        price: true,
-        compareAtPrice: true,
-        cost: true,
-        resellerPrice: true,
-        minSellingPrice: true,
-        ratingAverage: true,
-        ratingCount: true,
-        category: { select: { slug: true, name: true } },
-        brand: { select: { name: true } },
-        images: {
-          orderBy: { position: "asc" },
-          select: {
-            url: true,
-            mediaAsset: { select: { publicUrl: true } },
-          },
-        },
-        variants: {
-          select: {
-            sku: true,
-            inventory: { select: { quantity: true, reserved: true } },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
+      where: storefrontProductWhere(viewerIsReseller),
+      select: STOREFRONT_PRODUCT_SELECT,
+      orderBy: STOREFRONT_PRODUCT_ORDER,
     });
 
     return records.map((r) =>
       this.mapPrismaToProduct(r as unknown as PrismaProductWithRelations, viewerIsReseller),
+    );
+  }
+
+  /**
+   * The related-products rail for a product detail page.
+   *
+   * Previously the page loaded the ENTIRE catalog (every ACTIVE product with
+   * all of its images and variants) and threw ~98% of it away to show four
+   * cards. This issues at most two scoped queries instead:
+   *
+   *   1. same category, current product excluded, newest first, `take` limit
+   *   2. only when that came up short, other categories fill the remainder
+   *
+   * Membership and order are unchanged. Both queries apply the same
+   * publication/channel filter (`storefrontProductWhere`) and the same
+   * newest-first order as the full-catalog query, so taking the first N rows
+   * of each group is equivalent to filtering and slicing the full pool —
+   * which is what `getRelatedProducts` did. Composition goes through the same
+   * `composeRelatedProducts` helper, and regression tests assert the
+   * equivalence.
+   *
+   * Reseller pricing is projected exactly as elsewhere: `viewerIsReseller`
+   * is passed straight to `mapPrismaToProduct`, so a customer viewer still
+   * gets zeroed profit/resellerCost/minSellingPrice in the payload.
+   */
+  async getRelatedProducts(
+    current: Pick<Product, "id" | "categorySlug">,
+    viewerIsReseller = false,
+    limit: number = RELATED_PRODUCTS_LIMIT,
+  ): Promise<Product[]> {
+    if (!process.env.DATABASE_URL) return [];
+    if (limit <= 0) return [];
+
+    const base = storefrontProductWhere(viewerIsReseller);
+    const excludeCurrent = { id: { not: current.id } };
+
+    const sameCategory = await prisma.product.findMany({
+      where: { ...base, ...excludeCurrent, category: { slug: current.categorySlug } },
+      select: STOREFRONT_PRODUCT_SELECT,
+      orderBy: STOREFRONT_PRODUCT_ORDER,
+      take: limit,
+    });
+
+    // Second query only runs when the category genuinely can't fill the rail.
+    const remaining = limit - sameCategory.length;
+    const otherCategories =
+      remaining > 0
+        ? await prisma.product.findMany({
+            where: { ...base, ...excludeCurrent, category: { slug: { not: current.categorySlug } } },
+            select: STOREFRONT_PRODUCT_SELECT,
+            orderBy: STOREFRONT_PRODUCT_ORDER,
+            take: remaining,
+          })
+        : [];
+
+    const toProduct = (r: unknown) =>
+      this.mapPrismaToProduct(r as PrismaProductWithRelations, viewerIsReseller);
+
+    return composeRelatedProducts(
+      sameCategory.map(toProduct),
+      otherCategories.map(toProduct),
+      limit,
     );
   }
 

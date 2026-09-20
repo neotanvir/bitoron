@@ -18,7 +18,6 @@ import VariantSelectionProvider from "@/components/product-details/VariantSelect
 import MobilePurchaseBar from "@/components/product-details/MobilePurchaseBar";
 import ProductViewTracker from "@/components/product-details/ProductViewTracker";
 import { storefrontProductService } from "@/lib/services/storefrontProductService";
-import { getRelatedProducts } from "@/lib/productDetail";
 import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
 import { isResellerVisibleRole } from "@/lib/auth/resellerRoles";
 import { getDeliveryCharges } from "@/lib/delivery/settings";
@@ -79,14 +78,15 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     redirect(`/products/${product.slug}`);
   }
 
-  const [allProducts, deliveryCharges, viewerReviewState] = await Promise.all([
-    storefrontProductService.getAllProducts(viewerIsReseller),
+  const [relatedProducts, deliveryCharges, viewerReviewState] = await Promise.all([
+    // Scoped query — same category first, topped up from other categories.
+    // This used to load the entire catalog just to pick four cards.
+    storefrontProductService.getRelatedProducts(product, viewerIsReseller),
     getDeliveryCharges(),
     // Resolved server-side so the form never decides authentication itself.
     getViewerReviewStateAction(product.id),
   ]);
   const categoryLabel = product.categorySlug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-  const relatedProducts = getRelatedProducts(allProducts, product);
   const productUrl = `${SITE_ORIGIN}/products/${product.slug}`;
 
   // JSON-LD structured data for rich results.
