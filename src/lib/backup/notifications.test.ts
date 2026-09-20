@@ -1,12 +1,28 @@
 import assert from "node:assert";
 import type { PrismaClient } from "@prisma/client";
-import { RESTORE_REQUEST_ALERT_SKIP_REASONS, sendRestoreRequestAlert, type MailMessage } from "./notifications";
+import { RESTORE_REQUEST_ALERT_SKIP_REASONS, resolveAlertRecipients, sendBackupAlert, sendRestoreRequestAlert, type MailMessage } from "./notifications";
 
 /**
  * sendRestoreRequestAlert delivery semantics: best-effort, every recipient
  * attempted even when one fails, the requester never alerted, and the
- * skipped cases reported with fixed, non-identifying reasons.
+ * skipped cases reported with fixed, non-identifying reasons. Also the
+ * SUPER_ADMIN fallback used for backup/restore outcome alerts when
+ * BACKUP_ALERT_EMAILS is unset.
  */
+
+/** Honours the `user.status` filter of the query, like the database would. */
+function statusAwarePrisma(admins: Array<{ email: string; status: string }>, calls: { findMany: number }): PrismaClient {
+  return {
+    userRole: {
+      findMany: async (args: { where?: { user?: { status?: string } } }) => {
+        calls.findMany++;
+        const wanted = args.where?.user?.status;
+        return admins.filter((a) => !wanted || a.status === wanted).map((a) => ({ user: { email: a.email, status: a.status } }));
+      },
+    },
+    systemSetting: { findUnique: async () => null, upsert: async () => null },
+  } as unknown as PrismaClient;
+}
 
 function fakePrisma(adminEmails: string[], calls: { findMany: number }): PrismaClient {
   return {
@@ -91,6 +107,55 @@ export async function runRestoreRequestAlertTests() {
   {
     for (const r of RESTORE_REQUEST_ALERT_SKIP_REASONS) assert.ok(/^[a-z ]+$/.test(r), `skip reason "${r}" is a plain fixed phrase`);
     console.log("  ✅ PASS: 4. skip reasons are fixed phrases with no identifying data");
+  }
+
+  // 5. Outcome-alert fallback (BACKUP_ALERT_EMAILS unset): only ACTIVE SUPER_ADMINs, phone sentinels excluded.
+  {
+    const calls = { findMany: 0 };
+    const recipients = await resolveAlertRecipients(
+      statusAwarePrisma(
+        [
+          { email: "owner@example.com", status: "ACTIVE" },
+          { email: "suspended@example.com", status: "SUSPENDED" },
+          { email: "inactive@example.com", status: "INACTIVE" },
+          { email: "8801700000000@phone.bitoron.bd", status: "ACTIVE" },
+        ],
+        calls,
+      ),
+      {},
+    );
+    assert.deepStrictEqual(recipients, ["owner@example.com"], "suspended/inactive SUPER_ADMINs and phone sentinels never receive alerts");
+    console.log("  ✅ PASS: 5. SUPER_ADMIN alert fallback reaches only ACTIVE admins with a real address");
+  }
+
+  // 6. Configured BACKUP_ALERT_EMAILS replaces the fallback (no SUPER_ADMIN lookup).
+  {
+    const calls = { findMany: 0 };
+    const recipients = await resolveAlertRecipients(statusAwarePrisma([{ email: "owner@example.com", status: "ACTIVE" }], calls), {
+      BACKUP_ALERT_EMAILS: "ops@example.com, ops@example.com, not-an-address",
+    });
+    assert.deepStrictEqual(recipients, ["ops@example.com"], "configured list is de-duplicated and validated");
+    assert.strictEqual(calls.findMany, 0, "no SUPER_ADMIN lookup when BACKUP_ALERT_EMAILS is configured");
+    console.log("  ✅ PASS: 6. BACKUP_ALERT_EMAILS, when configured, replaces the SUPER_ADMIN fallback");
+  }
+
+  // 7. A failing or throwing mailer never throws out of an outcome alert (the restore outcome is already recorded).
+  {
+    const calls = { findMany: 0 };
+    const deps = { prisma: statusAwarePrisma([{ email: "owner@example.com", status: "ACTIVE" }], calls), env: {}, now };
+    const failed = await sendBackupAlert({ ...deps, mailer: async () => ({ success: false, error: "550 rejected" }) }, { kind: "RESTORE_COMPLETED", subject: "s", lines: ["l"] });
+    assert.deepStrictEqual(failed, { sent: 0 }, "failed delivery is reported, not thrown");
+    const thrown = await sendBackupAlert(
+      {
+        ...deps,
+        mailer: async () => {
+          throw new Error("smtp crashed");
+        },
+      },
+      { kind: "RESTORE_FAILED", subject: "s", lines: ["l"] },
+    );
+    assert.deepStrictEqual(thrown, { sent: 0, skipped: "alert error" }, "a throwing mailer is contained");
+    console.log("  ✅ PASS: 7. outcome-alert delivery failures are contained and never propagate");
   }
 
   console.log("  Restore request alert delivery: all tests passed.\n");

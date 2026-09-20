@@ -291,6 +291,9 @@ All notable changes to this project are documented here. Format follows
   unproven inbox. Name/phone/role edits and re-saving the same address keep verification.
 
 ### Fixed
+- Backup and restore outcome alerts (backup failed/stale, restore completed/failed/health checks
+  failed) no longer go to **suspended or inactive** SUPER_ADMINs when `BACKUP_ALERT_EMAILS` is unset —
+  the SUPER_ADMIN fallback now includes only ACTIVE accounts, matching the "restore requested" alert.
 - The `RESTORE_AUTHORIZATION_TRAIL` now keeps the "restore requested" alert delivery counts
   (`recipientsNotified`, `recipientsFailed`, `skipped`) on its `REQUEST_ALERT_SENT` /
   `REQUEST_ALERT_FAILED` events. Previously only the event name survived a full restore, which
