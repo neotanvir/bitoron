@@ -6,7 +6,7 @@ import { CartProvider } from "@/components/cart/CartProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
-import { tryGetAuthenticatedUser } from "@/lib/auth/serverAuth";
+import { resolveViewerIdentity } from "@/lib/auth/serverAuth";
 import { getSiteFooterContactInfo, getSiteIdentityInfo } from "@/lib/homepage/cmsSettings";
 import { rootMetadata } from "@/lib/seo";
 import { getSeoAndTrackingConfig } from "@/lib/seo/trackingSettings";
@@ -53,8 +53,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [initialUser, footerContactInfo, siteIdentity, seoConfig, themeConfig] = await Promise.all([
-    tryGetAuthenticatedUser(),
+  const [viewerIdentity, footerContactInfo, siteIdentity, seoConfig, themeConfig] = await Promise.all([
+    // Resolved rather than merely fetched: the AuthProvider needs to know a
+    // guest was CONFIRMED (not just "no user returned"), otherwise every
+    // logged-out visitor re-asks the server the same question on mount.
+    resolveViewerIdentity(),
     getSiteFooterContactInfo(),
     getSiteIdentityInfo(),
     getSeoAndTrackingConfig(),
@@ -74,7 +77,10 @@ export default async function RootLayout({
         {/* PWA Phase 3: registers public/sw.js (scope "/") in production.
             Renders nothing; failures are swallowed — see the component. */}
         <ServiceWorkerRegistrar />
-        <AuthProvider initialUser={initialUser}>
+        <AuthProvider
+          initialUser={viewerIdentity.status === "authenticated" ? viewerIdentity.user : null}
+          initialAuthStatus={viewerIdentity.status}
+        >
           <ToastProvider>
             <CartProvider>
               <WishlistProvider>
