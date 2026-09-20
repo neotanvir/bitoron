@@ -50,6 +50,7 @@ import { runSanitizeErrorTests } from "../src/lib/backup/sanitizeError.test";
 import { runCredentialHandlingGuardTests } from "../src/lib/backup/credentialHandling.test";
 import { runRestoreTimestampGuardTests } from "../src/lib/backup/restoreEngine.test";
 import { runRestoreRequestAlertTests } from "../src/lib/backup/notifications.test";
+import { runBackupDeletionGuardTests } from "../src/lib/backup/deletionGuard.test";
 import { runHomepageSliderUnitTests } from "../src/lib/homepage/cmsSettings.test";
 import { runCloudinaryTransformTests } from "../src/lib/media/cloudinaryTransform.test";
 import { runProductSaveFeedbackGuardTests } from "../src/components/admin/products/productSaveFeedback.test";
@@ -186,6 +187,13 @@ async function main() {
     await runRestoreRequestAlertTests();
   } catch (error) {
     console.error("❌ Restore Request Alert suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runBackupDeletionGuardTests();
+  } catch (error) {
+    console.error("❌ Backup Deletion Guard suite failed:", error);
     hasErrors = true;
   }
 

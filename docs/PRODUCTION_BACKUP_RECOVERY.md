@@ -1,10 +1,30 @@
 # Bitoron.bd — Production Backup & Recovery
 
 **Scope:** the Bitoron application database (PostgreSQL schema `public` on Supabase).
-**Status (2026-09-19):** live in production (commit `7f672d4`). The first manual production backup
-was created and verified **RECOVERABLE** on 2026-09-18 (UTC). Automatic scheduling, offsite copies,
-trial restores, retention and real restores stay **off** until the remaining owner steps in
-[§14](#14-production-activation-owner-approval-required) are completed.
+**Status (2026-09-20):** live in production (`main` @ `47d7c5b`). Manual backups are verified
+**RECOVERABLE**; a full restore was rehearsed successfully on a disposable Supabase staging project
+([§16](#16-supabase-staging-restore-rehearsal--executed-2026-09-19)). **Real restores remain disabled
+in production.** See [§0](#0-current-production-status) for exactly what is on and off.
+
+---
+
+## 0. Current production status
+
+| Capability | State | Switch / requirement |
+|---|---|---|
+| Manual **Backup Now** + verification (SHA-256, gzip, framing, structure) | **CURRENTLY ENABLED** | SUPER_ADMIN only; `BACKUP_STORAGE_DIR` set |
+| Backup & Recovery Center (read-only status, history, legacy rows) | **CURRENTLY ENABLED** | SUPER_ADMIN only |
+| Transactional email (SMTP, sender `SMTP_SYSTEM_USER`) | **CURRENTLY ENABLED** — tested in production | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_SYSTEM_USER`, `SMTP_SYSTEM_PASS` |
+| Post-restore health-check target | **CONFIGURED** | `RESTORE_HEALTH_CHECK_BASE_URL=https://bitoron.bd` |
+| Backup/restore alert recipients | **SUPER_ADMIN fallback** (owner decision: `BACKUP_ALERT_EMAILS` not set) | every ACTIVE SUPER_ADMIN with a real address |
+| Real restore | **CURRENTLY DISABLED** — **OWNER APPROVAL REQUIRED** | `BACKUP_RESTORE_ENABLED=true` |
+| Trial restore | **CURRENTLY DISABLED** — **OWNER APPROVAL REQUIRED** | `BACKUP_RESTORE_TRIAL_ENABLED=true` |
+| Automatic daily backup + `/api/internal/backups/*` | **CURRENTLY DISABLED** — **OPTIONAL FUTURE CONFIGURATION** | `BACKUP_CRON_SECRET` (≥ 32 chars) + external scheduler (§5) |
+| Retention (automatic pruning of local v1 files) | **CURRENTLY DISABLED** — **OPTIONAL FUTURE CONFIGURATION** | `BACKUP_RETENTION_ENABLED=true` (§8) |
+| Offsite copies (Hostinger SFTP) | **NOT CONFIGURED** — **OPTIONAL FUTURE CONFIGURATION** | `HOSTINGER_SFTP_*` (§7) |
+| Manual deletion of any backup (incl. legacy) | **DOES NOT EXIST** (by design) | — |
+
+Saving any variable in hPanel redeploys `main` (§15).
 
 ---
 
@@ -62,7 +82,11 @@ Storage layout (`BACKUP_STORAGE_DIR`, default `<app>/backups`):
 ```
 
 Pre-v1 files (`bitoron_prod_*`, `backup_index.json`) are **legacy**, shown as
-"Legacy — NOT recoverable", and never modified or deleted by this system.
+"Legacy — NOT recoverable", and never modified or deleted by this system. Legacy rows in the Center
+are display-only (no Verify, Trial restore, Restore or delete control). No code path deletes a
+`BackupRecord` row or a legacy file: there is no manual delete action, legacy ids are rejected by the
+only file-removal helper, and retention considers only v1 records. Guarded by
+`src/lib/backup/deletionGuard.test.ts`.
 
 ---
 
@@ -127,7 +151,13 @@ Live-database row counts are **never** used as evidence that a backup is valid.
 - Both endpoints return 404 unless `BACKUP_CRON_SECRET` (≥ 32 characters) is set.
 - **CLI equivalent:** `npm run db:backup -- --scheduled` (requires dev dependencies).
 
-**Scheduler configuration (not yet configured in production — owner action):**
+**Scheduler configuration (OPTIONAL FUTURE CONFIGURATION — not configured in production):**
+- Generate the secret locally, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+  (64 hex chars), and store it only in hPanel as `BACKUP_CRON_SECRET` and in the scheduler. Saving it
+  redeploys `main` (§15). Shorter secrets keep both endpoints disabled (404).
+- Runs are serialized by the database backup lock (a second concurrent run gets 409 and does nothing).
+  Retention runs only if `BACKUP_RETENTION_ENABLED=true`; trial restore only if both
+  `BACKUP_RESTORE_TRIAL_ENABLED=true` and `BACKUP_RESTORE_TRIAL_ON_SCHEDULE=true`.
 - *Preferred:* Hostinger hPanel → **Advanced → Cron Jobs** (verify it is available for this Web App plan),
   daily at a low-traffic time, command:
   `curl -fsS -X POST -H "Authorization: Bearer <BACKUP_CRON_SECRET>" https://bitoron.bd/api/internal/backups/scheduled`
@@ -189,6 +219,11 @@ Non-recoverable/failed backup leftovers are removed after 14 days. Deletion remo
 the pipeline created (anything unexpected in the directory aborts the deletion) and keeps the
 database record (`localDeletedAt`, `retentionNote`). Enable only with `BACKUP_RETENTION_ENABLED=true`.
 
+Retention runs only inside the scheduled job (never from **Backup Now** or the emergency backup), and
+only v1 records (`formatVersion` set, `bk_…` id) are candidates — legacy records and files are never
+touched. The record itself is the audit trail: the Center shows "Local artifact pruned by retention"
+with the reason, and the scheduler response reports deleted/kept/error counts (no AuditLog row).
+
 ---
 
 ## 9. Restore authorization
@@ -204,7 +239,13 @@ Real restores are **disabled** unless `BACKUP_RESTORE_ENABLED=true` **and** `DIR
    sign in again, retry. An administrator changing any account's email (including a SUPER_ADMIN's own)
    resets its verification and is audited (`USER_EMAIL_VERIFICATION_RESET`), so the code can only go to
    an address its owner has proven; self-service email changes are verified by Better Auth before the
-   address changes.
+   address changes. For an account whose email is already **verified**, Better Auth first sends a
+   confirmation to the **old** address, so a hijacked session alone cannot redirect it. Keep every
+   SUPER_ADMIN verified while restore is enabled: an unverified account's email can be changed by
+   anyone holding its session (the link goes only to the new address). Self-service changes are not
+   written to AuditLog (optional future hardening). To re-verify an address, the signed-in user can use
+   Better Auth's `send-verification-email` endpoint; there is no admin-side "resend" action yet
+   (optional future improvement — not required while the single SUPER_ADMIN is verified).
 3. A restore request is created (only one active request at a time; ≤ 5 requests per SUPER_ADMIN per
    hour, counted in the database). A **code-free alert** ("a restore was requested": who, when, IP,
    browser, backup — no code, no links) goes to `BACKUP_ALERT_EMAILS` and every other active
@@ -216,6 +257,12 @@ Real restores are **disabled** unless `BACKUP_RESTORE_ENABLED=true` **and** `DIR
    `recipientsFailed` and `skipped`. Those counts are kept in the external restore log and in the
    `RESTORE_AUTHORIZATION_TRAIL`, which survive a restore. Per-recipient `EmailLog` rows (with
    addresses and SMTP errors) do not survive a full restore, because `EmailLog` is restored data.
+   **Production (single SUPER_ADMIN, `BACKUP_ALERT_EMAILS` not set by owner decision):** the requester
+   is the only candidate, so every request logs `REQUEST_ALERT_FAILED` with
+   `skipped: "no other recipients"` — expected, and the restore proceeds. Outcome alerts (completed,
+   failed, health checks failed, unknown outcome, backup failed/stale) go to `BACKUP_ALERT_EMAILS` when
+   set, otherwise to every **ACTIVE** SUPER_ADMIN (suspended/inactive admins are excluded); a delivery
+   failure is recorded in `EmailLog` and never changes the restore outcome.
 4. An 8-digit code is emailed to the requester's verified account address. The email has no links;
    the code is pasted into the Center (database email templates cannot override this message).
 5. Only a keyed hash is stored: **v3 = HMAC-SHA256(key derived from `BETTER_AUTH_SECRET`)** over salt,
@@ -299,7 +346,7 @@ the live site may already be writing) · HTTP `GET /api/version` (200, `status: 
 | RestoreRequest status | Meaning | Application data |
 |---|---|---|
 | `PENDING_CODE`, `CODE_VERIFIED`, `EXECUTION_CLAIMED`, `EMERGENCY_BACKUP_*`, `RESTORING`, `POST_CHECKS` | In progress | Unchanged until COMMIT |
-| `ABORTED` | Cancelled or 3 wrong codes | Unchanged |
+| `ABORTED` | Cancelled or 5 wrong codes | Unchanged |
 | `EXPIRED` | Request or authorization window lapsed | Unchanged |
 | `FAILED` | Stopped before commit (see `failureStage`: PRECONDITION, CLAIM, EMERGENCY_BACKUP, RESTORE, CODE_DELIVERY, LEASE) | **Unchanged** |
 | `RESTORED_HEALTH_CHECK_FAILED` | Committed; checks failed | **Restored** — investigate now |
@@ -309,8 +356,9 @@ the live site may already be writing) · HTTP `GET /api/version` (200, `status: 
 The executor holds a heartbeat lease (120 s). If it disappears, the request is resolved to `FAILED`
 (not committed) or `UNKNOWN_RECOVERY_REQUIRED` (committed) automatically.
 
-External log: `<BACKUP_STORAGE_DIR>/restore_log.jsonl` — `REQUEST_CREATED`, `CODE_SENT`,
-`CODE_FAILED`, `CODE_VERIFIED`, `EXECUTION_CLAIMED`, `PRECONDITION_FAILED`,
+External log: `<BACKUP_STORAGE_DIR>/restore_log.jsonl` — `REQUEST_CREATED`,
+`REQUEST_ALERT_SENT/FAILED`, `CODE_SENT`, `CODE_SEND_FAILED`, `CODE_FAILED`, `CODE_VERIFIED`,
+`CODE_ABORTED_TOO_MANY_ATTEMPTS`, `REQUEST_ABORTED`, `REQUEST_EXPIRED`, `EXECUTION_CLAIMED`, `PRECONDITION_FAILED`,
 `EMERGENCY_BACKUP_STARTED/COMPLETED/FAILED`, `RESTORE_STARTED`, `RESTORE_ROLLED_BACK`,
 `RESTORE_COMMITTED`, `HEALTH_CHECK_RESULT`, `RESTORE_COMPLETED/FAILED`, `EXECUTOR_LEASE_EXPIRED`,
 `UNKNOWN_RECOVERY_REQUIRED`. It never contains codes, hashes, session ids or credentials.
@@ -338,8 +386,8 @@ database) and `REHEARSAL_BASE_URL` (the app running against it). It performs: ba
 verification → trial restore → corrupted-artifact refusal → emergency-backup failure →
 mid-transaction failure → simulated disaster (truncate orders, corrupt products, drop a table) → real
 restore with health checks → data/schema/application verification. Run it before enabling restore and
-after any change to the backup code. A Supabase staging project would additionally prove Supabase
-permissions (grants/ownership); it has not been rehearsed there yet.
+after any change to the backup code. The Supabase staging rehearsal (§16) additionally proved
+Supabase permissions (grants/ownership) on 2026-09-19.
 
 ---
 
@@ -353,15 +401,18 @@ Each step needs explicit owner approval. Progress:
    (`npx prisma migrate deploy` via the session endpoint); schema and legacy rows verified read-only.
 4. ✅ 2026-09-18 — Hostinger environment: `BACKUP_STORAGE_DIR` (absolute, outside the deploy area — see
    §15), `BACKUP_RETENTION_ENABLED=false`, `BACKUP_RESTORE_ENABLED=false`,
-   `BACKUP_RESTORE_TRIAL_ENABLED=false`. Not yet set: `BACKUP_CRON_SECRET`, `BACKUP_ALERT_EMAILS`,
-   `HOSTINGER_SFTP_*`, `RESTORE_HEALTH_CHECK_BASE_URL`.
+   `BACKUP_RESTORE_TRIAL_ENABLED=false`. Not set (by design): `BACKUP_CRON_SECRET`, `HOSTINGER_SFTP_*`;
+   `BACKUP_ALERT_EMAILS` not set by owner decision (SUPER_ADMIN fallback, §9).
 5. ✅ 2026-09-18 — first **Backup Now**: RECOVERABLE (50 tables, 22 migrations); artifact independently
    re-hashed and gzip-tested on the server; directory 0700, files 0600. Offsite: not configured.
-6. ⏳ Configure the daily scheduler (§5); confirm **Last scheduled backup** the next day.
-7. ⏳ Optional: `BACKUP_RESTORE_TRIAL_ENABLED=true` and run a trial restore on production (rolled back;
-   writes temporary objects inside a transaction only).
-8. ⏳ Only after the Supabase staging rehearsal (§16): `BACKUP_RESTORE_ENABLED=true`,
-   `RESTORE_HEALTH_CHECK_BASE_URL=https://bitoron.bd`, and confirm `DIRECT_URL`.
+6. ✅ 2026-09-19 — Supabase staging rehearsal passed (§16); restore hardening deployed (`main` @
+   `47d7c5b`: accurate `restoreCommittedAt`, durable alert delivery counts). Production SMTP tested.
+7. ✅ 2026-09-20 — `RESTORE_HEALTH_CHECK_BASE_URL=https://bitoron.bd` configured. The single SUPER_ADMIN
+   is ACTIVE with a verified, deliverable email.
+8. ⏳ **OWNER APPROVAL REQUIRED:** `BACKUP_RESTORE_ENABLED=true` (and optionally
+   `BACKUP_RESTORE_TRIAL_ENABLED=true`) when the owner decides production restore capability should be
+   available. `DIRECT_URL` (session pooler, port 5432) is already configured.
+9. ⏳ **OPTIONAL FUTURE CONFIGURATION:** daily scheduler (§5), retention (§8), offsite SFTP (§7).
 
 ---
 
@@ -379,39 +430,31 @@ Each step needs explicit owner approval. Progress:
   worked. Do not plan time-critical recovery steps that depend on SSH alone.
 - The Center's **Backup Now** needs a fully loaded page; a click during page load does nothing. Check
   the history (total count) before clicking again — never click twice to "make sure".
+- **Keep the Center open while a restore runs.** The restore wizard polls the request status, which
+  also keeps the idle-stopped Node process busy; a restore over the Supabase pooler took ~8.5 minutes in
+  the staging rehearsal (from a remote workstation). If the process is stopped mid-restore anyway, the
+  transaction rolls back and the lapsed lease resolves the request to `FAILED` (data unchanged).
 
 ---
 
-## 16. Supabase staging restore rehearsal — plan (not executed)
+## 16. Supabase staging restore rehearsal — executed 2026-09-19
 
-Restores are proven locally (integration tests G1–G13 and `npm run backup:rehearsal`) but not on
-Supabase, where roles, grants, ownership and the pooler differ. This rehearsal must pass before
-`BACKUP_RESTORE_ENABLED=true` is ever set in production.
+Owner decisions: a disposable Supabase project (ap-south-1, PostgreSQL 17 — never the production
+project); data = a copy of a verified production backup (so the project holds customer PII until it
+is deleted); staging Data API disabled; test SMTP (Mailtrap); app run locally against staging.
 
-**Owner decisions required first**
-1. A separate, disposable Supabase project (same region and PostgreSQL major version as production).
-   Never the production project.
-2. Test data: synthetic seed data (recommended), or a copy of a production backup — which puts
-   customer PII and password hashes into a second project and requires deleting it afterwards.
-3. How the tooling may reach a non-local database. `backup-rehearsal.ts` and the integration tests
-   refuse every non-local database by design (`scripts/integration-test-db.ts`). A staging mode must
-   be a separate, explicit opt-in that refuses the production project reference and host, and that
-   requires a marker table created only in the staging project.
+| Step | Result |
+|---|---|
+| Load verified production backup into the empty staging schema (`psql --single-transaction`, the §13 manual path) | ✅ 50 tables, 22 migrations, 2,317 rows — all equal to the manifest |
+| Backup Now on staging | ✅ RECOVERABLE (SHA-256, gzip/framing, structure, row counts) |
+| Trial restore | ✅ RESTORE_TESTED (50 tables, 2,322 rows, rolled back; live tables unchanged). A first attempt failed when the network path to the pooler dropped: the transaction rolled back, the lock was released, no schema was left and the backup was demoted to VERIFIED until the successful retry — as designed |
+| Full restore through the Center | ✅ code emailed and verified (1st attempt) → emergency PRE_RESTORE backup RECOVERABLE → staged single-transaction swap → 13/13 health checks → COMPLETED; 11-event authorization trail and external log written; sessions cleared |
+| Supabase checks after restore | ✅ all 50 tables owned by `postgres`; `anon`/`authenticated`/`service_role` table grants identical to before; no `bitoron_restore_*` schemas left; Supabase-managed schemas untouched |
+| Simulated disasters (truncated/corrupted/dropped tables, failure after DROP, corrupted artifact) | Not repeated on Supabase — covered by the local integration suite (G7, G11, G11b, G12) and `npm run backup:rehearsal` |
 
-**Rehearsal steps (staging only)**
-1. `prisma migrate deploy` against the staging session endpoint; create the marker table.
-2. Load test data; run the application locally against staging with its own `BACKUP_STORAGE_DIR`,
-   `BACKUP_RESTORE_ENABLED=true` and `RESTORE_HEALTH_CHECK_BASE_URL` pointing at that local app.
-3. Backup Now → Verify → trial restore → full restore through the Center (email code, emergency
-   backup, staged swap, health checks).
-4. Simulated disasters as in the local rehearsal: truncated table, corrupted rows, dropped table,
-   failure after DROP (must roll back), corrupted artifact (must be refused).
-5. Supabase-specific checks after each restore: table owner and grants for `anon`,
-   `authenticated`, `service_role` unchanged; no objects left in `bitoron_restore_*` schemas; the
-   application reads/writes normally; Supabase-managed schemas untouched.
-6. Manual disaster-recovery path (§13 step 5) into an empty staging schema with `psql
-   --single-transaction`.
-7. Record results here; delete the staging project (and any copied production data).
+Findings fixed afterwards: `restoreCommittedAt` recorded the transaction start instead of the commit
+(fixed: `clock_timestamp()`); the durable authorization trail did not keep the alert delivery counts
+(fixed). Both are deployed (`main` @ `47d7c5b`).
 
-**Pass criteria:** every step above succeeds, every failure case leaves data unchanged, and grants
-match the pre-restore state. Only then request owner approval for production restore capability.
+**Clean-up (owner):** delete the disposable Supabase staging project and the local rehearsal folder
+(they contain a copy of production data), and revoke the temporary test-SMTP token.

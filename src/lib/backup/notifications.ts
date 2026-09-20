@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 /**
  * Backup/restore alerting through the application's existing email service
  * (no third-party services). Recipients: BACKUP_ALERT_EMAILS (comma-separated)
- * or, when unset, every SUPER_ADMIN with a deliverable email address.
+ * or, when unset, every ACTIVE SUPER_ADMIN with a deliverable email address.
  *
  * Alerts are de-duplicated per key through a SystemSetting row so a failing
  * daily job or a stale-backup condition does not email on every request.
@@ -46,9 +46,10 @@ export async function resolveAlertRecipients(prisma: PrismaClient, env: Record<s
     .map((e) => e.trim())
     .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
   if (configured.length > 0) return Array.from(new Set(configured));
+  // Suspended/inactive SUPER_ADMINs no longer receive backup or restore alerts.
   const admins = await prisma.userRole.findMany({
-    where: { role: { name: "SUPER_ADMIN" } },
-    select: { user: { select: { email: true, status: true } } },
+    where: { role: { name: "SUPER_ADMIN" }, user: { status: "ACTIVE" } },
+    select: { user: { select: { email: true } } },
   });
   return Array.from(
     new Set(

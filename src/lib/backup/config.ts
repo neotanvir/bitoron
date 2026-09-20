@@ -15,7 +15,7 @@ import { RESTORE_SESSION_MAX_AGE_MINUTES_DEFAULT } from "./restoreLimits";
  *   BACKUP_MAX_AGE_HOURS             freshness warning threshold (default 26; critical at 2×)
  *   BACKUP_CRON_SECRET               bearer token for /api/internal/backups/* (≥ 32 chars; unset = endpoints disabled)
  *   BACKUP_STORAGE_DIR               absolute directory OUTSIDE the deployed app (recommended)
- *   BACKUP_ALERT_EMAILS              alert recipients (default: SUPER_ADMIN emails)
+ *   BACKUP_ALERT_EMAILS              alert recipients (default: ACTIVE SUPER_ADMIN emails)
  *   RESTORE_HEALTH_CHECK_BASE_URL    required for restore (no localhost fallback)
  *   DIRECT_URL                       required for restore (never the transaction pooler)
  *   BETTER_AUTH_SECRET               required for binding authorization to a session
