@@ -157,6 +157,17 @@ const STOREFRONT_PRODUCT_SELECT = {
   brand: { select: { name: true } },
   images: {
     orderBy: { position: "asc" },
+    // Only the primary image is fetched. Every consumer of a product from a
+    // LIST query reads `images[0]` and nothing else — ProductCard (homepage
+    // rails, /products, related products, cart recommendations),
+    // SearchSuggestionList, and the cart line snapshot in
+    // `lib/cart/operations.ts`. In production this drops 670 ProductImage
+    // rows (plus their joined MediaAsset rows) to at most one per product.
+    //
+    // The product detail GALLERY is unaffected: `getProductBySlug` runs its
+    // own query with `include: { images: ... }` and no take, so it still
+    // receives every image in position order.
+    take: 1,
     select: {
       url: true,
       mediaAsset: { select: { publicUrl: true } },

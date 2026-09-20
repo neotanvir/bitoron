@@ -24,6 +24,7 @@ import { runCheckoutServerValidationTests } from "../src/lib/checkout/validation
 import { runCouponPerUserLimitTests } from "../src/lib/checkout/couponRules.test";
 import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontPricing.test";
 import { runRelatedProductsTests } from "../src/lib/services/relatedProducts.test";
+import { runCatalogImagePayloadTests } from "../src/lib/services/catalogImagePayload.test";
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
@@ -398,6 +399,13 @@ async function main() {
     runRelatedProductsTests();
   } catch (error) {
     console.error("❌ Related Products scoped query suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCatalogImagePayloadTests();
+  } catch (error) {
+    console.error("❌ Catalog Image Payload suite failed:", error);
     hasErrors = true;
   }
 
