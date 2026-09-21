@@ -25,9 +25,19 @@ export default async function Testimonials({ title }: { title?: string }) {
         </h2>
 
         <div className="relative mt-10">
+          {/* No `scroll-smooth` here, deliberately. Combined with mandatory snap
+              it turns the browser's initial snap alignment (the first card
+              starts after the px-4 padding) into an animated scroll during
+              first layout. Chrome treats that as a scroll and stops recording
+              Largest Contentful Paint before the first paint, so the homepage
+              reports NO LCP on mobile — where the cards overflow; on desktop
+              they fit and no snap scroll happens. The arrow buttons stay smooth
+              because TestimonialControls passes `behavior: "smooth"` to
+              scrollBy explicitly, and touch swiping is unaffected by
+              scroll-behavior. */}
           <ul
             id={scrollerId}
-            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth px-4 pb-2"
+            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-6 overflow-x-auto px-4 pb-2"
           >
             {activeTestimonials.map((testimonial) => {
               const initials = testimonial.name
