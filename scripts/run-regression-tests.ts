@@ -28,6 +28,7 @@ import { runCatalogImagePayloadTests } from "../src/lib/services/catalogImagePay
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runSessionBootstrapTests } from "../src/lib/auth/sessionBootstrap.test";
 import { runPublicCatalogCacheTests } from "../src/lib/cache/publicCatalogCache.test";
+import { runTestimonialsLcpGuardTests } from "../src/components/home/testimonialsLcp.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
@@ -422,6 +423,13 @@ async function main() {
     runPublicCatalogCacheTests();
   } catch (error) {
     console.error("❌ Public Catalog Cache suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runTestimonialsLcpGuardTests();
+  } catch (error) {
+    console.error("❌ Homepage Mobile LCP guard suite failed:", error);
     hasErrors = true;
   }
 
