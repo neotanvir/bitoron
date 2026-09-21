@@ -23,7 +23,11 @@ import { runCartVariantOperationTests } from "../src/lib/cart/operations.test";
 import { runCheckoutServerValidationTests } from "../src/lib/checkout/validationServer.test";
 import { runCouponPerUserLimitTests } from "../src/lib/checkout/couponRules.test";
 import { runStorefrontViewerPricingTests } from "../src/lib/services/storefrontPricing.test";
+import { runRelatedProductsTests } from "../src/lib/services/relatedProducts.test";
+import { runCatalogImagePayloadTests } from "../src/lib/services/catalogImagePayload.test";
 import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
+import { runSessionBootstrapTests } from "../src/lib/auth/sessionBootstrap.test";
+import { runPublicCatalogCacheTests } from "../src/lib/cache/publicCatalogCache.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
@@ -390,6 +394,34 @@ async function main() {
     runStorefrontViewerPricingTests();
   } catch (error) {
     console.error("❌ Storefront Viewer Pricing suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runRelatedProductsTests();
+  } catch (error) {
+    console.error("❌ Related Products scoped query suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runCatalogImagePayloadTests();
+  } catch (error) {
+    console.error("❌ Catalog Image Payload suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runSessionBootstrapTests();
+  } catch (error) {
+    console.error("❌ Guest Session Bootstrap suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runPublicCatalogCacheTests();
+  } catch (error) {
+    console.error("❌ Public Catalog Cache suite failed:", error);
     hasErrors = true;
   }
 

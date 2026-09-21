@@ -3,6 +3,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
+
+/**
+ * The viewport ranges the two carousels are shown at. These MUST stay in sync
+ * with the `hidden sm:block` / `block sm:hidden` wrappers below — Tailwind's
+ * `sm` breakpoint is 640px — because the LCP preload is scoped with the same
+ * query so only the carousel that is actually visible fetches an image.
+ */
+const DESKTOP_MEDIA = "(min-width: 640px)";
+const MOBILE_MEDIA = "(max-width: 639.98px)";
 
 export interface HeroSlide {
   id: string;
@@ -108,6 +118,15 @@ function ImageCarousel({
     touchStartX.current = null;
   }
 
+  /** Delivery URL for one slide, right-sized for this carousel's breakpoint. */
+  const slideUrl = (slide: HeroSlide) =>
+    cloudinaryDeliveryUrl(
+      (isMobile ? slide.mobileImageUrl : slide.desktopImageUrl || slide.image) || "",
+      isMobile ? "hero-mobile" : "hero-desktop",
+    );
+
+  const firstSlideUrl = slideUrl(slides[0]);
+
   return (
     <div
       className="group relative overflow-hidden rounded-2xl"
@@ -118,6 +137,23 @@ function ImageCarousel({
       aria-roledescription="carousel"
       aria-label="Promotional offers"
     >
+      {/* LCP preload for THIS carousel's first slide, scoped with the same
+          media query as the wrapper that shows/hides it. Only the carousel
+          the viewport actually matches issues a fetch, so a visitor no longer
+          downloads both the desktop and the mobile hero. The <img> elements
+          below are all `loading="lazy"`: the hidden carousel's images have no
+          layout box and are never fetched, while the visible carousel's first
+          slide is already in cache from this preload. */}
+      {firstSlideUrl && (
+        <link
+          rel="preload"
+          as="image"
+          href={firstSlideUrl}
+          media={isMobile ? MOBILE_MEDIA : DESKTOP_MEDIA}
+          fetchPriority="high"
+        />
+      )}
+
       <div
         className={
           isMobile
@@ -128,7 +164,7 @@ function ImageCarousel({
         onTouchEnd={handleTouchEnd}
       >
         {slides.map((slide, i) => {
-          const imageUrl = (isMobile ? slide.mobileImageUrl : slide.desktopImageUrl || slide.image) || "";
+          const imageUrl = slideUrl(slide);
           const hasLink = Boolean(slide.href && slide.href.trim());
 
           const imageElement = (
@@ -137,7 +173,13 @@ function ImageCarousel({
               src={imageUrl}
               alt={slide.title || "Homepage Banner"}
               className="size-full object-cover"
-              loading={i === 0 ? "eager" : "lazy"}
+              // Lazy on every slide, including the first. `eager` here used to
+              // force BOTH the desktop and the mobile carousel to fetch their
+              // first slide regardless of which one the viewport shows. The
+              // media-scoped preload above restores high-priority loading for
+              // the one first slide that is genuinely the LCP candidate.
+              loading="lazy"
+              fetchPriority={i === 0 ? "high" : "auto"}
             />
           );
 

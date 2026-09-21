@@ -47,5 +47,5 @@
 
   <!-- Bottom CTA Button -->
   <rect x="340" y="1020" width="400" height="80" rx="40" fill="url(#accentGradMob)"/>
-  <text x="540" y="1070" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="28" fill="#ffffff" text-anchor="middle">Explore Products &rarr;</text>
+  <text x="540" y="1070" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="28" fill="#ffffff" text-anchor="middle">Explore Products &#8594;</text>
 </svg>

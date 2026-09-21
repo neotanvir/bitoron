@@ -37,6 +37,15 @@ export interface AuthenticatedUser extends AuthIdentity {
   permissions: string[];
 }
 
+/**
+ * Result of resolving who is viewing the current request. See
+ * `resolveViewerIdentity` for why `guest` and `unresolved` are distinct.
+ */
+export type ViewerIdentityResolution =
+  | { status: "authenticated"; user: AuthenticatedUser }
+  | { status: "guest" }
+  | { status: "unresolved" };
+
 export type AllowedRoleInput = UserRoleType | (keyof typeof UserRoleType) | string;
 
 /**
@@ -87,27 +96,63 @@ export async function getCurrentSessionId(): Promise<string | null> {
 }
 
 /**
+ * Viewer resolution that distinguishes a CONFIRMED guest from a failure to
+ * resolve. `tryGetAuthenticatedUser` collapses both into `null`, which is
+ * correct for its callers (they only ask "is there a user?") but loses the
+ * one bit the client needs: whether the server actually established that
+ * nobody is signed in.
+ *
+ * - `authenticated` — a valid session, with roles/permissions loaded.
+ * - `guest`         — the session lookup succeeded and there is no session.
+ *                     Authoritative: any client-cached session is stale.
+ * - `unresolved`    — the session lookup or the role load threw. Carries no
+ *                     information; the client must verify for itself. A
+ *                     signed-in user whose role query failed lands here
+ *                     rather than being reported as a guest, so a transient
+ *                     database error can never silently sign someone out.
+ *
+ * Never throws.
+ */
+export async function resolveViewerIdentity(): Promise<ViewerIdentityResolution> {
+  let session: Awaited<ReturnType<typeof getCachedSession>>;
+  try {
+    session = await getCachedSession();
+  } catch {
+    return { status: "unresolved" };
+  }
+
+  if (!session?.user?.id) {
+    return { status: "guest" };
+  }
+
+  try {
+    const { roles, permissions } = await getCurrentUserRolesAndPermissions(session.user.id);
+    return {
+      status: "authenticated",
+      user: {
+        id: session.user.id,
+        email: session.user.email ?? null,
+        name: session.user.name,
+        roles,
+        permissions,
+      },
+    };
+  } catch {
+    return { status: "unresolved" };
+  }
+}
+
+/**
  * Safe Non-Throwing Authentication Check (For Layouts, Navbars, AuthProvider Initializer)
  * Returns AuthenticatedUser DTO if a valid session exists, or `null` if unauthenticated/guest.
  * Never throws an error.
+ *
+ * Delegates to `resolveViewerIdentity` so there is one implementation of the
+ * lookup; the contract here is unchanged (null for both guest and error).
  */
 export async function tryGetAuthenticatedUser(): Promise<AuthenticatedUser | null> {
-  try {
-    const session = await getCachedSession();
-    if (!session?.user?.id) return null;
-
-    const { roles, permissions } = await getCurrentUserRolesAndPermissions(session.user.id);
-
-    return {
-      id: session.user.id,
-      email: session.user.email ?? null,
-      name: session.user.name,
-      roles,
-      permissions,
-    };
-  } catch {
-    return null;
-  }
+  const resolution = await resolveViewerIdentity();
+  return resolution.status === "authenticated" ? resolution.user : null;
 }
 
 /**

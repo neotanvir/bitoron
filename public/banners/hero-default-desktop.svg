@@ -30,7 +30,7 @@
 
   <!-- CTA Button Graphic -->
   <rect x="140" y="480" width="280" height="68" rx="34" fill="url(#accentGrad)"/>
-  <text x="280" y="523" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="22" fill="#ffffff" text-anchor="middle">Explore Products &rarr;</text>
+  <text x="280" y="523" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="22" fill="#ffffff" text-anchor="middle">Explore Products &#8594;</text>
 
   <!-- Right Visual Focus: Studio Product Illustration Mockup -->
   <g transform="translate(1250, 180)">

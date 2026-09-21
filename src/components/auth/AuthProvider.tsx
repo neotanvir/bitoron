@@ -26,6 +26,7 @@ import {
   type User,
 } from "@/lib/auth";
 import type { AuthenticatedUser } from "@/lib/auth/serverAuth";
+import { planSessionBootstrap, type InitialAuthStatus } from "@/lib/auth/sessionBootstrap";
 import {
   clearSessionCookieAction,
   getSessionUserAction,
@@ -53,13 +54,22 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /**
  * App-wide auth state backed by Better Auth & Prisma.
  * Accepts server-derived `initialUser` payload for zero-CLS SSR hydration.
+ *
+ * `initialAuthStatus` carries HOW the server resolved the viewer, not just
+ * who they are. Without it a confirmed guest and a failed lookup both arrive
+ * as `initialUser = null`, so every logged-out visitor paid for a redundant
+ * `getSessionUserAction()` round-trip re-asking something the layout had
+ * already established. It defaults to the old inference so any other caller
+ * keeps today's behaviour.
  */
 export function AuthProvider({
   children,
   initialUser = null,
+  initialAuthStatus,
 }: {
   children: ReactNode;
   initialUser?: AuthenticatedUser | null;
+  initialAuthStatus?: InitialAuthStatus;
 }) {
   const router = useRouter();
   const [storage] = useState(() => createLocalSessionStorage());
@@ -88,16 +98,37 @@ export function AuthProvider({
     }
   }, [storage]);
 
-  useEffect(() => {
-    const localSession = client.getSession();
-    setSession(localSession);
+  // Falls back to the pre-existing inference when no status is supplied, so a
+  // caller that only passes `initialUser` behaves exactly as before.
+  const resolvedStatus: InitialAuthStatus =
+    initialAuthStatus ?? (initialUser ? "authenticated" : "unresolved");
 
-    if (!initialUser) {
+  useEffect(() => {
+    const plan = planSessionBootstrap(resolvedStatus);
+
+    // A confirmed guest clears the cached session WITHOUT adopting it first,
+    // so no render ever sees a stale phantom user as authenticated. This is
+    // the same end state refreshSession() reached via its `!serverUser`
+    // branch — reached without asking the server what it just told us.
+    if (plan.clearStoredSession) {
+      storage.clear();
+      setSession(null);
+      setAuthUser(null);
+    }
+
+    if (plan.adoptStoredSession) {
+      setSession(client.getSession());
+    }
+
+    if (plan.refreshFromServer) {
       refreshSession().finally(() => setHydrated(true));
-    } else {
+      return;
+    }
+
+    if (plan.hydrateImmediately) {
       setHydrated(true);
     }
-  }, [client, initialUser, refreshSession]);
+  }, [client, resolvedStatus, refreshSession, storage]);
 
   const login = useCallback(
     async (credentials: LoginCredentials) => {

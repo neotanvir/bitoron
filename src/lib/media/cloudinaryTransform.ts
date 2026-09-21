@@ -16,6 +16,14 @@
  *   gallery-main   1200  — product detail main image (~600px CSS at 2x DPR)
  *   gallery-thumb   192  — gallery thumbnail strip (~96px CSS at 2x DPR)
  *   gallery-lightbox 1600 — fullscreen lightbox cap
+ *   hero-desktop   1600  — homepage hero slide. The hero sits beside the
+ *                          272px category sidebar inside the 1280px
+ *                          container, so it renders at ~928px CSS; 1600
+ *                          covers it comfortably past 1.5x DPR.
+ *   hero-mobile    1080  — portrait (9/10) hero slide at ~358px CSS wide
+ *                          on a 390px viewport — 1080 covers 3x DPR.
+ *   banner-desktop 1280  — promo banner in the 2-column grid (~600px CSS).
+ *   banner-mobile  1080  — full-width promo banner (~358px CSS) at 3x DPR.
  *
  * Safety rules:
  *   - Only https URLs on res.cloudinary.com are touched.
@@ -32,13 +40,21 @@ export type CloudinaryImageContext =
   | "card"
   | "gallery-main"
   | "gallery-thumb"
-  | "gallery-lightbox";
+  | "gallery-lightbox"
+  | "hero-desktop"
+  | "hero-mobile"
+  | "banner-desktop"
+  | "banner-mobile";
 
 const CONTEXT_WIDTHS: Record<CloudinaryImageContext, number> = {
   card: 640,
   "gallery-main": 1200,
   "gallery-thumb": 192,
   "gallery-lightbox": 1600,
+  "hero-desktop": 1600,
+  "hero-mobile": 1080,
+  "banner-desktop": 1280,
+  "banner-mobile": 1080,
 };
 
 const CLOUDINARY_HOST = "res.cloudinary.com";

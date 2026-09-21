@@ -6,6 +6,7 @@
 // Server Component or server action. Matches how sectionConfigSettings and the
 // other Prisma-backed settings modules in this codebase are written.
 import { prisma } from "@/lib/prisma";
+import { cachePublicCatalogRead } from "@/lib/cache/publicCatalogCache";
 import {
   HOMEPAGE_SECTION_DEFAULT_PRODUCTS,
   HOMEPAGE_SECTION_MAX_PRODUCTS,
@@ -28,10 +29,12 @@ import {
  * deleting a product removes it from the homepage without the admin having to
  * remember to unpick it. Ordering and the cap come from `orderPlacements`.
  */
-export async function getPlacedProductIds(
-  section: ManualHomepageSection,
-  limit: number = HOMEPAGE_SECTION_DEFAULT_PRODUCTS,
-): Promise<string[]> {
+export const getPlacedProductIds = cachePublicCatalogRead(
+  ["homepage-placed-product-ids"],
+  async (
+    section: ManualHomepageSection,
+    limit: number = HOMEPAGE_SECTION_DEFAULT_PRODUCTS,
+  ): Promise<string[]> => {
   const rows = await prisma.homepageProductPlacement.findMany({
     where: {
       section,
@@ -52,8 +55,9 @@ export async function getPlacedProductIds(
     createdAt: r.createdAt,
   }));
 
-  return orderPlacements(placements, limit).map((p) => p.productId);
-}
+    return orderPlacements(placements, limit).map((p) => p.productId);
+  },
+);
 
 /**
  * Newest ACTIVE products for the automatic New Arrival rail.
@@ -63,19 +67,20 @@ export async function getPlacedProductIds(
  * products created in the same transaction. No membership rows exist for this
  * rail by design.
  */
-export async function getNewArrivalProductIds(
-  limit: number = HOMEPAGE_SECTION_DEFAULT_PRODUCTS,
-): Promise<string[]> {
-  const cap = Math.max(0, Math.min(HOMEPAGE_SECTION_MAX_PRODUCTS, Math.floor(limit)));
-  if (cap === 0) return [];
-  const rows = await prisma.product.findMany({
-    where: { status: "ACTIVE", deletedAt: null },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: cap,
-    select: { id: true },
-  });
-  return rows.map((r) => r.id);
-}
+export const getNewArrivalProductIds = cachePublicCatalogRead(
+  ["homepage-new-arrival-ids"],
+  async (limit: number = HOMEPAGE_SECTION_DEFAULT_PRODUCTS): Promise<string[]> => {
+    const cap = Math.max(0, Math.min(HOMEPAGE_SECTION_MAX_PRODUCTS, Math.floor(limit)));
+    if (cap === 0) return [];
+    const rows = await prisma.product.findMany({
+      where: { status: "ACTIVE", deletedAt: null },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: cap,
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  },
+);
 
 /** Current placements for one product, for pre-filling the product form. */
 export async function getProductPlacements(

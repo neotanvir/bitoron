@@ -1,8 +1,11 @@
 import Link from "next/link";
-import Image from "next/image";
 import Container from "@/components/ui/Container";
 
 import { getPromoBannersConfig } from "@/lib/homepage/cmsSettings";
+import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
+
+/** Matches the `sm:` breakpoint the mobile/desktop banner variants swap at. */
+const MOBILE_MEDIA = "(max-width: 639.98px)";
 
 export default async function PromoBanners() {
   const config = await getPromoBannersConfig();
@@ -20,31 +23,33 @@ export default async function PromoBanners() {
             const hasMobile = Boolean(banner.mobileImageUrl?.trim());
             const hasHref = Boolean(banner.href?.trim());
 
+            /* One <picture> per banner instead of two CSS-hidden <img>s. The
+               browser evaluates the <source> media query and fetches exactly
+               ONE candidate, so the variant that isn't shown is never
+               downloaded. `width`/`height` are carried on the <source> as well
+               as the <img> so each variant reserves its own aspect ratio
+               (they differ: 1920x800 desktop vs 1080x1200 mobile) and neither
+               breakpoint gains layout shift. */
+            const desktopSrc = cloudinaryDeliveryUrl(banner.desktopImageUrl, "banner-desktop");
+            const mobileSrc = hasMobile
+              ? cloudinaryDeliveryUrl(banner.mobileImageUrl!, "banner-mobile")
+              : null;
+
             const imageContent = (
-              <>
-                {/* Desktop Banner Image */}
-                <Image
-                  src={banner.desktopImageUrl}
+              <picture>
+                {mobileSrc && (
+                  <source media={MOBILE_MEDIA} srcSet={mobileSrc} width={1080} height={1200} />
+                )}
+                <img
+                  src={desktopSrc}
                   alt={banner.title || "Promotional banner"}
                   width={1920}
                   height={800}
-                  unoptimized
-                  className={`h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.01] ${
-                    hasMobile ? "hidden sm:block" : "block"
-                  }`}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]"
                 />
-                {/* Mobile Banner Image */}
-                {hasMobile && (
-                  <Image
-                    src={banner.mobileImageUrl!}
-                    alt={banner.title || "Promotional banner"}
-                    width={1080}
-                    height={1200}
-                    unoptimized
-                    className="block h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.01] sm:hidden"
-                  />
-                )}
-              </>
+              </picture>
             );
 
             return (

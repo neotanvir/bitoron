@@ -33,6 +33,50 @@ export function runCloudinaryTransformTests() {
     console.log("  ✅ PASS: 2. context-aware widths (thumb 192 / main 1200 / lightbox 1600)");
   }
 
+  // 2b. Hero / promo banner contexts (homepage image delivery fix).
+  //     The hero and banners previously used the stored URL verbatim; they
+  //     now go through this layer, so their widths must be distinct and
+  //     mobile must never be served the desktop cap.
+  {
+    assert.ok(cloudinaryDeliveryUrl(RAW, "hero-desktop").includes("w_1600"), "hero desktop width 1600");
+    assert.ok(cloudinaryDeliveryUrl(RAW, "hero-mobile").includes("w_1080"), "hero mobile width 1080");
+    assert.ok(cloudinaryDeliveryUrl(RAW, "banner-desktop").includes("w_1280"), "banner desktop width 1280");
+    assert.ok(cloudinaryDeliveryUrl(RAW, "banner-mobile").includes("w_1080"), "banner mobile width 1080");
+
+    // f_auto/q_auto must apply to hero/banner sources too — that is the whole
+    // point of routing them through the helper.
+    for (const ctx of ["hero-desktop", "hero-mobile", "banner-desktop", "banner-mobile"] as const) {
+      const out = cloudinaryDeliveryUrl(RAW, ctx);
+      assert.ok(out.includes("f_auto"), `${ctx}: f_auto applied`);
+      assert.ok(out.includes("q_auto"), `${ctx}: q_auto applied`);
+      assert.ok(out.includes("c_limit"), `${ctx}: c_limit (no crop / no upscale)`);
+      assert.ok(out.endsWith("/bitoron/media/nrcxbvedu512fg0uvwlp.jpg"), `${ctx}: public id untouched`);
+    }
+    console.log("  ✅ PASS: 2b. hero/banner widths (1600 / 1080 / 1280 / 1080) + f_auto,q_auto,c_limit");
+  }
+
+  // 2c. Hero/banner fallbacks: the default hero slide and promo banners ship
+  //     as local SVGs under public/, and admins may paste non-Cloudinary
+  //     URLs. Those must survive the new contexts completely untouched.
+  {
+    const defaults = [
+      "/banners/hero-default-desktop.svg",
+      "/banners/hero-default-mobile.svg",
+      "/banners/electronics-sale.svg",
+      "/banners/beauty-offer.svg",
+      "https://example.com/promo.png",
+      "",
+    ];
+    for (const ctx of ["hero-desktop", "hero-mobile", "banner-desktop", "banner-mobile"] as const) {
+      for (const url of defaults) {
+        assert.strictEqual(cloudinaryDeliveryUrl(url, ctx), url, `${ctx}: ${url} untouched`);
+      }
+      const cloudinarySvg = "https://res.cloudinary.com/eumk1wwe/image/upload/v1/bitoron/banner.svg";
+      assert.strictEqual(cloudinaryDeliveryUrl(cloudinarySvg, ctx), cloudinarySvg, `${ctx}: cloudinary svg untouched`);
+    }
+    console.log("  ✅ PASS: 2c. default SVG banners / non-Cloudinary / empty URLs untouched in hero+banner contexts");
+  }
+
   // 3. Already-transformed URL is returned unchanged (no double-apply)
   {
     const pre = "https://res.cloudinary.com/eumk1wwe/image/upload/w_100,c_fill/v1/bitoron/x.jpg";
