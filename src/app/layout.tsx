@@ -23,6 +23,12 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Not preloaded. The mono face is used only in a few non-landing spots
+  // (coupon codes on the product page, order/dashboard IDs), never on the
+  // homepage — yet a preload made every page fetch it at high priority,
+  // competing with the LCP hero image on slow mobile links. It still loads,
+  // on demand, wherever it is actually rendered (font-display: swap).
+  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
