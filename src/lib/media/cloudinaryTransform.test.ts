@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { cloudinaryDeliveryUrl } from "./cloudinaryTransform";
+import { cloudinaryDeliveryUrl, cloudinarySrcSet } from "./cloudinaryTransform";
 
 /**
  * Regression tests for the Cloudinary delivery transformation layer
@@ -110,6 +110,44 @@ export function runCloudinaryTransformTests() {
   {
     assert.ok(cloudinaryDeliveryUrl(RAW, "card").includes("c_limit"), "c_limit present (aspect preserved, no crop)");
     console.log("  ✅ PASS: 6. c_limit (no crop / no upscale) applied");
+  }
+
+  // 7. Responsive srcset: one width-limited derivative per candidate, same
+  //    transformation as the single-URL path, public id untouched.
+  {
+    const set = cloudinarySrcSet(RAW, [480, 720, 1080]);
+    assert.ok(set, "Cloudinary source yields a srcset");
+    const parts = set.split(", ");
+    assert.strictEqual(parts.length, 3, "one candidate per width");
+    for (const [i, w] of [480, 720, 1080].entries()) {
+      assert.ok(parts[i].includes(`/upload/f_auto,q_auto,c_limit,w_${w}/`), `candidate ${w} transformed`);
+      assert.ok(parts[i].endsWith(` ${w}w`), `candidate ${w} has its w descriptor`);
+      assert.ok(parts[i].includes("/v1787943184/bitoron/media/nrcxbvedu512fg0uvwlp.jpg"), "public id untouched");
+    }
+    console.log("  ✅ PASS: 7. srcset: one f_auto,q_auto,c_limit derivative per width, descriptors correct");
+  }
+
+  // 8. srcset is ONLY produced where cloudinaryDeliveryUrl would transform:
+  //    local/SVG/other-host/fetch/already-transformed sources keep a plain src.
+  {
+    const untouched = [
+      "/banners/hero-default-mobile.svg",
+      "https://res.cloudinary.com/eumk1wwe/image/upload/v1/bitoron/banner.svg",
+      "https://example.com/hero.jpg",
+      "https://res.cloudinary.com/eumk1wwe/image/fetch/https://example.com/x.jpg",
+      "https://res.cloudinary.com/eumk1wwe/image/upload/w_100,c_fill/v1/bitoron/x.jpg",
+      "",
+    ];
+    for (const u of untouched) assert.strictEqual(cloudinarySrcSet(u, [480, 720]), undefined, JSON.stringify(u));
+    assert.strictEqual(cloudinarySrcSet(undefined, [480]), undefined, "undefined source");
+    assert.strictEqual(cloudinarySrcSet(RAW, []), undefined, "no widths");
+    // The single-URL path is byte-for-byte what it was before srcset support.
+    assert.strictEqual(
+      cloudinaryDeliveryUrl(RAW, "hero-mobile"),
+      "https://res.cloudinary.com/eumk1wwe/image/upload/f_auto,q_auto,c_limit,w_1080/v1787943184/bitoron/media/nrcxbvedu512fg0uvwlp.jpg",
+    );
+    assert.strictEqual(cloudinaryDeliveryUrl("  /local.svg  ", "card"), "/local.svg", "trimming preserved");
+    console.log("  ✅ PASS: 8. no srcset for sources the delivery layer leaves alone; single-URL path unchanged");
   }
 
   console.log("✅ ALL CLOUDINARY TRANSFORM TESTS PASSED!\n");

@@ -29,6 +29,7 @@ import { runAuthConfigGuardTests } from "../src/lib/auth/authConfigGuards.test";
 import { runSessionBootstrapTests } from "../src/lib/auth/sessionBootstrap.test";
 import { runPublicCatalogCacheTests } from "../src/lib/cache/publicCatalogCache.test";
 import { runTestimonialsLcpGuardTests } from "../src/components/home/testimonialsLcp.test";
+import { runHeroResponsiveTests } from "../src/components/home/heroResponsive.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
@@ -430,6 +431,13 @@ async function main() {
     runTestimonialsLcpGuardTests();
   } catch (error) {
     console.error("❌ Homepage Mobile LCP guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    await runHeroResponsiveTests();
+  } catch (error) {
+    console.error("❌ Hero Responsive Image suite failed:", error);
     hasErrors = true;
   }
 

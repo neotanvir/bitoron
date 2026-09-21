@@ -1,0 +1,109 @@
+import assert from "node:assert";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+/**
+ * Hero responsive-image contract (mobile LCP).
+ *
+ * The homepage LCP element is the visible carousel's first hero slide. Serving
+ * one fixed width made a 412px phone at DPR 1.75 download a 1080px image (2.6x
+ * the pixels it can show). Cloudinary slides now carry a srcset, and the
+ * media-scoped LCP preload must request EXACTLY the candidate the <img> will
+ * pick — if the preload's imagesrcset/imagesizes drift from the img's
+ * srcset/sizes, the browser preloads one file and then downloads another.
+ *
+ * Rendered server-side with production-shaped Cloudinary URLs, so the test
+ * asserts on the real markup the page ships.
+ */
+
+const MOBILE = "https://res.cloudinary.com/eumk1wwe/image/upload/v1787948440/bitoron/media/aclabfu6gp5xyb1gyhaa.jpg";
+const DESKTOP = "https://res.cloudinary.com/eumk1wwe/image/upload/v1787943182/bitoron/media/hlqbvliqgx4hh10zwdsc.jpg";
+
+type Attrs = Record<string, string>;
+function tags(html: string, name: "link" | "img"): Attrs[] {
+  return [...html.matchAll(new RegExp(`<${name}\\s([^>]*?)/?>`, "g"))].map((m) =>
+    Object.fromEntries([...m[1].matchAll(/([a-zA-Z-]+)="([^"]*)"/g)].map((a) => [a[1].toLowerCase(), a[2]])),
+  );
+}
+
+async function render(slides: object[]): Promise<string> {
+  // The component is compiled with the classic JSX runtime under tsx.
+  (globalThis as unknown as { React: typeof React }).React = React;
+  const { default: HeroCarousel } = await import("./HeroCarousel");
+  return renderToStaticMarkup(React.createElement(HeroCarousel, { slides } as never));
+}
+
+export async function runHeroResponsiveTests() {
+  console.log("=== HERO RESPONSIVE IMAGE (MOBILE LCP) TESTS ===");
+
+  const html = await render([
+    { id: "s1", desktopImageUrl: DESKTOP, mobileImageUrl: MOBILE, enabled: true, position: 1 },
+    { id: "s2", desktopImageUrl: DESKTOP, mobileImageUrl: MOBILE, enabled: true, position: 2 },
+  ]);
+  const preloads = tags(html, "link").filter((l) => l.rel === "preload" && l.as === "image");
+  const imgs = tags(html, "img");
+  const mobilePreload = preloads.find((p) => p.media === "(max-width: 639.98px)");
+  const desktopPreload = preloads.find((p) => p.media === "(min-width: 640px)");
+  const mobileImgs = imgs.filter((i) => i.src.includes("aclabfu6gp5xyb1gyhaa"));
+  const desktopImgs = imgs.filter((i) => i.src.includes("hlqbvliqgx4hh10zwdsc"));
+
+  // 1. Candidate widths: capped at the previous single width per breakpoint, so
+  //    high-density screens keep exactly their previous sharpness.
+  {
+    assert.ok(mobileImgs.length === 2 && desktopImgs.length === 2, "one img per slide per carousel");
+    const widths = (s: string) => s.split(", ").map((c) => Number(c.split(" ")[1].replace("w", "")));
+    assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720, 1080], "mobile candidates");
+    assert.deepStrictEqual(widths(desktopImgs[0].srcset), [960, 1280, 1600], "desktop candidates");
+    assert.ok(mobileImgs[0].src.includes("w_1080"), "mobile fallback src = previous width");
+    assert.ok(desktopImgs[0].src.includes("w_1600"), "desktop fallback src = previous width");
+    console.log("  ✅ PASS: 1. srcset candidates capped at the previous widths (1080 mobile / 1600 desktop)");
+  }
+
+  // 2. sizes mirror Hero.tsx's layout.
+  {
+    assert.strictEqual(mobileImgs[0].sizes, "calc(100vw - 32px)");
+    assert.strictEqual(
+      desktopImgs[0].sizes,
+      "(min-width: 1280px) 928px, (min-width: 1024px) calc(100vw - 352px), calc(100vw - 48px)",
+    );
+    console.log("  ✅ PASS: 2. sizes match the hero's rendered width per breakpoint");
+  }
+
+  // 3. THE critical invariant: each preload requests exactly what its <img> picks.
+  {
+    assert.ok(mobilePreload && desktopPreload, "one media-scoped preload per carousel");
+    assert.strictEqual(preloads.length, 2, "no extra image preloads");
+    assert.strictEqual(mobilePreload.imagesrcset, mobileImgs[0].srcset, "mobile preload srcset == img srcset");
+    assert.strictEqual(mobilePreload.imagesizes, mobileImgs[0].sizes, "mobile preload sizes == img sizes");
+    assert.strictEqual(desktopPreload.imagesrcset, desktopImgs[0].srcset, "desktop preload srcset == img srcset");
+    assert.strictEqual(desktopPreload.imagesizes, desktopImgs[0].sizes, "desktop preload sizes == img sizes");
+    assert.strictEqual(mobilePreload.fetchpriority, "high");
+    assert.strictEqual(desktopPreload.fetchpriority, "high");
+    console.log("  ✅ PASS: 3. preload imagesrcset/imagesizes == img srcset/sizes (no double download)");
+  }
+
+  // 4. Only the first slide is preloaded; later slides stay lazy.
+  {
+    assert.ok(mobileImgs[1].srcset && mobileImgs[1].loading === "lazy", "later slides responsive + lazy");
+    assert.ok(!preloads.some((p) => (p.imagesrcset || "").includes("s2")), "no preload for later slides");
+    console.log("  ✅ PASS: 4. first slide preloaded; later slides lazy with their own srcset");
+  }
+
+  // 5. Local / SVG slides (the built-in default) keep a plain src — no srcset.
+  {
+    const local = await render([
+      { id: "d", desktopImageUrl: "/banners/hero-default-desktop.svg", mobileImageUrl: "/banners/hero-default-mobile.svg", enabled: true, position: 1 },
+    ]);
+    for (const img of tags(local, "img")) {
+      assert.ok(!("srcset" in img) && !("sizes" in img), `no srcset on ${img.src}`);
+    }
+    for (const l of tags(local, "link")) assert.ok(!("imagesrcset" in l), "no imagesrcset on local preload");
+    console.log("  ✅ PASS: 5. local/SVG slides render exactly as before (plain src, no srcset)");
+  }
+
+  console.log("✅ ALL HERO RESPONSIVE IMAGE TESTS PASSED!\n");
+}
+
+if (require.main === module) {
+  runHeroResponsiveTests();
+}
