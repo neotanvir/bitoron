@@ -94,7 +94,12 @@ export default async function Home() {
                   icon={Flame}
                   subtitle={subtitleOf("sec_trending") ?? "What everyone is buying right now"}
                   accent="orange"
-                  eagerCount={2}
+                  // No eager cards. This rail sits below the hero at every
+                  // breakpoint, but `priority` made next/image preload the
+                  // first two product images at high priority — 27 KB fetched
+                  // ahead of the hero, on the one connection the LCP image
+                  // needs. They load normally (lazily) now that they are
+                  // correctly treated as below-the-fold content.
                   products={trending}
                 />
               );

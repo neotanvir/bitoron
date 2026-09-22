@@ -33,7 +33,12 @@ export default function Logo({
           alt=""
           width={120}
           height={28}
-          priority
+          // Eager, but NOT `priority`. The store name renders as text beside
+          // it, so the mark is never the LCP element — yet `priority` emitted
+          // a high-priority preload that raced the hero image for the first
+          // connection. `eager` keeps it loading immediately without taking
+          // the hero's place in the queue.
+          loading="eager"
           unoptimized
           onError={() => setImageFailed(true)}
           className="h-6 w-auto max-w-[150px] object-contain md:h-7"
