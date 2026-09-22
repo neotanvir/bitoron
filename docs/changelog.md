@@ -207,6 +207,14 @@ All notable changes to this project are documented here. Format follows
   "Reseller Purchase Price" and the two availability toggles.
 
 ### Changed
+- The homepage stops competing with its own hero image for bandwidth. The LCP
+  preload is emitted by the Hero server component, so it sits at the top of
+  `<head>` instead of after the stylesheets and every script tag; the site logo
+  and the first two Trending cards no longer claim preload priority ahead of
+  it; and hero slides the visitor cannot see yet (they are stacked behind the
+  first and merely faded out) mount after the load event instead of
+  downloading ~106 KB immediately. The carousel, its ARIA, auto-advance, swipe
+  and reduced-motion handling are unchanged.
 - The homepage hydrates only the products its four rails actually display,
   instead of loading the whole catalog and discarding roughly three quarters of
   it. The rail membership lists (already cached) name the ids, and one scoped
