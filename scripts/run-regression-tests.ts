@@ -30,6 +30,7 @@ import { runSessionBootstrapTests } from "../src/lib/auth/sessionBootstrap.test"
 import { runPublicCatalogCacheTests } from "../src/lib/cache/publicCatalogCache.test";
 import { runTestimonialsLcpGuardTests } from "../src/components/home/testimonialsLcp.test";
 import { runHeroResponsiveTests } from "../src/components/home/heroResponsive.test";
+import { runHomepageRailsTests } from "../src/lib/services/homepageRails.test";
 import { runResellerAvailabilityTests } from "../src/lib/services/resellerAvailability.test";
 import { runBuyNowSynchronousPersistenceTests } from "../src/components/cart/buyNowSynchronousPersistence.test";
 import { runReservedStockDeductionTests } from "../src/lib/inventory/reservedStock.test";
@@ -445,6 +446,13 @@ async function main() {
     runAuthConfigGuardTests();
   } catch (error) {
     console.error("❌ Auth Config Guard suite failed:", error);
+    hasErrors = true;
+  }
+
+  try {
+    runHomepageRailsTests();
+  } catch (error) {
+    console.error("❌ Homepage Rail Hydration suite failed:", error);
     hasErrors = true;
   }
 

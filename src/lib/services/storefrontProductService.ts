@@ -293,6 +293,34 @@ export class StorefrontProductService {
   }
 
   /**
+   * Hydrates an explicit set of product ids for the storefront.
+   *
+   * Same publication/channel filter (`storefrontProductWhere`), same selection
+   * and the same per-viewer pricing projection as `getAllProducts` — it only
+   * narrows WHICH rows are read. Ids the filter excludes (unpublished, soft
+   * deleted, wrong channel) are simply absent from the result, so a caller that
+   * maps ids through the returned set keeps its existing safety guarantee: an
+   * id that must not render cannot render. Stock and pricing stay live and
+   * uncached, exactly as before.
+   *
+   * Order is not meaningful here — callers re-order by their own id list.
+   */
+  async getStorefrontProductsByIds(ids: string[], viewerIsReseller = false): Promise<Product[]> {
+    if (!process.env.DATABASE_URL) return [];
+    if (ids.length === 0) return [];
+
+    const records = await prisma.product.findMany({
+      where: { ...storefrontProductWhere(viewerIsReseller), id: { in: ids } },
+      select: STOREFRONT_PRODUCT_SELECT,
+      orderBy: STOREFRONT_PRODUCT_ORDER,
+    });
+
+    return records.map((r) =>
+      this.mapPrismaToProduct(r as unknown as PrismaProductWithRelations, viewerIsReseller),
+    );
+  }
+
+  /**
    * The related-products rail for a product detail page.
    *
    * Previously the page loaded the ENTIRE catalog (every ACTIVE product with
@@ -516,17 +544,23 @@ export class StorefrontProductService {
     featured: Product[];
     bestSelling: Product[];
   }> {
-    const [products, trendingIds, featuredIds, bestSellingIds, newArrivalIds] = await Promise.all([
-      this.getAllProducts(viewerIsReseller),
+    const [trendingIds, featuredIds, bestSellingIds, newArrivalIds] = await Promise.all([
       getPlacedProductIds("TRENDING", limits?.trending ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
       getPlacedProductIds("FEATURED", limits?.featured ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
       getPlacedProductIds("BEST_SELLING", limits?.bestSelling ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
       getNewArrivalProductIds(limits?.newArrivals ?? HOMEPAGE_SECTION_DEFAULT_PRODUCTS),
     ]);
 
-    // getAllProducts already excludes non-ACTIVE/deleted products, so an id it
-    // doesn't know about is one that must not render; mapping through it is the
-    // second guard after the query-level publication filter.
+    // Only the products the rails actually show are hydrated. The id lists above
+    // already decide WHICH products appear, so loading the whole catalog to look
+    // them up meant reading ~161 products (with their images, variants and
+    // inventory) to render ~40. The scoped query applies the SAME publication and
+    // channel filter, so an id that must not render is still absent from the map
+    // below — the second guard is unchanged, and a stale cached id for a product
+    // that has since been unpublished still cannot surface.
+    const railIds = [...new Set([...trendingIds, ...featuredIds, ...bestSellingIds, ...newArrivalIds])];
+    const products = await this.getStorefrontProductsByIds(railIds, viewerIsReseller);
+
     const byId = new Map(products.map((p) => [p.id, p]));
     const pick = (ids: string[]): Product[] =>
       ids.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
