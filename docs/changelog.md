@@ -207,6 +207,12 @@ All notable changes to this project are documented here. Format follows
   "Reseller Purchase Price" and the two availability toggles.
 
 ### Changed
+- The homepage hydrates only the products its four rails actually display,
+  instead of loading the whole catalog and discarding roughly three quarters of
+  it. The rail membership lists (already cached) name the ids, and one scoped
+  query fetches exactly those, applying the same publication and channel filter
+  as before — so which products appear, in what order, and with what live stock
+  and per-viewer pricing are all unchanged.
 - Star ratings are drawn with one CSS-masked element per row instead of ten
   inline SVG icons, removing roughly 6 KB of markup per product card (the
   homepage served ~250 KB of star SVGs). They look the same; the partial-star
