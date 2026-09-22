@@ -3,42 +3,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cloudinaryDeliveryUrl, cloudinarySrcSet } from "@/lib/media/cloudinaryTransform";
+import {
+  heroSizes,
+  heroSlideSrcSet,
+  heroSlideUrl,
+  type HeroSlide,
+} from "@/components/home/heroImage";
 
-/**
- * The viewport ranges the two carousels are shown at. These MUST stay in sync
- * with the `hidden sm:block` / `block sm:hidden` wrappers below — Tailwind's
- * `sm` breakpoint is 640px — because the LCP preload is scoped with the same
- * query so only the carousel that is actually visible fetches an image.
- */
-const DESKTOP_MEDIA = "(min-width: 640px)";
-const MOBILE_MEDIA = "(max-width: 639.98px)";
-
-/**
- * Responsive candidates for each carousel. The largest width in each list is
- * the single width this carousel served before, so high-density screens keep
- * exactly their previous sharpness; smaller screens now stop downloading
- * pixels they cannot show (a 412px phone at DPR 1.75 needs ~665px, and used to
- * receive 1080px — 2.6x the pixels, bytes and decode time for the LCP image).
- *
- * `sizes` mirrors Hero.tsx's layout: Container gutters px-4 / sm:px-6 / lg:px-8
- * inside max-w-7xl (1280px), and from lg a 272px category sidebar + 16px gap.
- */
-const MOBILE_HERO_WIDTHS = [480, 720, 1080] as const;
-const MOBILE_HERO_SIZES = "calc(100vw - 32px)";
-const DESKTOP_HERO_WIDTHS = [960, 1280, 1600] as const;
-const DESKTOP_HERO_SIZES = "(min-width: 1280px) 928px, (min-width: 1024px) calc(100vw - 352px), calc(100vw - 48px)";
-
-export interface HeroSlide {
-  id: string;
-  desktopImageUrl?: string;
-  mobileImageUrl?: string;
-  href?: string;
-  enabled?: boolean;
-  position?: number;
-  title?: string;
-  image?: string;
-}
+export type { HeroSlide };
 
 export interface HeroBanner {
   id: string;
@@ -97,6 +69,7 @@ function ImageCarousel({
   const [index, setIndex] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [laterSlidesReady, setLaterSlidesReady] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   const count = slides.length;
@@ -105,6 +78,25 @@ function ImageCarousel({
     (next: number) => setIndex(() => (next + count) % count),
     [count],
   );
+
+  /**
+   * Slides after the first are stacked on top of it and only faded out, so
+   * they occupy the viewport and the browser fetched every one of them while
+   * the LCP hero was still downloading — on mobile ~106 KB competing for the
+   * exact connection the LCP image needs. They mount once the page has
+   * finished loading, or as soon as the carousel actually advances to them,
+   * whichever comes first. The carousel behaves identically; their bytes just
+   * leave the critical path.
+   */
+  useEffect(() => {
+    if (document.readyState === "complete") {
+      setLaterSlidesReady(true);
+      return;
+    }
+    const onLoad = () => setLaterSlidesReady(true);
+    window.addEventListener("load", onLoad, { once: true });
+    return () => window.removeEventListener("load", onLoad);
+  }, []);
 
   useEffect(() => {
     const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -133,20 +125,9 @@ function ImageCarousel({
     touchStartX.current = null;
   }
 
-  const sourceUrl = (slide: HeroSlide) =>
-    (isMobile ? slide.mobileImageUrl : slide.desktopImageUrl || slide.image) || "";
-
-  /** Fallback delivery URL for one slide (browsers without srcset support). */
-  const slideUrl = (slide: HeroSlide) =>
-    cloudinaryDeliveryUrl(sourceUrl(slide), isMobile ? "hero-mobile" : "hero-desktop");
-
-  /** Responsive candidates; undefined for local/SVG slides, which keep a plain src. */
-  const slideSrcSet = (slide: HeroSlide) =>
-    cloudinarySrcSet(sourceUrl(slide), isMobile ? MOBILE_HERO_WIDTHS : DESKTOP_HERO_WIDTHS);
-  const heroSizes = isMobile ? MOBILE_HERO_SIZES : DESKTOP_HERO_SIZES;
-
-  const firstSlideUrl = slideUrl(slides[0]);
-  const firstSlideSrcSet = slideSrcSet(slides[0]);
+  const slideUrl = (slide: HeroSlide) => heroSlideUrl(slide, isMobile);
+  const slideSrcSet = (slide: HeroSlide) => heroSlideSrcSet(slide, isMobile);
+  const sizes = heroSizes(isMobile);
 
   return (
     <div
@@ -158,27 +139,6 @@ function ImageCarousel({
       aria-roledescription="carousel"
       aria-label="Promotional offers"
     >
-      {/* LCP preload for THIS carousel's first slide, scoped with the same
-          media query as the wrapper that shows/hides it. Only the carousel
-          the viewport actually matches issues a fetch, so a visitor no longer
-          downloads both the desktop and the mobile hero. The <img> elements
-          below are all `loading="lazy"`: the hidden carousel's images have no
-          layout box and are never fetched, while the visible carousel's first
-          slide is already in cache from this preload. */}
-      {firstSlideUrl && (
-        <link
-          rel="preload"
-          as="image"
-          href={firstSlideUrl}
-          // Must match the <img> below exactly, or the browser preloads one
-          // candidate and then downloads a second one for the image itself.
-          imageSrcSet={firstSlideSrcSet}
-          imageSizes={firstSlideSrcSet ? heroSizes : undefined}
-          media={isMobile ? MOBILE_MEDIA : DESKTOP_MEDIA}
-          fetchPriority="high"
-        />
-      )}
-
       <div
         className={
           isMobile
@@ -192,24 +152,29 @@ function ImageCarousel({
           const imageUrl = slideUrl(slide);
           const srcSet = slideSrcSet(slide);
           const hasLink = Boolean(slide.href && slide.href.trim());
+          // The first slide is the LCP candidate and always renders. The rest
+          // wait for the page to finish loading, unless the carousel has
+          // already advanced to them.
+          const renderImage = i === 0 || i === index || laterSlidesReady;
 
-          const imageElement = (
+          const imageElement = renderImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageUrl}
               srcSet={srcSet}
-              sizes={srcSet ? heroSizes : undefined}
+              sizes={srcSet ? sizes : undefined}
               alt={slide.title || "Homepage Banner"}
               className="size-full object-cover"
               // Lazy on every slide, including the first. `eager` here used to
               // force BOTH the desktop and the mobile carousel to fetch their
               // first slide regardless of which one the viewport shows. The
-              // media-scoped preload above restores high-priority loading for
-              // the one first slide that is genuinely the LCP candidate.
+              // media-scoped preload emitted by Hero.tsx restores
+              // high-priority loading for the one slide that is genuinely the
+              // LCP candidate.
               loading="lazy"
               fetchPriority={i === 0 ? "high" : "auto"}
             />
-          );
+          ) : null;
 
           return (
             <div
