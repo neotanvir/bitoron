@@ -77,26 +77,58 @@ export function cloudinaryDeliveryUrl(
   context: CloudinaryImageContext,
 ): string {
   if (!url) return url ?? "";
+  return transformAtWidth(url, CONTEXT_WIDTHS[context]) ?? url.trim();
+}
 
+/**
+ * The delivery URL at an explicit width, or null when the source must be left
+ * alone (not https Cloudinary, an SVG, a fetch/raw URL, or already transformed).
+ * Shared by `cloudinaryDeliveryUrl` and `cloudinarySrcSet` so both apply exactly
+ * the same safety rules.
+ */
+function transformAtWidth(url: string, width: number): string | null {
   const trimmed = url.trim();
-  if (!trimmed.startsWith("https://")) return trimmed;
-  if (!trimmed.includes(`://${CLOUDINARY_HOST}/`)) return trimmed;
+  if (!trimmed.startsWith("https://")) return null;
+  if (!trimmed.includes(`://${CLOUDINARY_HOST}/`)) return null;
 
   const uploadIndex = trimmed.indexOf(UPLOAD_MARKER);
-  if (uploadIndex === -1) return trimmed; // e.g. /image/fetch/ or raw file — leave alone
+  if (uploadIndex === -1) return null; // e.g. /image/fetch/ or raw file — leave alone
 
   const afterUpload = trimmed.slice(uploadIndex + UPLOAD_MARKER.length);
-  if (!afterUpload) return trimmed;
+  if (!afterUpload) return null;
 
   // Preserve SVG behaviour: no format/quality games on vector sources.
   const path = afterUpload.slice(afterUpload.lastIndexOf("/") + 1);
-  if (path.toLowerCase().endsWith(".svg")) return trimmed;
+  if (path.toLowerCase().endsWith(".svg")) return null;
 
   const firstSegment = afterUpload.split("/")[0];
-  if (looksLikeTransformation(firstSegment)) return trimmed; // already transformed
+  if (looksLikeTransformation(firstSegment)) return null; // already transformed
 
-  const width = CONTEXT_WIDTHS[context];
   const transformation = `f_auto,q_auto,c_limit,w_${width}`;
   const prefix = trimmed.slice(0, uploadIndex + UPLOAD_MARKER.length);
   return `${prefix}${transformation}/${afterUpload}`;
+}
+
+/**
+ * A `srcset` of width-limited Cloudinary derivatives, so the browser downloads
+ * the smallest candidate that still covers the rendered size at the device's
+ * pixel density — instead of one fixed width for every screen.
+ *
+ * Returns undefined for any source `cloudinaryDeliveryUrl` would leave
+ * untouched (local paths, SVGs, other hosts, already-transformed URLs); callers
+ * then render a plain `src` exactly as before. `c_limit` never upscales, so a
+ * candidate wider than the original simply serves the original's width.
+ */
+export function cloudinarySrcSet(
+  url: string | null | undefined,
+  widths: readonly number[],
+): string | undefined {
+  if (!url || widths.length === 0) return undefined;
+  const candidates: string[] = [];
+  for (const width of widths) {
+    const transformed = transformAtWidth(url, width);
+    if (!transformed) return undefined;
+    candidates.push(`${transformed} ${width}w`);
+  }
+  return candidates.join(", ");
 }

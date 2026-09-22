@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
+import { cloudinaryDeliveryUrl, cloudinarySrcSet } from "@/lib/media/cloudinaryTransform";
 
 /**
  * The viewport ranges the two carousels are shown at. These MUST stay in sync
@@ -13,6 +13,21 @@ import { cloudinaryDeliveryUrl } from "@/lib/media/cloudinaryTransform";
  */
 const DESKTOP_MEDIA = "(min-width: 640px)";
 const MOBILE_MEDIA = "(max-width: 639.98px)";
+
+/**
+ * Responsive candidates for each carousel. The largest width in each list is
+ * the single width this carousel served before, so high-density screens keep
+ * exactly their previous sharpness; smaller screens now stop downloading
+ * pixels they cannot show (a 412px phone at DPR 1.75 needs ~665px, and used to
+ * receive 1080px — 2.6x the pixels, bytes and decode time for the LCP image).
+ *
+ * `sizes` mirrors Hero.tsx's layout: Container gutters px-4 / sm:px-6 / lg:px-8
+ * inside max-w-7xl (1280px), and from lg a 272px category sidebar + 16px gap.
+ */
+const MOBILE_HERO_WIDTHS = [480, 720, 1080] as const;
+const MOBILE_HERO_SIZES = "calc(100vw - 32px)";
+const DESKTOP_HERO_WIDTHS = [960, 1280, 1600] as const;
+const DESKTOP_HERO_SIZES = "(min-width: 1280px) 928px, (min-width: 1024px) calc(100vw - 352px), calc(100vw - 48px)";
 
 export interface HeroSlide {
   id: string;
@@ -118,14 +133,20 @@ function ImageCarousel({
     touchStartX.current = null;
   }
 
-  /** Delivery URL for one slide, right-sized for this carousel's breakpoint. */
+  const sourceUrl = (slide: HeroSlide) =>
+    (isMobile ? slide.mobileImageUrl : slide.desktopImageUrl || slide.image) || "";
+
+  /** Fallback delivery URL for one slide (browsers without srcset support). */
   const slideUrl = (slide: HeroSlide) =>
-    cloudinaryDeliveryUrl(
-      (isMobile ? slide.mobileImageUrl : slide.desktopImageUrl || slide.image) || "",
-      isMobile ? "hero-mobile" : "hero-desktop",
-    );
+    cloudinaryDeliveryUrl(sourceUrl(slide), isMobile ? "hero-mobile" : "hero-desktop");
+
+  /** Responsive candidates; undefined for local/SVG slides, which keep a plain src. */
+  const slideSrcSet = (slide: HeroSlide) =>
+    cloudinarySrcSet(sourceUrl(slide), isMobile ? MOBILE_HERO_WIDTHS : DESKTOP_HERO_WIDTHS);
+  const heroSizes = isMobile ? MOBILE_HERO_SIZES : DESKTOP_HERO_SIZES;
 
   const firstSlideUrl = slideUrl(slides[0]);
+  const firstSlideSrcSet = slideSrcSet(slides[0]);
 
   return (
     <div
@@ -149,6 +170,10 @@ function ImageCarousel({
           rel="preload"
           as="image"
           href={firstSlideUrl}
+          // Must match the <img> below exactly, or the browser preloads one
+          // candidate and then downloads a second one for the image itself.
+          imageSrcSet={firstSlideSrcSet}
+          imageSizes={firstSlideSrcSet ? heroSizes : undefined}
           media={isMobile ? MOBILE_MEDIA : DESKTOP_MEDIA}
           fetchPriority="high"
         />
@@ -165,12 +190,15 @@ function ImageCarousel({
       >
         {slides.map((slide, i) => {
           const imageUrl = slideUrl(slide);
+          const srcSet = slideSrcSet(slide);
           const hasLink = Boolean(slide.href && slide.href.trim());
 
           const imageElement = (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageUrl}
+              srcSet={srcSet}
+              sizes={srcSet ? heroSizes : undefined}
               alt={slide.title || "Homepage Banner"}
               className="size-full object-cover"
               // Lazy on every slide, including the first. `eager` here used to
