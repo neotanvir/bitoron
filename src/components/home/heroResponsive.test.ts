@@ -48,14 +48,19 @@ export async function runHeroResponsiveTests() {
   const desktopImgs = imgs.filter((i) => i.src.includes("hlqbvliqgx4hh10zwdsc"));
 
   // 1. Candidate widths: capped at the previous single width per breakpoint, so
-  //    high-density screens keep exactly their previous sharpness.
+  //    high-density screens keep exactly their previous sharpness. Only the
+  //    first slide's <img> ships in the SSR HTML — later slides join the DOM
+  //    after mount (see deferredSlidesMounted) so in-viewport `lazy` images
+  //    cannot compete with the LCP slide during the initial load.
   {
-    assert.ok(mobileImgs.length === 2 && desktopImgs.length === 2, "one img per slide per carousel");
+    assert.ok(mobileImgs.length === 1 && desktopImgs.length === 1, "SSR ships exactly the first slide per carousel");
     const widths = (s: string) => s.split(", ").map((c) => Number(c.split(" ")[1].replace("w", "")));
     assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720, 1080], "mobile candidates");
     assert.deepStrictEqual(widths(desktopImgs[0].srcset), [960, 1280, 1600], "desktop candidates");
     assert.ok(mobileImgs[0].src.includes("w_1080"), "mobile fallback src = previous width");
     assert.ok(desktopImgs[0].src.includes("w_1600"), "desktop fallback src = previous width");
+    assert.strictEqual(mobileImgs[0].fetchpriority, "high", "first mobile img is high priority");
+    assert.strictEqual(desktopImgs[0].fetchpriority, "high", "first desktop img is high priority");
     console.log("  ✅ PASS: 1. srcset candidates capped at the previous widths (1080 mobile / 1600 desktop)");
   }
 
@@ -82,11 +87,14 @@ export async function runHeroResponsiveTests() {
     console.log("  ✅ PASS: 3. preload imagesrcset/imagesizes == img srcset/sizes (no double download)");
   }
 
-  // 4. Only the first slide is preloaded; later slides stay lazy.
+  // 4. Only the first slide is preloaded — and later slides are not in the SSR
+  //    markup at all (they mount after hydration), so nothing about them is
+  //    discoverable or fetchable during the initial load.
   {
-    assert.ok(mobileImgs[1].srcset && mobileImgs[1].loading === "lazy", "later slides responsive + lazy");
+    assert.ok(mobileImgs[0].loading === "lazy", "first slide lazy (the high-priority preload fetches it)");
     assert.ok(!preloads.some((p) => (p.imagesrcset || "").includes("s2")), "no preload for later slides");
-    console.log("  ✅ PASS: 4. first slide preloaded; later slides lazy with their own srcset");
+    assert.strictEqual(imgs.length, 2, "SSR ships exactly one img per carousel — no later-slide imgs");
+    console.log("  ✅ PASS: 4. first slide preloaded; later slides absent from SSR (post-mount only)");
   }
 
   // 5. Local / SVG slides (the built-in default) keep a plain src — no srcset.
