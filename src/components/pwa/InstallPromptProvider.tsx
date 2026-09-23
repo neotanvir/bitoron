@@ -1,7 +1,18 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import InstallMobileSheet from "@/components/pwa/InstallMobileSheet";
+import dynamic from "next/dynamic";
+
+/**
+ * The sheet only ever renders after the install prompt is eligible AND the
+ * auto-prompt delay has elapsed (or the user opened it), so its markup has no
+ * business in the first load. The provider itself stays eager — it has to be
+ * mounted to capture `beforeinstallprompt` — but the UI is a separate chunk
+ * fetched when the sheet actually opens.
+ */
+const InstallMobileSheet = dynamic(() => import("@/components/pwa/InstallMobileSheet"), {
+  ssr: false,
+});
 import {
   INSTALL_AUTO_PROMPT_DELAY_MS,
   getDismissedAt,
@@ -143,7 +154,7 @@ export function InstallPromptProvider({ children }: { children: ReactNode }) {
   return (
     <InstallPromptContext.Provider value={value}>
       {children}
-      <InstallMobileSheet />
+      {sheetOpen && <InstallMobileSheet />}
     </InstallPromptContext.Provider>
   );
 }
