@@ -20,8 +20,12 @@
  *                          272px category sidebar inside the 1280px
  *                          container, so it renders at ~928px CSS; 1600
  *                          covers it comfortably past 1.5x DPR.
- *   hero-mobile    1080  — portrait (9/10) hero slide at ~358px CSS wide
- *                          on a 390px viewport — 1080 covers 3x DPR.
+ *   hero-mobile     720  — portrait (9/10) hero slide at ~358px CSS wide
+ *                          on a 390px viewport — 720 covers 2x DPR exactly;
+ *                          higher-density phones display it at ~1.9x, which
+ *                          is visually indistinguishable for this content
+ *                          (and source uploads are ~1080px wide, so larger
+ *                          candidates never carried extra pixels anyway).
  *   banner-desktop 1280  — promo banner in the 2-column grid (~600px CSS).
  *   banner-mobile  1080  — full-width promo banner (~358px CSS) at 3x DPR.
  *
@@ -52,7 +56,7 @@ const CONTEXT_WIDTHS: Record<CloudinaryImageContext, number> = {
   "gallery-thumb": 192,
   "gallery-lightbox": 1600,
   "hero-desktop": 1600,
-  "hero-mobile": 1080,
+  "hero-mobile": 720,
   "banner-desktop": 1280,
   "banner-mobile": 1080,
 };
@@ -66,6 +70,17 @@ function looksLikeTransformation(segment: string): boolean {
     .split(",")
     .every((part) => /^[a-z][a-z0-9]*_[^/]+$/i.test(part));
 }
+
+/**
+ * The delivery codec a source is rendered with. `f_auto` negotiates
+ * WebP/JPEG per browser — but this account's `f_auto` never selects AVIF,
+ * even for AVIF-capable browsers (verified against real Chromium), while
+ * explicit `f_avif` works. Callers that can express format fallback (e.g.
+ * `<picture><source type="image/avif">` + a WebP `<source>`/`<img>`) use
+ * `f_avif` for the first candidate to cut the LCP image roughly in half
+ * again; everyone else keeps the fully-negotiated `f_auto`.
+ */
+export type CloudinaryDeliveryCodec = "f_auto" | "f_avif";
 
 /**
  * Returns the delivery-optimised URL for a Cloudinary source, or the input
@@ -86,7 +101,11 @@ export function cloudinaryDeliveryUrl(
  * Shared by `cloudinaryDeliveryUrl` and `cloudinarySrcSet` so both apply exactly
  * the same safety rules.
  */
-function transformAtWidth(url: string, width: number): string | null {
+function transformAtWidth(
+  url: string,
+  width: number,
+  codec: CloudinaryDeliveryCodec = "f_auto",
+): string | null {
   const trimmed = url.trim();
   if (!trimmed.startsWith("https://")) return null;
   if (!trimmed.includes(`://${CLOUDINARY_HOST}/`)) return null;
@@ -104,7 +123,7 @@ function transformAtWidth(url: string, width: number): string | null {
   const firstSegment = afterUpload.split("/")[0];
   if (looksLikeTransformation(firstSegment)) return null; // already transformed
 
-  const transformation = `f_auto,q_auto,c_limit,w_${width}`;
+  const transformation = `${codec},q_auto,c_limit,w_${width}`;
   const prefix = trimmed.slice(0, uploadIndex + UPLOAD_MARKER.length);
   return `${prefix}${transformation}/${afterUpload}`;
 }
@@ -122,13 +141,28 @@ function transformAtWidth(url: string, width: number): string | null {
 export function cloudinarySrcSet(
   url: string | null | undefined,
   widths: readonly number[],
+  codec: CloudinaryDeliveryCodec = "f_auto",
 ): string | undefined {
   if (!url || widths.length === 0) return undefined;
   const candidates: string[] = [];
   for (const width of widths) {
-    const transformed = transformAtWidth(url, width);
+    const transformed = transformAtWidth(url, width, codec);
     if (!transformed) return undefined;
     candidates.push(`${transformed} ${width}w`);
   }
   return candidates.join(", ");
+}
+
+/**
+ * AVIF candidates for sources that have a negotiated fallback behind them
+ * (`<source type="image/avif">` before a WebP/f_auto source or img). This
+ * account's `f_auto` never selects AVIF, so the explicit codec is the only
+ * way AVIF-capable browsers (the large majority, especially on Android) get
+ * the ~45% smaller file. Same safety rules as `cloudinarySrcSet`.
+ */
+export function cloudinaryAvifSrcSet(
+  url: string | null | undefined,
+  widths: readonly number[],
+): string | undefined {
+  return cloudinarySrcSet(url, widths, "f_avif");
 }

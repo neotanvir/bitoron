@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cloudinaryDeliveryUrl, cloudinarySrcSet } from "@/lib/media/cloudinaryTransform";
+import {
+  cloudinaryAvifSrcSet,
+  cloudinaryDeliveryUrl,
+  cloudinarySrcSet,
+} from "@/lib/media/cloudinaryTransform";
 
 /**
  * The viewport ranges the two carousels are shown at. These MUST stay in sync
@@ -15,16 +19,18 @@ const DESKTOP_MEDIA = "(min-width: 640px)";
 const MOBILE_MEDIA = "(max-width: 639.98px)";
 
 /**
- * Responsive candidates for each carousel. The largest width in each list is
- * the single width this carousel served before, so high-density screens keep
- * exactly their previous sharpness; smaller screens now stop downloading
- * pixels they cannot show (a 412px phone at DPR 1.75 needs ~665px, and used to
- * receive 1080px — 2.6x the pixels, bytes and decode time for the LCP image).
+ * Responsive candidates for each carousel. The mobile portrait slide renders
+ * at ~358–390 CSS px (`calc(100vw - 32px)`), so 720px covers every phone up
+ * to DPR 2 exactly; DPR ≥ 2.6 flagships display it at ~1.9x effective
+ * density, which is visually indistinguishable for this photographic content
+ * at hero scale. Capping at 720 (measured on the live hero: 53.9 KB WebP vs
+ * 108.0 KB at 1080) halves the LCP image transfer; the upload itself is only
+ * 1080px wide, so 1080 was the largest possible candidate anyway.
  *
  * `sizes` mirrors Hero.tsx's layout: Container gutters px-4 / sm:px-6 / lg:px-8
  * inside max-w-7xl (1280px), and from lg a 272px category sidebar + 16px gap.
  */
-const MOBILE_HERO_WIDTHS = [480, 720, 1080] as const;
+const MOBILE_HERO_WIDTHS = [480, 720] as const;
 const MOBILE_HERO_SIZES = "calc(100vw - 32px)";
 const DESKTOP_HERO_WIDTHS = [960, 1280, 1600] as const;
 const DESKTOP_HERO_SIZES = "(min-width: 1280px) 928px, (min-width: 1024px) calc(100vw - 352px), calc(100vw - 48px)";
@@ -155,10 +161,22 @@ function ImageCarousel({
   /** Responsive candidates; undefined for local/SVG slides, which keep a plain src. */
   const slideSrcSet = (slide: HeroSlide) =>
     cloudinarySrcSet(sourceUrl(slide), isMobile ? MOBILE_HERO_WIDTHS : DESKTOP_HERO_WIDTHS);
+
+  /**
+   * AVIF candidates for the same widths. This account's `f_auto` never
+   * negotiates AVIF (verified against real Chromium), so AVIF-capable
+   * browsers — the large majority, especially on Android — need an explicit
+   * `f_avif` source to get the ~45% smaller file. Safe only because the
+   * `<picture>` below keeps a fully-negotiated WebP/f_auto path behind it.
+   */
+  const slideAvifSrcSet = (slide: HeroSlide) =>
+    cloudinaryAvifSrcSet(sourceUrl(slide), isMobile ? MOBILE_HERO_WIDTHS : DESKTOP_HERO_WIDTHS);
   const heroSizes = isMobile ? MOBILE_HERO_SIZES : DESKTOP_HERO_SIZES;
 
   const firstSlideUrl = slideUrl(slides[0]);
   const firstSlideSrcSet = slideSrcSet(slides[0]);
+  const firstSlideAvifSrcSet = slideAvifSrcSet(slides[0]);
+  const firstSlideAvifUrl = firstSlideAvifSrcSet?.split(" ")[0];
 
   return (
     <div
@@ -176,20 +194,37 @@ function ImageCarousel({
           downloads both the desktop and the mobile hero. The <img> elements
           below are all `loading="lazy"`: the hidden carousel's images have no
           layout box and are never fetched, while the visible carousel's first
-          slide is already in cache from this preload. */}
-      {firstSlideUrl && (
+          slide is already in cache from this preload.
+
+          The preload targets the AVIF candidate when one exists (every
+          AVIF-capable browser fetches it via the matching <source type=
+          "image/avif"> below), and carries type="image/avif" so WebP-only
+          browsers skip it instead of downloading bytes they cannot use —
+          their image still arrives through the negotiated fallback source.
+          Must match the <picture> below exactly, or the browser preloads one
+          candidate and then downloads a second one for the image itself. */}
+      {firstSlideAvifSrcSet && firstSlideAvifUrl ? (
+        <link
+          rel="preload"
+          as="image"
+          type="image/avif"
+          href={firstSlideAvifUrl}
+          imageSrcSet={firstSlideAvifSrcSet}
+          imageSizes={heroSizes}
+          media={isMobile ? MOBILE_MEDIA : DESKTOP_MEDIA}
+          fetchPriority="high"
+        />
+      ) : firstSlideUrl ? (
         <link
           rel="preload"
           as="image"
           href={firstSlideUrl}
-          // Must match the <img> below exactly, or the browser preloads one
-          // candidate and then downloads a second one for the image itself.
           imageSrcSet={firstSlideSrcSet}
           imageSizes={firstSlideSrcSet ? heroSizes : undefined}
           media={isMobile ? MOBILE_MEDIA : DESKTOP_MEDIA}
           fetchPriority="high"
         />
-      )}
+      ) : null}
 
       <div
         className={
@@ -203,25 +238,34 @@ function ImageCarousel({
         {slides.map((slide, i) => {
           const imageUrl = slideUrl(slide);
           const srcSet = slideSrcSet(slide);
+          const avifSrcSet = slideAvifSrcSet(slide);
           const hasLink = Boolean(slide.href && slide.href.trim());
           const showImage = i === 0 || deferredSlidesMounted;
 
           const imageElement = showImage ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl}
-              srcSet={srcSet}
-              sizes={srcSet ? heroSizes : undefined}
-              alt={slide.title || "Homepage Banner"}
-              className="size-full object-cover"
-              // Lazy on every slide, including the first. `eager` here used to
-              // force BOTH the desktop and the mobile carousel to fetch their
-              // first slide regardless of which one the viewport shows. The
-              // media-scoped preload above restores high-priority loading for
-              // the one first slide that is genuinely the LCP candidate.
-              loading="lazy"
-              fetchPriority={i === 0 ? "high" : "auto"}
-            />
+            // AVIF first where available (this account's f_auto never
+            // negotiates it); the fully-negotiated f_auto source and img
+            // behind it keep WebP/JPEG browsers — and non-<picture> agents —
+            // working exactly as before.
+            <picture>
+              {avifSrcSet ? <source type="image/avif" srcSet={avifSrcSet} sizes={heroSizes} /> : null}
+              {srcSet ? <source type="image/webp" srcSet={srcSet} sizes={heroSizes} /> : null}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageUrl}
+                srcSet={srcSet}
+                sizes={srcSet ? heroSizes : undefined}
+                alt={slide.title || "Homepage Banner"}
+                className="size-full object-cover"
+                // Lazy on every slide, including the first. `eager` here used to
+                // force BOTH the desktop and the mobile carousel to fetch their
+                // first slide regardless of which one the viewport shows. The
+                // media-scoped preload above restores high-priority loading for
+                // the one first slide that is genuinely the LCP candidate.
+                loading="lazy"
+                fetchPriority={i === 0 ? "high" : "auto"}
+              />
+            </picture>
           ) : null;
 
           return (

@@ -20,7 +20,7 @@ const MOBILE = "https://res.cloudinary.com/eumk1wwe/image/upload/v1787948440/bit
 const DESKTOP = "https://res.cloudinary.com/eumk1wwe/image/upload/v1787943182/bitoron/media/hlqbvliqgx4hh10zwdsc.jpg";
 
 type Attrs = Record<string, string>;
-function tags(html: string, name: "link" | "img"): Attrs[] {
+function tags(html: string, name: "link" | "img" | "source"): Attrs[] {
   return [...html.matchAll(new RegExp(`<${name}\\s([^>]*?)/?>`, "g"))].map((m) =>
     Object.fromEntries([...m[1].matchAll(/([a-zA-Z-]+)="([^"]*)"/g)].map((a) => [a[1].toLowerCase(), a[2]])),
   );
@@ -55,9 +55,9 @@ export async function runHeroResponsiveTests() {
   {
     assert.ok(mobileImgs.length === 1 && desktopImgs.length === 1, "SSR ships exactly the first slide per carousel");
     const widths = (s: string) => s.split(", ").map((c) => Number(c.split(" ")[1].replace("w", "")));
-    assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720, 1080], "mobile candidates");
+    assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720], "mobile candidates");
     assert.deepStrictEqual(widths(desktopImgs[0].srcset), [960, 1280, 1600], "desktop candidates");
-    assert.ok(mobileImgs[0].src.includes("w_1080"), "mobile fallback src = previous width");
+    assert.ok(mobileImgs[0].src.includes("w_720"), "mobile fallback src = capped mobile width");
     assert.ok(desktopImgs[0].src.includes("w_1600"), "desktop fallback src = previous width");
     assert.strictEqual(mobileImgs[0].fetchpriority, "high", "first mobile img is high priority");
     assert.strictEqual(desktopImgs[0].fetchpriority, "high", "first desktop img is high priority");
@@ -74,17 +74,37 @@ export async function runHeroResponsiveTests() {
     console.log("  ✅ PASS: 2. sizes match the hero's rendered width per breakpoint");
   }
 
-  // 3. THE critical invariant: each preload requests exactly what its <img> picks.
+  // 3. THE critical invariant: each preload requests exactly what the visible
+  //    <picture> will pick — the AVIF candidate, since the preload targets
+  //    f_avif and the first <source type="image/avif"> matches it. A preload
+  //    that drifts from the source means one file preloaded and a second
+  //    downloaded. The preload must also carry type="image/avif" so WebP-only
+  //    browsers skip it rather than fetching undecodable bytes.
   {
+    const sources = tags(html, "source");
+    const avifSources = sources.filter((s) => s.type === "image/avif");
+    const webpSources = sources.filter((s) => s.type === "image/webp");
     assert.ok(mobilePreload && desktopPreload, "one media-scoped preload per carousel");
     assert.strictEqual(preloads.length, 2, "no extra image preloads");
-    assert.strictEqual(mobilePreload.imagesrcset, mobileImgs[0].srcset, "mobile preload srcset == img srcset");
-    assert.strictEqual(mobilePreload.imagesizes, mobileImgs[0].sizes, "mobile preload sizes == img sizes");
-    assert.strictEqual(desktopPreload.imagesrcset, desktopImgs[0].srcset, "desktop preload srcset == img srcset");
-    assert.strictEqual(desktopPreload.imagesizes, desktopImgs[0].sizes, "desktop preload sizes == img sizes");
+    assert.strictEqual(mobilePreload.type, "image/avif", "mobile preload is typed AVIF");
+    assert.strictEqual(desktopPreload.type, "image/avif", "desktop preload is typed AVIF");
     assert.strictEqual(mobilePreload.fetchpriority, "high");
     assert.strictEqual(desktopPreload.fetchpriority, "high");
-    console.log("  ✅ PASS: 3. preload imagesrcset/imagesizes == img srcset/sizes (no double download)");
+    assert.ok(avifSources.length === 2 && webpSources.length === 2, "one avif + one webp source per carousel");
+    assert.ok(avifSources.every((s) => s.srcset.includes("f_avif")), "avif sources use explicit f_avif");
+    assert.ok(webpSources.every((s) => s.srcset.includes("f_auto")), "webp sources stay fully negotiated");
+    assert.strictEqual(
+      mobilePreload.imagesrcset,
+      avifSources.find((s) => s.sizes === "calc(100vw - 32px)")?.srcset,
+      "mobile preload srcset == avif source srcset",
+    );
+    assert.strictEqual(mobilePreload.imagesizes, "calc(100vw - 32px)", "mobile preload sizes == source sizes");
+    assert.strictEqual(
+      desktopPreload.imagesrcset,
+      avifSources.find((s) => s.sizes?.includes("min-width: 1280px"))?.srcset,
+      "desktop preload srcset == avif source srcset",
+    );
+    console.log("  ✅ PASS: 3. typed AVIF preload matches the picture source exactly (no double download)");
   }
 
   // 4. Only the first slide is preloaded — and later slides are not in the SSR
