@@ -39,7 +39,7 @@ export function runCloudinaryTransformTests() {
   //     mobile must never be served the desktop cap.
   {
     assert.ok(cloudinaryDeliveryUrl(RAW, "hero-desktop").includes("w_1600"), "hero desktop width 1600");
-    assert.ok(cloudinaryDeliveryUrl(RAW, "hero-mobile").includes("w_1080"), "hero mobile width 1080");
+    assert.ok(cloudinaryDeliveryUrl(RAW, "hero-mobile").includes("w_720"), "hero mobile width 720");
     assert.ok(cloudinaryDeliveryUrl(RAW, "banner-desktop").includes("w_1280"), "banner desktop width 1280");
     assert.ok(cloudinaryDeliveryUrl(RAW, "banner-mobile").includes("w_1080"), "banner mobile width 1080");
 
@@ -52,7 +52,7 @@ export function runCloudinaryTransformTests() {
       assert.ok(out.includes("c_limit"), `${ctx}: c_limit (no crop / no upscale)`);
       assert.ok(out.endsWith("/bitoron/media/nrcxbvedu512fg0uvwlp.jpg"), `${ctx}: public id untouched`);
     }
-    console.log("  ✅ PASS: 2b. hero/banner widths (1600 / 1080 / 1280 / 1080) + f_auto,q_auto,c_limit");
+    console.log("  ✅ PASS: 2b. hero/banner widths (1600 / 720 / 1280 / 1080) + f_auto,q_auto,c_limit");
   }
 
   // 2c. Hero/banner fallbacks: the default hero slide and promo banners ship
@@ -144,7 +144,7 @@ export function runCloudinaryTransformTests() {
     // The single-URL path is byte-for-byte what it was before srcset support.
     assert.strictEqual(
       cloudinaryDeliveryUrl(RAW, "hero-mobile"),
-      "https://res.cloudinary.com/eumk1wwe/image/upload/f_auto,q_auto,c_limit,w_1080/v1787943184/bitoron/media/nrcxbvedu512fg0uvwlp.jpg",
+      "https://res.cloudinary.com/eumk1wwe/image/upload/f_auto,q_auto,c_limit,w_720/v1787943184/bitoron/media/nrcxbvedu512fg0uvwlp.jpg",
     );
     assert.strictEqual(cloudinaryDeliveryUrl("  /local.svg  ", "card"), "/local.svg", "trimming preserved");
     console.log("  ✅ PASS: 8. no srcset for sources the delivery layer leaves alone; single-URL path unchanged");

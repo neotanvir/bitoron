@@ -55,9 +55,9 @@ export async function runHeroResponsiveTests() {
   {
     assert.ok(mobileImgs.length === 1 && desktopImgs.length === 1, "SSR ships exactly the first slide per carousel");
     const widths = (s: string) => s.split(", ").map((c) => Number(c.split(" ")[1].replace("w", "")));
-    assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720, 1080], "mobile candidates");
+    assert.deepStrictEqual(widths(mobileImgs[0].srcset), [480, 720], "mobile candidates");
     assert.deepStrictEqual(widths(desktopImgs[0].srcset), [960, 1280, 1600], "desktop candidates");
-    assert.ok(mobileImgs[0].src.includes("w_1080"), "mobile fallback src = previous width");
+    assert.ok(mobileImgs[0].src.includes("w_720"), "mobile fallback src = capped mobile width");
     assert.ok(desktopImgs[0].src.includes("w_1600"), "desktop fallback src = previous width");
     assert.strictEqual(mobileImgs[0].fetchpriority, "high", "first mobile img is high priority");
     assert.strictEqual(desktopImgs[0].fetchpriority, "high", "first desktop img is high priority");

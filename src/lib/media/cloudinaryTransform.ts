@@ -20,8 +20,12 @@
  *                          272px category sidebar inside the 1280px
  *                          container, so it renders at ~928px CSS; 1600
  *                          covers it comfortably past 1.5x DPR.
- *   hero-mobile    1080  — portrait (9/10) hero slide at ~358px CSS wide
- *                          on a 390px viewport — 1080 covers 3x DPR.
+ *   hero-mobile     720  — portrait (9/10) hero slide at ~358px CSS wide
+ *                          on a 390px viewport — 720 covers 2x DPR exactly;
+ *                          higher-density phones display it at ~1.9x, which
+ *                          is visually indistinguishable for this content
+ *                          (and source uploads are ~1080px wide, so larger
+ *                          candidates never carried extra pixels anyway).
  *   banner-desktop 1280  — promo banner in the 2-column grid (~600px CSS).
  *   banner-mobile  1080  — full-width promo banner (~358px CSS) at 3x DPR.
  *
@@ -52,7 +56,7 @@ const CONTEXT_WIDTHS: Record<CloudinaryImageContext, number> = {
   "gallery-thumb": 192,
   "gallery-lightbox": 1600,
   "hero-desktop": 1600,
-  "hero-mobile": 1080,
+  "hero-mobile": 720,
   "banner-desktop": 1280,
   "banner-mobile": 1080,
 };

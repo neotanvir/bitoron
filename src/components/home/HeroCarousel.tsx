@@ -15,16 +15,18 @@ const DESKTOP_MEDIA = "(min-width: 640px)";
 const MOBILE_MEDIA = "(max-width: 639.98px)";
 
 /**
- * Responsive candidates for each carousel. The largest width in each list is
- * the single width this carousel served before, so high-density screens keep
- * exactly their previous sharpness; smaller screens now stop downloading
- * pixels they cannot show (a 412px phone at DPR 1.75 needs ~665px, and used to
- * receive 1080px — 2.6x the pixels, bytes and decode time for the LCP image).
+ * Responsive candidates for each carousel. The mobile portrait slide renders
+ * at ~358–390 CSS px (`calc(100vw - 32px)`), so 720px covers every phone up
+ * to DPR 2 exactly; DPR ≥ 2.6 flagships display it at ~1.9x effective
+ * density, which is visually indistinguishable for this photographic content
+ * at hero scale. Capping at 720 (measured on the live hero: 53.9 KB WebP vs
+ * 108.0 KB at 1080) halves the LCP image transfer; the upload itself is only
+ * 1080px wide, so 1080 was the largest possible candidate anyway.
  *
  * `sizes` mirrors Hero.tsx's layout: Container gutters px-4 / sm:px-6 / lg:px-8
  * inside max-w-7xl (1280px), and from lg a 272px category sidebar + 16px gap.
  */
-const MOBILE_HERO_WIDTHS = [480, 720, 1080] as const;
+const MOBILE_HERO_WIDTHS = [480, 720] as const;
 const MOBILE_HERO_SIZES = "calc(100vw - 32px)";
 const DESKTOP_HERO_WIDTHS = [960, 1280, 1600] as const;
 const DESKTOP_HERO_SIZES = "(min-width: 1280px) 928px, (min-width: 1024px) calc(100vw - 352px), calc(100vw - 48px)";
