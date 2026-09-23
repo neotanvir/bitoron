@@ -97,7 +97,19 @@ function ImageCarousel({
   const [index, setIndex] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [deferredSlidesMounted, setDeferredSlidesMounted] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  // Slides after the first are visually hidden (opacity-0) but stacked in the
+  // same in-viewport box, so `loading="lazy"` alone does NOT keep them off the
+  // initial load — browsers still fetch in-viewport lazy images (at low
+  // priority), where they compete with the LCP slide for bandwidth. They join
+  // the DOM only after mount, so the first paint's bandwidth goes to the
+  // first slide. Hydration runs this effect in the same commit, long before
+  // autoplay (6s) or a manual swipe can reach a later slide.
+  useEffect(() => {
+    setDeferredSlidesMounted(true);
+  }, []);
 
   const count = slides.length;
 
@@ -192,8 +204,9 @@ function ImageCarousel({
           const imageUrl = slideUrl(slide);
           const srcSet = slideSrcSet(slide);
           const hasLink = Boolean(slide.href && slide.href.trim());
+          const showImage = i === 0 || deferredSlidesMounted;
 
-          const imageElement = (
+          const imageElement = showImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageUrl}
@@ -209,7 +222,7 @@ function ImageCarousel({
               loading="lazy"
               fetchPriority={i === 0 ? "high" : "auto"}
             />
-          );
+          ) : null;
 
           return (
             <div
@@ -221,13 +234,15 @@ function ImageCarousel({
                 i === index ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
-              {hasLink ? (
-                <Link href={slide.href!.trim()} className="block size-full">
-                  {imageElement}
-                </Link>
-              ) : (
-                <div className="size-full">{imageElement}</div>
-              )}
+              {showImage ? (
+                hasLink ? (
+                  <Link href={slide.href!.trim()} className="block size-full">
+                    {imageElement}
+                  </Link>
+                ) : (
+                  <div className="size-full">{imageElement}</div>
+                )
+              ) : null}
             </div>
           );
         })}
