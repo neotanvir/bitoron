@@ -6,25 +6,28 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import {
-  createBetterAuthClient,
-  createLocalSessionStorage,
-  type AuthClient,
-  type AuthResult,
-  type AuthStatus,
-  type ChangeEmailInput,
-  type ChangePasswordInput,
-  type ForgotPasswordInput,
-  type LoginCredentials,
-  type RegisterInput,
-  type ResetPasswordInput,
-  type Session,
-  type User,
-} from "@/lib/auth";
+// Imported from the leaf modules rather than the `@/lib/auth` barrel on
+// purpose: the barrel re-exports `betterAuthClient`, so pulling ANY value
+// through it drags the whole Better Auth browser SDK into the first load.
+import { createLocalSessionStorage } from "@/lib/auth/storage";
+import type { AuthClient } from "@/lib/auth/authClient";
+import type {
+  AuthResult,
+  AuthStatus,
+  ChangeEmailInput,
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginCredentials,
+  RegisterInput,
+  ResetPasswordInput,
+  Session,
+  User,
+} from "@/lib/auth/types";
 import type { AuthenticatedUser } from "@/lib/auth/serverAuth";
 import { planSessionBootstrap, type InitialAuthStatus } from "@/lib/auth/sessionBootstrap";
 import {
@@ -73,7 +76,26 @@ export function AuthProvider({
 }) {
   const router = useRouter();
   const [storage] = useState(() => createLocalSessionStorage());
-  const [client] = useState<AuthClient>(() => createBetterAuthClient(storage));
+
+  /**
+   * The Better Auth browser SDK is ~15 KB gzipped and NOTHING on first paint
+   * needs it: the server already told us who the viewer is, and the only
+   * mount-time read (`getSession()`) is literally `storage.load()`. Every
+   * other use is an auth ACTION — login, register, logout, password/email
+   * changes — which is always behind a user interaction and already async.
+   *
+   * So the SDK is imported on first use instead of at module scope, and
+   * warmed during idle time below, which keeps it off the critical path
+   * without making the first sign-in click wait for a network round trip.
+   */
+  const clientRef = useRef<AuthClient | null>(null);
+  const ensureClient = useCallback(async (): Promise<AuthClient> => {
+    if (!clientRef.current) {
+      const { createBetterAuthClient } = await import("@/lib/auth/betterAuthClient");
+      clientRef.current = createBetterAuthClient(storage);
+    }
+    return clientRef.current;
+  }, [storage]);
   const [session, setSession] = useState<Session | null>(null);
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(initialUser ?? null);
   const [hydrated, setHydrated] = useState(Boolean(initialUser));
@@ -117,7 +139,10 @@ export function AuthProvider({
     }
 
     if (plan.adoptStoredSession) {
-      setSession(client.getSession());
+      // Exactly what `client.getSession()` returned: that method is a direct
+      // `storage.load()` read, so this keeps the same value without loading
+      // the SDK during hydration.
+      setSession(storage.load());
     }
 
     if (plan.refreshFromServer) {
@@ -128,10 +153,43 @@ export function AuthProvider({
     if (plan.hydrateImmediately) {
       setHydrated(true);
     }
-  }, [client, resolvedStatus, refreshSession, storage]);
+  }, [resolvedStatus, refreshSession, storage]);
+
+  /**
+   * Warm the deferred SDK once the page is idle, so a later sign-in click
+   * never waits on a chunk fetch. Strictly after the load event: the point of
+   * deferring it was to keep it out of the critical path, and warming must
+   * not put it back.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    const warm = () => {
+      if (!cancelled) void ensureClient().catch(() => {});
+    };
+    const schedule = () => {
+      const idle = (window as Window & {
+        requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number;
+      }).requestIdleCallback;
+      if (typeof idle === "function") idle(warm, { timeout: 4000 });
+      else window.setTimeout(warm, 2000);
+    };
+
+    if (document.readyState === "complete") {
+      schedule();
+      return () => {
+        cancelled = true;
+      };
+    }
+    window.addEventListener("load", schedule, { once: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", schedule);
+    };
+  }, [ensureClient]);
 
   const login = useCallback(
     async (credentials: LoginCredentials) => {
+      const client = await ensureClient();
       const result = await client.login(credentials);
       if (result.ok && result.session) {
         setSession(result.session);
@@ -151,11 +209,12 @@ export function AuthProvider({
       }
       return result;
     },
-    [client, refreshSession],
+    [ensureClient, refreshSession],
   );
 
   const register = useCallback(
     async (input: RegisterInput) => {
+      const client = await ensureClient();
       const result = await client.register(input);
       if (result.ok && result.session) {
         setSession(result.session);
@@ -164,40 +223,42 @@ export function AuthProvider({
       }
       return result;
     },
-    [client, refreshSession, router],
+    [ensureClient, refreshSession, router],
   );
 
   const logout = useCallback(async () => {
+    const client = await ensureClient();
     await client.logout();
     await clearSessionCookieAction();
     setSession(null);
     setAuthUser(null);
     router.refresh();
     router.push("/login");
-  }, [client, router]);
+  }, [ensureClient, router]);
 
   const requestPasswordReset = useCallback(
-    (input: ForgotPasswordInput) => client.requestPasswordReset(input),
-    [client],
+    async (input: ForgotPasswordInput) => (await ensureClient()).requestPasswordReset(input),
+    [ensureClient],
   );
 
   const resetPassword = useCallback(
-    (input: ResetPasswordInput) => client.resetPassword(input),
-    [client],
+    async (input: ResetPasswordInput) => (await ensureClient()).resetPassword(input),
+    [ensureClient],
   );
 
   const changePassword = useCallback(
-    (input: ChangePasswordInput) => client.changePassword(input),
-    [client],
+    async (input: ChangePasswordInput) => (await ensureClient()).changePassword(input),
+    [ensureClient],
   );
 
   const changeEmail = useCallback(
-    (input: ChangeEmailInput) => client.changeEmail(input),
-    [client],
+    async (input: ChangeEmailInput) => (await ensureClient()).changeEmail(input),
+    [ensureClient],
   );
 
   const verifyEmail = useCallback(
     async (token: string) => {
+      const client = await ensureClient();
       const result = await client.verifyEmail(token);
       if (result.ok && result.session) {
         setSession(result.session);
@@ -205,7 +266,7 @@ export function AuthProvider({
       }
       return result;
     },
-    [client, refreshSession],
+    [ensureClient, refreshSession],
   );
 
   const activeUser = authUser ?? session?.user ?? null;
