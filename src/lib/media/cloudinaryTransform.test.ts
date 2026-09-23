@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { cloudinaryDeliveryUrl, cloudinarySrcSet } from "./cloudinaryTransform";
+import { cloudinaryAvifSrcSet, cloudinaryDeliveryUrl, cloudinarySrcSet } from "./cloudinaryTransform";
 
 /**
  * Regression tests for the Cloudinary delivery transformation layer
@@ -148,6 +148,23 @@ export function runCloudinaryTransformTests() {
     );
     assert.strictEqual(cloudinaryDeliveryUrl("  /local.svg  ", "card"), "/local.svg", "trimming preserved");
     console.log("  ✅ PASS: 8. no srcset for sources the delivery layer leaves alone; single-URL path unchanged");
+  }
+
+  // 9. AVIF candidates: explicit f_avif codec with identical safety rules —
+  //    same widths, same untouched-source behaviour, same descriptors.
+  {
+    const avif = cloudinaryAvifSrcSet(RAW, [480, 720]);
+    assert.ok(avif && avif.includes("f_avif,q_auto,c_limit,w_480") && avif.includes("f_avif,q_auto,c_limit,w_720"), "f_avif candidates");
+    assert.ok(!avif!.includes("f_auto"), "no f_auto in avif srcset");
+    assert.strictEqual(cloudinaryAvifSrcSet("/banners/hero-default-mobile.svg", [480]), undefined, "local SVG untouched");
+    assert.strictEqual(
+      cloudinaryAvifSrcSet("https://res.cloudinary.com/eumk1wwe/image/upload/w_100,c_fill/v1/bitoron/x.jpg", [480]),
+      undefined,
+      "already-transformed URL untouched",
+    );
+    const auto = cloudinarySrcSet(RAW, [480, 720]);
+    assert.ok(auto!.includes("f_auto,"), "default codec unchanged for existing callers");
+    console.log("  ✅ PASS: 9. cloudinaryAvifSrcSet emits f_avif candidates with the same safety rules");
   }
 
   console.log("✅ ALL CLOUDINARY TRANSFORM TESTS PASSED!\n");
