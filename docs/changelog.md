@@ -207,6 +207,24 @@ All notable changes to this project are documented here. Format follows
   "Reseller Purchase Price" and the two availability toggles.
 
 ### Changed
+- Less JavaScript runs before the page is usable. The Better Auth browser SDK
+  (~15 KB gzipped) was imported at module scope by `AuthProvider`, so every
+  visitor — including a guest who never signs in — downloaded and parsed it
+  before first paint, even though the only mount-time use of it was a
+  `localStorage` read. It now loads on the first auth action and is warmed
+  during idle time, so signing in is not slower. The cart drawer's panel and
+  the PWA install sheet, neither of which renders anything until the visitor
+  acts, likewise moved into chunks fetched on demand.
+
+  Together this removes **17 KB (7%) of the JavaScript requested in the first
+  2.5 seconds** and drops First Load JS from 237 kB to 220 kB on every route.
+  Measured honestly, in a controlled A/B of 12 runs per variant on a
+  Lighthouse mobile profile: **TBT improved about 5%** (364 → 343 ms fast
+  profile, 335 → 319 ms slow profile) and **LCP/FCP did not improve
+  materially** (LCP −40 ms on Slow 4G, −2 ms at 0.9 Mbps — both inside
+  run-to-run noise). The remaining critical-path JavaScript is roughly half
+  React/Next framework code, which is why shaving application bytes no longer
+  moves LCP. Auth, cart and install behaviour are unchanged.
 - The homepage hydrates only the products its four rails actually display,
   instead of loading the whole catalog and discarding roughly three quarters of
   it. The rail membership lists (already cached) name the ids, and one scoped
